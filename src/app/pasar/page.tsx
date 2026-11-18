@@ -271,7 +271,7 @@ export default async function PasarPage() {
         {/* ── Page header ────────────────────────────────────────────────── */}
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6 sm:mb-8">
           <div>
-            <h1 className="headline-lg font-serif font-bold text-on-surface tracking-tight">
+            <h1 className="text-headline-lg font-serif font-bold text-on-surface tracking-tight">
               Pasar &amp; Bursa
             </h1>
             <p className="text-body-md text-on-surface-variant mt-1">
@@ -326,7 +326,7 @@ export default async function PasarPage() {
                   </div>
 
                   <div className="flex items-baseline gap-3 flex-wrap">
-                    <span className="display-md font-mono font-bold text-on-surface tracking-tight">
+                    <span className="text-display-md font-mono font-bold text-on-surface tracking-tight">
                       {ihsgPriceStr}
                     </span>
                     {ihsg && <DirectionBadge dir={ihsg.direction} pct={ihsg.changePercent} />}

@@ -40,6 +40,7 @@ import {
   BookOpen,
   Video,
   RadioTower,
+  Layers,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { cn } from "@/lib/utils";
@@ -61,6 +62,7 @@ const menuItems: MenuItem[] = [
   { name: "Material Artikel", href: "/panel/material-artikel", icon: Sparkles, editorOnly: true },
   { name: "Sumber Berita", href: "/panel/sumber-berita", icon: Globe },
   { name: "Kategori", href: "/panel/kategori", icon: FolderOpen, editorOnly: true },
+  { name: "Topik", href: "/panel/topik", icon: Layers, managementOnly: true },
   { name: "Tags", href: "/panel/tags", icon: Hash, editorOnly: true },
   { name: "Riwayat Review", href: "/panel/riwayat-review", icon: ClipboardCheck, editorOnly: true },
   { name: "Komentar", href: "/panel/komentar", icon: MessageCircle, editorOnly: true },
@@ -80,6 +82,7 @@ const menuItems: MenuItem[] = [
   { name: "Statistik", href: "/panel/statistik", icon: TrendingUp },
   { name: "SEO", href: "/panel/seo", icon: Search, managementOnly: true },
   { name: "Email", href: "/panel/email", icon: Mail, adminOnly: true },
+  { name: "Newsletter", href: "/panel/newsletter-subscribers", icon: Mail, managementOnly: true },
   { name: "Pengaturan", href: "/panel/pengaturan", icon: Settings, adminOnly: true },
   { name: "Dokumentasi", href: "/panel/dokumentasi", icon: BookOpen, adminOnly: true },
 ];
@@ -189,19 +192,22 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
     return () => document.removeEventListener("mousedown", handleClick);
   }, []);
 
-  if (status === "loading") {
+  const isSessionInvalid =
+    status !== "loading" &&
+    (!session || Boolean((session.user as Record<string, unknown>)?.invalid));
+
+  useEffect(() => {
+    if (isSessionInvalid) {
+      signOut({ callbackUrl: "/login?reason=session_expired" });
+    }
+  }, [isSessionInvalid]);
+
+  if (status === "loading" || !session || isSessionInvalid) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
-  }
-
-  if (!session || (session.user as Record<string, unknown>)?.invalid) {
-    if (typeof window !== "undefined") {
-      signOut({ callbackUrl: "/login?reason=session_expired" });
-    }
-    return null;
   }
 
   const markAllRead = async () => {
@@ -296,8 +302,13 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
         </Link>
         <button
           onClick={async () => {
-            await fetch("/api/auth/logout", { method: "POST" });
-            signOut({ callbackUrl: "/login" });
+            try {
+              await fetch("/api/auth/logout", { method: "POST" });
+            } catch {
+              /* ignore logout endpoint failure */
+            } finally {
+              await signOut({ callbackUrl: "/login" });
+            }
           }}
           className="mt-1 flex w-full items-center gap-2.5 rounded-lg px-4 py-2.5 text-[13px] text-white/40 transition-all duration-150 hover:bg-white/5 hover:text-red-400"
           aria-label="Keluar"

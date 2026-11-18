@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { successResponse, errorResponse } from "@/lib/api-utils";
+import { ApiError, successResponse, errorResponse } from "@/lib/api-utils";
 
 // POST /api/ads/:id/track?type=impression|click
 export async function POST(
@@ -25,7 +25,15 @@ export async function POST(
     });
 
     return successResponse({ tracked: true });
-  } catch {
-    return errorResponse("Failed to track");
+  } catch (err) {
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      "code" in err &&
+      (err as { code: string }).code === "P2025"
+    ) {
+      return errorResponse(new ApiError("Iklan tidak ditemukan", 404));
+    }
+    return errorResponse(err);
   }
 }

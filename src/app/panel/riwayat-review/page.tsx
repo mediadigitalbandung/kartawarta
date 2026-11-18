@@ -41,11 +41,7 @@ export default function RiwayatReviewPage() {
   const [error, setError] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
-
-  // Redirect non-editors
-  if (sessionStatus !== "loading" && session && !EDITOR_ROLES.includes(userRole)) {
-    redirect("/panel/dashboard");
-  }
+  const isEditor = EDITOR_ROLES.includes(userRole);
 
   const fetchReviews = useCallback(async () => {
     if (!userId) return;
@@ -64,24 +60,30 @@ export default function RiwayatReviewPage() {
   }, [userId]);
 
   useEffect(() => {
-    if (userId) fetchReviews();
-  }, [userId, fetchReviews]);
+    if (sessionStatus === "authenticated" && isEditor && userId) {
+      fetchReviews();
+    }
+  }, [sessionStatus, isEditor, userId, fetchReviews]);
 
   const filtered = articles.filter((a) => {
     const matchStatus =
       filterStatus === "ALL" ||
       (filterStatus === "APPROVED" && (a.status === "APPROVED" || a.status === "PUBLISHED")) ||
-      (filterStatus === "REJECTED" && a.status === "REJECTED");
+      (filterStatus === "REJECTED" && (a.status === "REJECTED" || (a.status === "DRAFT" && Boolean(a.reviewNote))));
     const matchSearch = a.title.toLowerCase().includes(searchQuery.toLowerCase());
     return matchStatus && matchSearch;
   });
 
-  if (sessionStatus === "loading" || (session && !EDITOR_ROLES.includes(userRole))) {
+  if (sessionStatus === "loading") {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
+  }
+
+  if (session && !isEditor) {
+    redirect("/panel/dashboard");
   }
 
   return (

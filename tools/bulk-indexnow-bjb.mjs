@@ -26,7 +26,7 @@ const articles = await prisma.article.findMany({
   select: { slug: true, title: true },
 });
 
-const urls = articles.map((a) => `${SITE}/artikel/${a.slug}`);
+const urls = articles.map((a) => `${SITE}/berita/${a.slug}`);
 console.log(`Found ${urls.length} BJB articles to submit.\n`);
 urls.forEach((u, i) => console.log(`  ${(i + 1).toString().padStart(2, " ")}. ${u}`));
 

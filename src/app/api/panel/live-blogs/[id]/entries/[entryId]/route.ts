@@ -14,6 +14,8 @@ import {
   requireRole,
   successResponse,
   ApiError,
+  safeImageUrlSchema,
+  safeUrlSchema,
 } from "@/lib/api-utils";
 import { sanitizeHtml } from "@/lib/sanitize";
 
@@ -29,8 +31,8 @@ const updateEntrySchema = z.object({
   content: z.string().min(1).max(10000).optional(),
   isPinned: z.boolean().optional(),
   isHighlight: z.boolean().optional(),
-  imageUrl: z.string().url().optional().nullable(),
-  videoUrl: z.string().url().optional().nullable(),
+  imageUrl: safeImageUrlSchema.optional().nullable(),
+  videoUrl: safeUrlSchema.optional().nullable(),
 });
 
 export async function PUT(

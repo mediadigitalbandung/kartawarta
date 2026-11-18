@@ -85,13 +85,60 @@ function countWords(html: string): number {
   return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().split(" ").filter(Boolean).length;
 }
 
+function splitTopLevelHtmlBlocks(html: string): string[] {
+  if (!html) return [];
+  const voidTags = new Set([
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "param", "source", "track", "wbr",
+  ]);
+  const blocks: string[] = [];
+  const tokenRegex = /<\/?([a-zA-Z0-9-]+)(?:\s[^>]*)?\/?>/g;
+  let depth = 0;
+  let blockStart = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = tokenRegex.exec(html)) !== null) {
+    const fullTag = match[0];
+    const tagName = match[1].toLowerCase();
+    const isClosing = fullTag.startsWith("</");
+    const isSelfClosing = fullTag.endsWith("/>") || voidTags.has(tagName);
+
+    if (!isClosing && !isSelfClosing) {
+      depth++;
+    } else if (isClosing) {
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) {
+        const end = match.index + fullTag.length;
+        const block = html.slice(blockStart, end);
+        if (block.trim()) blocks.push(block);
+        blockStart = end;
+      }
+    } else if (depth === 0 && tagName === "br") {
+      // Split consecutive <br> boundaries when top-level content has no <p> wrappers
+      const rest = html.slice(match.index);
+      const multiBr = /^(?:<br\s*\/?>\s*){2,}/i.exec(rest);
+      if (multiBr) {
+        const end = match.index + multiBr[0].length;
+        const block = html.slice(blockStart, end);
+        if (block.trim()) blocks.push(block);
+        blockStart = end;
+        tokenRegex.lastIndex = end;
+      }
+    }
+  }
+
+  const tail = html.slice(blockStart);
+  if (tail.trim()) blocks.push(tail);
+  return blocks.length > 0 ? blocks : [html];
+}
+
 function injectInlineAds(html: string): string {
   if (!html) return html;
 
   const totalWords = countWords(html);
   if (totalWords < AD_INSERT_WORDS + AD_MIN_REMAINING) return html;
 
-  const blocks = html.split(/(<br\s*\/?>(?:<br\s*\/?>)*|<\/p>\s*<p[^>]*>|<\/h[2-6]>\s*<h[2-6][^>]*>)/gi);
+  const blocks = splitTopLevelHtmlBlocks(html);
   let result = "";
   let wordCount = 0;
 
@@ -102,7 +149,8 @@ function injectInlineAds(html: string): string {
     result += block;
     wordCount += blockWords;
 
-    if (wordCount >= AD_INSERT_WORDS) {
+    const endsWithHeading = /<\/h[1-6]>\s*$/i.test(block);
+    if (wordCount >= AD_INSERT_WORDS && !endsWithHeading && i < blocks.length - 1) {
       // Check remaining words after this point
       const remaining = blocks.slice(i + 1).join("");
       const remainingWords = countWords(remaining);
@@ -144,9 +192,9 @@ function injectBacaJuga(
     Math.floor(totalWords * BACA_JUGA_TARGET_OFFSET_RATIO),
   );
 
-  // Split on paragraph boundaries; inject ONCE at the first boundary past
-  // targetOffset that still leaves enough body afterwards.
-  const blocks = html.split(/(<\/p>\s*<p[^>]*>)/gi);
+  // Split into complete top-level blocks; inject ONCE right after a </p>
+  // block past targetOffset that still leaves enough body afterwards.
+  const blocks = splitTopLevelHtmlBlocks(html);
   let result = "";
   let cumulativeWords = 0;
   let injected = false;
@@ -156,11 +204,12 @@ function injectBacaJuga(
     result += block;
     cumulativeWords += countWords(block);
 
-    const isCapturedBoundary = i % 2 === 1; // captured groups land at odd indices
+    const isParagraphBoundary = /<\/p>\s*$/i.test(block);
     if (
       !injected &&
-      isCapturedBoundary &&
-      cumulativeWords >= targetOffset
+      isParagraphBoundary &&
+      cumulativeWords >= targetOffset &&
+      i < blocks.length - 1
     ) {
       const remaining = blocks.slice(i + 1).join("");
       if (countWords(remaining) >= BACA_JUGA_MIN_REMAINING) {
@@ -186,12 +235,10 @@ function injectBacaJuga(
 function splitContentIntoPages(html: string): string[] {
   if (!html) return [html];
 
-  const textOnly = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-  const totalWords = textOnly.split(" ").filter(Boolean).length;
-
+  const totalWords = countWords(html);
   if (totalWords <= WORDS_PER_PAGE + TOLERANCE) return [html];
 
-  const blocks = html.split(/(<br\s*\/?>(?:<br\s*\/?>)*|<\/p>\s*<p[^>]*>|<\/h[2-6]>\s*<h[2-6][^>]*>)/gi);
+  const blocks = splitTopLevelHtmlBlocks(html);
 
   const pages: string[] = [];
   let currentPage = "";
@@ -199,16 +246,15 @@ function splitContentIntoPages(html: string): string[] {
 
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i];
-    const blockText = block.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    const blockWords = blockText.split(" ").filter(Boolean).length;
+    const blockWords = countWords(block);
 
     currentPage += block;
     currentWordCount += blockWords;
 
-    if (currentWordCount >= WORDS_PER_PAGE && i < blocks.length - 1) {
+    const endsWithHeading = /<\/h[1-6]>\s*$/i.test(block);
+    if (currentWordCount >= WORDS_PER_PAGE && !endsWithHeading && i < blocks.length - 1) {
       const remaining = blocks.slice(i + 1).join("");
-      const remainingText = remaining.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-      const remainingWords = remainingText.split(" ").filter(Boolean).length;
+      const remainingWords = countWords(remaining);
 
       if (remainingWords > TOLERANCE) {
         pages.push(currentPage.trim());
@@ -601,7 +647,7 @@ export default async function ArticlePage({ params: paramsPromise, searchParams:
 
               {/* Article content with inline ads */}
               <ArticleImageFallback />
-              <div className="mt-8 max-w-full overflow-hidden">
+              <div data-article-body className="mt-8 max-w-full overflow-hidden">
                 {sanitizedContent.includes(AD_PLACEHOLDER) ? (
                   sanitizedContent.split(AD_PLACEHOLDER).map((chunk, i, arr) => (
                     <div key={i}>

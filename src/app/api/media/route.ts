@@ -7,11 +7,14 @@ import {
   requireAuth,
   ApiError,
   logAudit,
+  parsePagination,
+  safeImageUrlSchema,
 } from "@/lib/api-utils";
+import { getStorageDriver } from "@/lib/storage";
 
 const createMediaSchema = z.object({
   filename: z.string().min(1),
-  url: z.string().url(),
+  url: safeImageUrlSchema,
   type: z.string().min(1),
   size: z.number().int().min(0),
 });
@@ -22,8 +25,7 @@ export async function GET(request: NextRequest) {
     await requireAuth();
 
     const { searchParams } = new URL(request.url);
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1"));
-    const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "20")));
+    const { page, limit, skip } = parsePagination(searchParams, { limit: 20, maxLimit: 50 });
     const uploadedBy = searchParams.get("uploadedBy") || undefined;
     const search = (searchParams.get("search") || searchParams.get("q") || "").trim();
 
@@ -44,7 +46,7 @@ export async function GET(request: NextRequest) {
       prisma.media.findMany({
         where,
         orderBy: { createdAt: "desc" },
-        skip: (page - 1) * limit,
+        skip,
         take: limit,
       }),
       prisma.media.count({ where }),
@@ -115,6 +117,12 @@ export async function DELETE(request: NextRequest) {
     const isAdmin = session.user.role === "SUPER_ADMIN";
     if (media.uploadedBy !== session.user.id && !isAdmin) {
       throw new ApiError("Anda tidak memiliki izin untuk menghapus media ini", 403);
+    }
+
+    if (media.url?.startsWith("/uploads/")) {
+      const key = media.url.substring("/uploads/".length);
+      const storage = getStorageDriver();
+      await storage.delete(key).catch(() => {});
     }
 
     await prisma.media.delete({ where: { id } });

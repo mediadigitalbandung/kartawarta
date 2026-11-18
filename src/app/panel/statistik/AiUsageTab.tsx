@@ -47,6 +47,7 @@ const BAR_COLORS = ["#002045", "#b7102a", "#1a7f37", "#9a6700", "#3730a3"];
 // Friendly platform names. "unknown" = rows logged before provider was recorded.
 const PROVIDER_LABEL: Record<string, string> = {
   perplexity: "Perplexity",
+  qwen: "Qwen (Alibaba)",
   anthropic: "Claude (Anthropic)",
   deepseek: "DeepSeek",
   local: "Local AI (self-hosted)",
@@ -54,7 +55,7 @@ const PROVIDER_LABEL: Record<string, string> = {
 };
 const providerLabel = (k: string) => PROVIDER_LABEL[k] || k;
 
-type Scope = "all" | "perplexity" | "local" | "anthropic" | "deepseek";
+type Scope = "all" | "perplexity" | "qwen" | "local" | "anthropic" | "deepseek";
 
 export default function AiUsageTab() {
   const [scope, setScope] = useState<Scope>("all");
@@ -81,6 +82,7 @@ export default function AiUsageTab() {
   const SCOPES: { key: Scope; label: string }[] = [
     { key: "all", label: "Ringkasan" },
     { key: "perplexity", label: "Perplexity" },
+    { key: "qwen", label: "Qwen" },
     { key: "local", label: "Local AI" },
     { key: "anthropic", label: "Claude" },
     { key: "deepseek", label: "DeepSeek" },

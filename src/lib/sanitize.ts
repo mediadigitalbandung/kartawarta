@@ -48,6 +48,9 @@ export function sanitizeHtml(html: string): string {
     allowedAttributes: ALLOWED_ATTR,
     allowedStyles: ALLOWED_STYLES,
     allowedIframeHostnames: ["www.youtube.com", "youtube.com", "www.youtube-nocookie.com"],
+    allowedSchemes: ["http", "https", "mailto"],
+    allowedSchemesAppliedToAttributes: ["href", "src", "cite"],
+    allowProtocolRelative: false,
   });
 }
 

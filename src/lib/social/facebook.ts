@@ -251,15 +251,16 @@ export class FacebookPublisher {
 
     if (linkSuccess || photoSuccess) {
       const id = linkSuccess
-        ? (resLink as any).value.externalId
-        : (resPhoto as any).value.externalId;
+        ? (resLink as { value: PublishResult }).value.externalId
+        : (resPhoto as { value: PublishResult }).value.externalId;
+      const failedPart = linkSuccess ? "photo" : "link";
       const err = linkSuccess
         ? (resPhoto.status === "fulfilled" ? resPhoto.value.error : "Photo publish rejected")
         : (resLink.status === "fulfilled" ? resLink.value.error : "Link publish rejected");
       return {
         success: true,
         externalId: id,
-        error: `Partially successful. ${err}`
+        error: `Partially successful (${failedPart} failed): ${err ?? "Unknown error"}`,
       };
     }
 
@@ -278,7 +279,7 @@ export class FacebookPublisher {
       return { success: false, error: "Facebook not configured (missing accessToken)" };
     }
     try {
-      const ids = externalId.split(",");
+      const ids = externalId.split(",").map((s) => s.trim()).filter(Boolean);
       const results = await Promise.all(
         ids.map(async (id) => {
           try {
@@ -288,17 +289,25 @@ export class FacebookPublisher {
             const res = await graphRequest<{ success?: boolean }>(url, {
               method: "DELETE",
             });
-            return res.success !== false;
+            return { id, ok: res.success !== false };
           } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            // If Meta reports the object does not exist (already deleted on a prior partial attempt), treat as deleted
+            if (/does not exist|Unsupported delete request/i.test(msg)) {
+              return { id, ok: true };
+            }
             console.error(`[facebook] Failed to delete post ID ${id}:`, err);
-            return false;
+            return { id, ok: false, error: msg };
           }
         })
       );
-      const allSuccess = results.every(Boolean);
+      const failed = results.filter((r) => !r.ok);
       return {
-        success: allSuccess,
-        error: allSuccess ? undefined : "Failed to delete one or more Facebook posts",
+        success: failed.length === 0,
+        error:
+          failed.length === 0
+            ? undefined
+            : `Failed to delete Facebook post(s) [${failed.map((f) => f.id).join(", ")}]: ${failed.map((f) => f.error).join("; ")}`,
       };
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : String(err) };

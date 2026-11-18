@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useCallback, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import { useToast } from "@/components/ui/Toast";
@@ -144,8 +144,12 @@ function LoadingSkeleton() {
   );
 }
 
-export default function ArtikelPage() {
+const VALID_STATUS_FILTERS = new Set(["ALL", "DRAFT", "IN_REVIEW", "APPROVED", "PUBLISHED", "REJECTED", "ARCHIVED"]);
+const VALID_ORIGIN_FILTERS = new Set(["all", "manual", "cron", "scraper", "auto"]);
+
+function ArtikelContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { data: session } = useSession();
   const { success, error: showError } = useToast();
   const { confirm } = useConfirm();
@@ -167,14 +171,25 @@ export default function ArtikelPage() {
     userRoleForActions === "SUPER_ADMIN" ||
     userRoleForActions === "CHIEF_EDITOR" ||
     userRoleForActions === "EDITOR";
-  // Default to ALL for everyone — editors prefer to see the full pipeline
-  // at a glance and switch to "Menunggu Review" only when actively triaging.
-  const [filterStatus, setFilterStatus] = useState("ALL");
-  // Origin filter: "all" | "manual" | "auto" — lets staff separate their own
-  // articles from cron-generated drafts.
-  const [filterOrigin, setFilterOrigin] = useState<"all" | "manual" | "cron" | "scraper">("all");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const rawStatus = searchParams.get("status")?.toUpperCase() || "";
+  const rawOrigin = searchParams.get("origin")?.toLowerCase() || "";
+  const rawFlag = searchParams.get("flag")?.toLowerCase() || "";
+  const rawSearch = searchParams.get("search") || searchParams.get("q") || "";
+
+  const initialStatus = VALID_STATUS_FILTERS.has(rawStatus) ? rawStatus : "ALL";
+  const initialOrigin: "all" | "manual" | "cron" | "scraper" | "auto" =
+    VALID_ORIGIN_FILTERS.has(rawOrigin)
+      ? (rawOrigin as "all" | "manual" | "cron" | "scraper" | "auto")
+      : rawFlag === "ai"
+      ? "auto"
+      : "all";
+
+  const [filterStatus, setFilterStatus] = useState(initialStatus);
+  // Origin filter: "all" | "manual" | "cron" | "scraper" | "auto" — lets staff
+  // separate human-written vs cron/scraper/AI-generated drafts.
+  const [filterOrigin, setFilterOrigin] = useState<"all" | "manual" | "cron" | "scraper" | "auto">(initialOrigin);
+  const [searchQuery, setSearchQuery] = useState(rawSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState(rawSearch.trim());
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkProcessing, setBulkProcessing] = useState(false);
   const [page, setPage] = useState(1);
@@ -717,6 +732,7 @@ export default function ArtikelPage() {
               { key: "manual", label: "Tulisan Sendiri", activeColor: "bg-primary text-white" },
               { key: "cron", label: "Paraphrase Internal", activeColor: "bg-secondary text-white" },
               { key: "scraper", label: "Hasil Scraper", activeColor: "bg-tertiary text-white" },
+              { key: "auto", label: "Semua AI", activeColor: "bg-indigo-600 text-white" },
             ] as const
           ).map((opt) => (
             <button
@@ -1025,5 +1041,13 @@ export default function ArtikelPage() {
         </>
       )}
     </div>
+  );
+}
+
+export default function ArtikelPage() {
+  return (
+    <Suspense fallback={<LoadingSkeleton />}>
+      <ArtikelContent />
+    </Suspense>
   );
 }

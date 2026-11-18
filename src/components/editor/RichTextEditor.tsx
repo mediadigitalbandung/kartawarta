@@ -275,16 +275,20 @@ export default function RichTextEditor({
 
       setAiLoading(feature);
       try {
+        const effectiveTitle =
+          feature === "social_caption"
+            ? `[Caption Sosmed Instagram/Twitter, gaya engaging, ≤220 karakter, sertakan 3 hashtag relevan] ${hint}`
+            : hint || articleTitle?.trim() || "Artikel";
+        const effectiveContent = plain
+          ? plain.slice(0, 3000)
+          : topic || articleTitle?.trim() || "Tulis konten berdasarkan topik.";
         const res = await fetch("/api/ai/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             feature: apiFeature,
-            title:
-              feature === "social_caption"
-                ? `[Caption Sosmed Instagram/Twitter, gaya engaging, ≤220 karakter, sertakan 3 hashtag relevan] ${hint}`
-                : hint,
-            content: plain.slice(0, 3000),
+            title: effectiveTitle,
+            content: effectiveContent,
           }),
         });
         const data = await res.json();
@@ -699,11 +703,17 @@ export default function RichTextEditor({
       <EditorContent editor={editor} />
 
       {/* Word count */}
-      <div className="border-t border-border px-4 py-2 text-xs text-txt-muted">
-        {editor.storage.characterCount?.words?.() ?? 0} kata &middot;{" "}
-        {editor.storage.characterCount?.characters?.() ?? 0} karakter &middot;{" "}
-        ~{Math.max(1, Math.ceil((editor.storage.characterCount?.words?.() ?? 0) / 200))} menit baca
-      </div>
+      {(() => {
+        const plainText = editor.getText().trim();
+        const words = plainText ? plainText.split(/\s+/).filter(Boolean).length : 0;
+        const chars = plainText.length;
+        return (
+          <div className="border-t border-border px-4 py-2 text-xs text-txt-muted">
+            {words} kata &middot; {chars} karakter &middot;{" "}
+            ~{Math.max(1, Math.ceil(words / 200))} menit baca
+          </div>
+        );
+      })()}
 
       <ImagePickerModal
         open={imagePickerOpen}

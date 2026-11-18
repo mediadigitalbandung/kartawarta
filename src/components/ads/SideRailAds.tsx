@@ -76,7 +76,7 @@ function RailContent() {
         className="h-full w-full object-cover"
       />
     );
-    if (ad.targetUrl) {
+    if (ad.targetUrl && (/^https?:\/\//i.test(ad.targetUrl.trim()) || ad.targetUrl.trim().startsWith("/"))) {
       return (
         <a
           href={ad.targetUrl}

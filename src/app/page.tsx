@@ -75,7 +75,7 @@ export default async function HomePage() {
     category: { select: { id: true, name: true, slug: true } },
   } as const;
 
-  const [articles, categories, trendingArticles] = await Promise.all([
+  const fetchHomeArticles = () =>
     getCached("home:articles:30", 30_000, () =>
       prisma.article.findMany({
         where: { status: "PUBLISHED" },
@@ -83,13 +83,15 @@ export default async function HomePage() {
         orderBy: { publishedAt: "desc" },
         take: 60,
       }),
-    ),
+    );
+  const fetchHomeCategories = () =>
     getCached("home:categories", 300_000, () =>
       prisma.category.findMany({
         include: { _count: { select: { articles: true } } },
         orderBy: { order: "asc" },
       }),
-    ),
+    );
+  const fetchHomeTrending = () =>
     getCached("home:trending:10", 60_000, async () => {
       const past24Hours = new Date(Date.now() - 24 * 60 * 60 * 1000);
       let trending = await prisma.article.findMany({
@@ -127,8 +129,22 @@ export default async function HomePage() {
       }
 
       return trending;
-    }),
-  ]);
+    });
+
+  let articles: Awaited<ReturnType<typeof fetchHomeArticles>> = [];
+  let categories: Awaited<ReturnType<typeof fetchHomeCategories>> = [];
+  let trendingArticles: Awaited<ReturnType<typeof fetchHomeTrending>> = [];
+  try {
+    [articles, categories, trendingArticles] = await Promise.all([
+      fetchHomeArticles(),
+      fetchHomeCategories(),
+      fetchHomeTrending(),
+    ]);
+  } catch {
+    articles = [];
+    categories = [];
+    trendingArticles = [];
+  }
 
   // Dedup by source article — auto-articles that paraphrase the same
   // source produce near-duplicate titles ("Bank BJB Raup Laba…" × 3).

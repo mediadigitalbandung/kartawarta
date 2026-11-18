@@ -51,13 +51,7 @@ export default function TagsPage() {
   const [aiProvider, setAiProvider] = useState<string>("");
   const [aiError, setAiError] = useState<string>("");
 
-  if (
-    sessionStatus !== "loading" &&
-    session &&
-    !EDITOR_ROLES.includes(userRole)
-  ) {
-    redirect("/panel/dashboard");
-  }
+  const isAllowed = EDITOR_ROLES.includes(userRole);
 
   const fetchTags = useCallback(async () => {
     try {
@@ -76,8 +70,10 @@ export default function TagsPage() {
   }, []);
 
   useEffect(() => {
-    fetchTags();
-  }, [fetchTags]);
+    if (sessionStatus === "authenticated" && isAllowed) {
+      fetchTags();
+    }
+  }, [sessionStatus, isAllowed, fetchTags]);
 
   async function handleCreate() {
     if (!newName.trim() || newName.trim().length < 2) {
@@ -170,8 +166,14 @@ export default function TagsPage() {
       const res = await fetch(`/api/tags?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
-      const json = await res.json();
-      if (!json.success) throw new Error(json.error || "Gagal menghapus");
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json.error || "Gagal menghapus");
+      }
+      if (res.status !== 204) {
+        const json = await res.json().catch(() => ({ success: true }));
+        if (json.success === false) throw new Error(json.error || "Gagal menghapus");
+      }
       showSuccess("Tag dihapus.");
       fetchTags();
     } catch (err) {
@@ -196,6 +198,10 @@ export default function TagsPage() {
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
+  }
+
+  if (session && !isAllowed) {
+    redirect("/panel/dashboard");
   }
 
   return (

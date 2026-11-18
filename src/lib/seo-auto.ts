@@ -234,7 +234,7 @@ export async function onArticlePublished(
         title: articleTitle,
         body: articleExcerpt || articleTitle,
         url,
-        icon: "/kartawarta-icon-192.png",
+        icon: "/icons/icon-192.png",
         tag: resolvedId || slug,
       },
       { categorySlug: categorySlug ?? undefined },
@@ -361,6 +361,7 @@ export async function onArticleUnpublished(params: {
   try {
     invalidateCachePrefix("home:");
     invalidateCachePrefix("trending:");
+    invalidateInternalStatsCache();
   } catch {
     /* swallow */
   }

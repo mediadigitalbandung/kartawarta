@@ -11,6 +11,7 @@ import {
   logAudit,
   ApiError,
   assertValidEditorAssignment,
+  parsePagination,
 } from "@/lib/api-utils";
 import { slugify, calculateReadTime } from "@/lib/utils";
 import { canWriteArticles, canApproveArticles, canViewAllArticles } from "@/lib/auth";
@@ -45,8 +46,7 @@ const createArticleSchema = z.object({
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1"));
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "12")));
+    const { page, limit } = parsePagination(searchParams, { limit: 12, maxLimit: 100 });
     const category = searchParams.get("category");
     const status = searchParams.get("status") || "PUBLISHED";
     // Anti-scraping: throttle/honeypot-ban only the PUBLIC listing path. Authed

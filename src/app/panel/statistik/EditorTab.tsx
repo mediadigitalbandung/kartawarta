@@ -104,19 +104,28 @@ export default function EditorTab() {
       setError(null);
 
       // Admins see all reviewed articles; editors see only their own reviews.
-      const reviewUrl =
+      const baseReviewUrl =
         userRole === "SUPER_ADMIN"
-          ? `/api/articles?limit=500&status=ALL`
-          : `/api/articles?limit=500&status=ALL&reviewedBy=${userId}`;
+          ? `/api/articles?limit=100&status=ALL`
+          : `/api/articles?limit=100&status=ALL&reviewedBy=${userId}`;
 
-      const [reviewRes, sorotanRes] = await Promise.all([
-        fetch(reviewUrl),
+      const [firstReviewRes, sorotanRes] = await Promise.all([
+        fetch(`${baseReviewUrl}&page=1`),
         fetch(`/api/seo/sorotan-by-author`),
       ]);
 
-      if (!reviewRes.ok) throw new Error("Gagal memuat data review");
-      const reviewJson = await reviewRes.json();
-      const allArticles: ReviewedArticle[] = reviewJson.data?.articles || [];
+      if (!firstReviewRes.ok) throw new Error("Gagal memuat data review");
+      const firstReviewJson = await firstReviewRes.json();
+      const allArticles: ReviewedArticle[] = [...(firstReviewJson.data?.articles || [])];
+      const totalPages = Math.min(5, Number(firstReviewJson.data?.pagination?.totalPages ?? 1));
+      for (let p = 2; p <= totalPages; p++) {
+        const nextRes = await fetch(`${baseReviewUrl}&page=${p}`);
+        if (!nextRes.ok) break;
+        const nextJson = await nextRes.json();
+        const batch: ReviewedArticle[] = nextJson.data?.articles || [];
+        if (batch.length === 0) break;
+        allArticles.push(...batch);
+      }
       setArticles(allArticles.filter((a) => a.reviewedAt));
 
       if (sorotanRes.ok) {

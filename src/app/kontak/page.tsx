@@ -1,17 +1,46 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Mail, MapPin, Phone, Send } from "lucide-react";
 import Turnstile from "@/components/ui/Turnstile";
 
-export default function KontakPage() {
+const VALID_SUBJECTS = new Set(["umum", "redaksi", "iklan", "koreksi", "kerjasama", "lainnya"]);
+
+function resolveSubjectParam(raw: string | null): string {
+  if (!raw) return "";
+  const lower = raw.trim().toLowerCase();
+  if (VALID_SUBJECTS.has(lower)) return lower;
+  if (lower.includes("lapor") || lower.includes("koreksi")) return "koreksi";
+  if (lower.includes("iklan")) return "iklan";
+  if (lower.includes("redaksi") || lower.includes("tulisan") || lower.includes("opini")) return "redaksi";
+  if (lower.includes("kerjasama")) return "kerjasama";
+  return "lainnya";
+}
+
+function KontakContent() {
+  const searchParams = useSearchParams();
+  const subjectParam = searchParams.get("subject");
   const [formData, setFormData] = useState({ name: "", email: "", subject: "", message: "" });
   const [sent, setSent] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaKey, setCaptchaKey] = useState(0);
   const onCaptchaVerify = useCallback((token: string) => setCaptchaToken(token), []);
+
+  useEffect(() => {
+    if (subjectParam) {
+      const mapped = resolveSubjectParam(subjectParam);
+      if (mapped) {
+        setFormData((prev) => ({
+          ...prev,
+          subject: prev.subject || mapped,
+        }));
+      }
+    }
+  }, [subjectParam]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,11 +58,15 @@ export default function KontakPage() {
 
       if (!data.success) {
         setError(data.error || "Gagal mengirim pesan");
+        setCaptchaToken("");
+        setCaptchaKey((k) => k + 1);
         setSending(false);
         return;
       }
 
       setSent(true);
+      setCaptchaToken("");
+      setCaptchaKey((k) => k + 1);
     } catch {
       setError("Terjadi kesalahan. Silakan coba lagi.");
     } finally {
@@ -98,7 +131,12 @@ export default function KontakPage() {
                       Terima kasih telah menghubungi kami. Tim redaksi akan merespons dalam 1-2 hari kerja.
                     </p>
                     <button
-                      onClick={() => { setSent(false); setFormData({ name: "", email: "", subject: "", message: "" }); }}
+                      onClick={() => {
+                        setSent(false);
+                        setCaptchaToken("");
+                        setCaptchaKey((k) => k + 1);
+                        setFormData({ name: "", email: "", subject: "", message: "" });
+                      }}
                       className="mt-4 text-sm text-primary hover:underline"
                     >
                       Kirim pesan lagi
@@ -135,7 +173,7 @@ export default function KontakPage() {
                       <label htmlFor="kontak-pesan" className="mb-1 block text-sm font-medium text-txt-primary">Pesan</label>
                       <textarea id="kontak-pesan" required aria-required="true" rows={5} value={formData.message} onChange={(e) => setFormData({ ...formData, message: e.target.value })} className="input w-full" />
                     </div>
-                    <Turnstile onVerify={onCaptchaVerify} onExpire={() => setCaptchaToken("")} />
+                    <Turnstile key={captchaKey} onVerify={onCaptchaVerify} onExpire={() => setCaptchaToken("")} />
                     {error && (
                       <p className="text-sm text-red-600">{error}</p>
                     )}
@@ -157,5 +195,19 @@ export default function KontakPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function KontakPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="bg-surface min-h-screen flex items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        </div>
+      }
+    >
+      <KontakContent />
+    </Suspense>
   );
 }

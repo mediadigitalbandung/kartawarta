@@ -12,6 +12,7 @@ import {
   logAudit,
   requireRole,
   successResponse,
+  parsePagination,
 } from "@/lib/api-utils";
 import type { Prisma } from "@prisma/client";
 
@@ -51,8 +52,7 @@ export async function GET(req: NextRequest) {
     const platform = searchParams.get("platform");
     const categoryId = searchParams.get("categoryId");
     const isActiveRaw = searchParams.get("isActive");
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "50")));
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1"));
+    const { page, limit } = parsePagination(searchParams, { limit: 50, maxLimit: 100 });
 
     const where: Prisma.SocialTemplateWhereInput = {};
     if (platform && ALLOWED_PLATFORMS.has(platform)) {

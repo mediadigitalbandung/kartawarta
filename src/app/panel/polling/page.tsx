@@ -214,15 +214,19 @@ export default function PollingPanelPage() {
 
   async function toggleActive(poll: Poll) {
     try {
-      await fetch(`/api/polls/${poll.id}`, {
+      const res = await fetch(`/api/polls/${poll.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive: !poll.isActive }),
       });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json.error || "Gagal mengubah status");
+      }
       success(poll.isActive ? "Polling dinonaktifkan" : "Polling diaktifkan");
       fetchData();
-    } catch {
-      showError("Gagal mengubah status");
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Gagal mengubah status");
     }
   }
 

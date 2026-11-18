@@ -57,10 +57,12 @@ const categoryIconMap: Record<string, LucideIcon> = {
 };
 
 export default async function TopikIndexPage() {
-  const categories = await prisma.category.findMany({
-    include: { _count: { select: { articles: true } } },
-    orderBy: { order: "asc" },
-  });
+  const categories = await prisma.category
+    .findMany({
+      include: { _count: { select: { articles: true } } },
+      orderBy: { order: "asc" },
+    })
+    .catch(() => []);
 
   return (
     <div className="bg-surface min-h-screen">

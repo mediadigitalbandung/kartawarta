@@ -59,6 +59,7 @@ function formatTime(d: Date): string {
   return new Intl.DateTimeFormat("id-ID", {
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: "Asia/Jakarta",
   }).format(d);
 }
 
@@ -67,7 +68,7 @@ export default async function KalenderEmitenPage() {
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   const ninetyDaysFwd = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
 
-  const [events, typeGroups] = await Promise.all([
+  const fetchEvents = () =>
     prisma.marketEvent.findMany({
       where: {
         isPublished: true,
@@ -75,7 +76,8 @@ export default async function KalenderEmitenPage() {
       },
       orderBy: { scheduledAt: "asc" },
       take: 200,
-    }),
+    });
+  const fetchTypeGroups = () =>
     prisma.marketEvent.groupBy({
       by: ["type"],
       where: {
@@ -83,8 +85,16 @@ export default async function KalenderEmitenPage() {
         scheduledAt: { gte: sevenDaysAgo, lte: ninetyDaysFwd },
       },
       _count: { _all: true },
-    }),
-  ]);
+    });
+
+  let events: Awaited<ReturnType<typeof fetchEvents>> = [];
+  let typeGroups: Awaited<ReturnType<typeof fetchTypeGroups>> = [];
+  try {
+    [events, typeGroups] = await Promise.all([fetchEvents(), fetchTypeGroups()]);
+  } catch {
+    events = [];
+    typeGroups = [];
+  }
 
   // Group events by date key (YYYY-MM-DD)
   const byDate = new Map<string, typeof events>();
@@ -97,6 +107,24 @@ export default async function KalenderEmitenPage() {
   const typeCounts: Record<string, number> = {};
   for (const g of typeGroups) typeCounts[g.type] = g._count._all;
   const total = events.length;
+
+  const articleIds = Array.from(
+    new Set(
+      events
+        .map((e) => e.articleId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
+  const linkedArticles =
+    articleIds.length > 0
+      ? await prisma.article
+          .findMany({
+            where: { id: { in: articleIds }, status: "PUBLISHED" },
+            select: { id: true, slug: true },
+          })
+          .catch(() => [])
+      : [];
+  const articleSlugById = new Map(linkedArticles.map((a) => [a.id, a.slug]));
 
   const todayKey = now.toISOString().slice(0, 10);
 
@@ -217,28 +245,34 @@ export default async function KalenderEmitenPage() {
                           </p>
                         )}
 
-                        {(event.articleId || event.source) && (
-                          <div className="flex items-center gap-3 mt-auto pt-2">
-                            {event.articleId && (
-                              <Link
-                                href={`/berita/${event.articleId}`}
-                                className="text-xs text-primary hover:underline inline-flex items-center gap-1 font-medium"
-                              >
-                                Coverage <ArrowRight size={10} />
-                              </Link>
-                            )}
-                            {event.source && (
-                              <a
-                                href={event.source}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-xs text-txt-muted hover:text-txt-primary hover:underline"
-                              >
-                                Sumber IDX
-                              </a>
-                            )}
-                          </div>
-                        )}
+                        {(() => {
+                          const coverageSlug = event.articleId
+                            ? articleSlugById.get(event.articleId)
+                            : undefined;
+                          if (!coverageSlug && !event.source) return null;
+                          return (
+                            <div className="flex items-center gap-3 mt-auto pt-2">
+                              {coverageSlug && (
+                                <Link
+                                  href={`/berita/${coverageSlug}`}
+                                  className="text-xs text-primary hover:underline inline-flex items-center gap-1 font-medium"
+                                >
+                                  Coverage <ArrowRight size={10} />
+                                </Link>
+                              )}
+                              {event.source && (
+                                <a
+                                  href={event.source}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-xs text-txt-muted hover:text-txt-primary hover:underline"
+                                >
+                                  Sumber IDX
+                                </a>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </article>
                     );
                   })}

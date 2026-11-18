@@ -68,6 +68,8 @@ export default function TiktokAccountsPage() {
       setAvatarUrl("");
       setShowForm(false);
       await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal terhubung ke server");
     } finally {
       setSubmitting(false);
     }
@@ -75,8 +77,17 @@ export default function TiktokAccountsPage() {
 
   const remove = async (id: string, username: string) => {
     if (!confirm(`Hapus akun @${username}? Konten yang terhubung tidak dihapus, hanya kehilangan referensi akun.`)) return;
-    await fetch(`/api/tiktok/accounts/${id}`, { method: "DELETE" });
-    await load();
+    setError("");
+    try {
+      const res = await fetch(`/api/tiktok/accounts/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json.error || "Gagal menghapus akun");
+      }
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menghapus akun");
+    }
   };
 
   return (

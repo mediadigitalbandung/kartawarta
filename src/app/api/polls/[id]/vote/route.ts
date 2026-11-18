@@ -86,7 +86,7 @@ export async function POST(request: NextRequest, { params: paramsPromise }: { pa
     });
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && (error as { code: string }).code === "P2002") {
-      throw new ApiError("Anda sudah memberikan suara di polling ini", 409);
+      return errorResponse(new ApiError("Anda sudah memberikan suara di polling ini", 409));
     }
     return errorResponse(error);
   }

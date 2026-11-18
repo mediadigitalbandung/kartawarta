@@ -23,8 +23,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title || "Kartawarta", {
       body: body || "",
-      icon: icon || "/kartawarta-icon-192.png",
-      badge: badge || "/kartawarta-icon-96.png",
+      icon: icon || "/icons/icon-192.png",
+      badge: badge || "/icons/icon-192.png",
       image: image || undefined,
       tag: tag || undefined,
       data: { url: url || "https://kartawarta.com" },

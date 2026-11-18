@@ -24,7 +24,9 @@ import {
   requireRole,
   ApiError,
   logAudit,
+  assertSafeExternalUrl,
 } from "@/lib/api-utils";
+import { canPublishDirectly } from "@/lib/auth";
 import { fetchListing } from "@/lib/scraper/fetch-listing";
 import { crawlListings } from "@/lib/scraper/crawl-listings";
 import { fetchArticle } from "@/lib/scraper/fetch-article";
@@ -68,13 +70,21 @@ export async function POST(
       .catch(() => ({} as z.infer<typeof bodySchema>));
     const limit = parsedBody.limit ?? 3;
 
-    let autoPublish = parsedBody.autoPublish;
-    if (autoPublish === undefined) {
-      const autoPublishRow = await prisma.systemSetting.findUnique({
-        where: { key: "auto_publish_enabled" },
-      });
-      autoPublish = autoPublishRow?.value === "true";
+    // Privilege boundary: only editors/admins may auto-publish scraped articles.
+    // Writers/contributors always land as DRAFT regardless of body or global setting.
+    let autoPublish = false;
+    if (canPublishDirectly(session.user.role)) {
+      if (parsedBody.autoPublish !== undefined) {
+        autoPublish = parsedBody.autoPublish;
+      } else {
+        const autoPublishRow = await prisma.systemSetting.findUnique({
+          where: { key: "auto_publish_enabled" },
+        });
+        autoPublish = autoPublishRow?.value === "true";
+      }
     }
+
+    await assertSafeExternalUrl(source.listingUrl);
 
     // Resolve category — prefer source's, else first category.
     let categoryId = source.categoryId;

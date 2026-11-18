@@ -18,7 +18,9 @@ import {
   errorResponse,
   requireRole,
   logAudit,
+  assertSafeExternalUrl,
 } from "@/lib/api-utils";
+import { canPublishDirectly } from "@/lib/auth";
 import { fetchListing } from "@/lib/scraper/fetch-listing";
 import { crawlListings } from "@/lib/scraper/crawl-listings";
 import { fetchArticle } from "@/lib/scraper/fetch-article";
@@ -52,20 +54,24 @@ export async function POST(request: NextRequest) {
 
     const limitPerSource = parsedBody.limitPerSource ?? 2;
 
-    // Check system setting for auto publish if not explicitly provided in body
-    let autoPublish = parsedBody.autoPublish;
-    if (autoPublish === undefined) {
-      const autoPublishRow = await prisma.systemSetting.findUnique({
-        where: { key: "auto_publish_enabled" },
-      });
-      autoPublish = autoPublishRow?.value === "true";
+    // Privilege boundary: only editors/admins may auto-publish scraped articles.
+    let autoPublish = false;
+    if (canPublishDirectly(session.user.role)) {
+      if (parsedBody.autoPublish !== undefined) {
+        autoPublish = parsedBody.autoPublish;
+      } else {
+        const autoPublishRow = await prisma.systemSetting.findUnique({
+          where: { key: "auto_publish_enabled" },
+        });
+        autoPublish = autoPublishRow?.value === "true";
+      }
     }
 
     // Find active sources accessible by operator
     const sources = await prisma.newsSource.findMany({
       where: {
         isActive: true,
-        ...(isSuperAdmin ? {} : { OR: [{ ownerId: session.user.id }, { ownerId: null }] }),
+        ...(isSuperAdmin ? {} : { ownerId: session.user.id }),
       },
       orderBy: [{ priority: "desc" }, { lastCheckedAt: "asc" }],
       include: { owner: { select: { id: true, name: true } } },
@@ -110,6 +116,8 @@ export async function POST(request: NextRequest) {
       };
 
       try {
+        await assertSafeExternalUrl(source.listingUrl);
+
         let categoryId = source.categoryId;
         if (!categoryId) {
           const fallback = await prisma.category.findFirst({

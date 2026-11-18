@@ -254,8 +254,20 @@ export async function PUT(
 
       const readTime = data.content ? calculateReadTime(data.content) : undefined;
 
-      // Strip verificationLabel — system-controlled
-      const { reviewNote: _rn, ...cleanData } = data;
+      // Strip authorId & reviewNote — non-editors cannot reassign authorship or inject review notes
+      const { reviewNote: _rn, authorId: _aid, ...cleanData } = data;
+
+      const uniqueTags =
+        tagNames && Array.isArray(tagNames)
+          ? Array.from(
+              new Map(
+                tagNames
+                  .map((n: string) => n.trim())
+                  .filter(Boolean)
+                  .map((name: string) => [slugify(name), name] as const),
+              ).entries(),
+            ).filter(([slug]) => Boolean(slug))
+          : null;
 
       const updated = await prisma.article.update({
         where: { id: params.id },
@@ -266,13 +278,13 @@ export async function PUT(
           reviewedBy: data.status === "IN_REVIEW" ? assignedReviewerId : article.reviewedBy,
           reviewNote: data.status === "IN_REVIEW" ? null : article.reviewNote,
           scheduledAt: cleanData.scheduledAt ? new Date(cleanData.scheduledAt) : undefined,
-          ...(tagNames && Array.isArray(tagNames) && {
+          ...(uniqueTags && {
             tags: {
               set: [],
-              connectOrCreate: tagNames.map((name: string) => {
-                const slug = slugify(name);
-                return { where: { slug }, create: { name, slug } };
-              }),
+              connectOrCreate: uniqueTags.map(([slug, name]) => ({
+                where: { slug },
+                create: { name, slug },
+              })),
             },
           }),
         },
@@ -325,6 +337,89 @@ export async function PUT(
     // that gated actions on `isAssignedEditor` lived here but was unreachable
     // (isEditor and isAdmin cover the same role set) and has been removed.
     if (isAdmin) {
+      // Lock ARCHIVED articles: only explicit restore (ARCHIVED -> DRAFT) is allowed.
+      if (article.status === "ARCHIVED") {
+        if (data.status === "DRAFT") {
+          const updated = await prisma.article.update({
+            where: { id: params.id },
+            data: { status: "DRAFT", verificationLabel: "UNVERIFIED" },
+            include: {
+              author: { select: { id: true, name: true } },
+              category: { select: { id: true, name: true, slug: true } },
+              tags: true,
+              sources: true,
+            },
+          });
+
+          await logAudit(
+            session.user.id,
+            "STATUS_CHANGE",
+            "article",
+            article.id,
+            `Admin restore dari arsip (ARCHIVED → DRAFT): ${article.title}`
+          );
+
+          return successResponse(updated);
+        }
+        throw new ApiError(
+          "Artikel yang diarsipkan harus dipulihkan ke draf terlebih dahulu sebelum diedit atau diubah statusnya.",
+          400
+        );
+      }
+
+      // Helper: build editable field updates so Approve/Publish/Takedown/Edit
+      // all persist edited fields (title, content, featuredImage, tags, sources, etc.)
+      const buildAdminContentUpdate = async () => {
+        const patch: Record<string, unknown> = {};
+        if (data.title) patch.title = data.title;
+        if (data.content) {
+          patch.content = data.content;
+          patch.readTime = calculateReadTime(data.content);
+        }
+        if (data.excerpt !== undefined) patch.excerpt = data.excerpt;
+        if (data.categoryId) patch.categoryId = data.categoryId;
+        if (data.featuredImage !== undefined) patch.featuredImage = data.featuredImage;
+        if (data.seoTitle !== undefined) patch.seoTitle = data.seoTitle;
+        if (data.seoDescription !== undefined) patch.seoDescription = data.seoDescription;
+        if (data.authorId) patch.authorId = data.authorId;
+        if (tagNames && Array.isArray(tagNames)) {
+          const uniqueTags = Array.from(
+            new Map(
+              tagNames
+                .map((n: string) => n.trim())
+                .filter(Boolean)
+                .map((name: string) => [slugify(name), name] as const),
+            ).entries(),
+          ).filter(([slug]) => Boolean(slug));
+          patch.tags = {
+            set: [],
+            connectOrCreate: uniqueTags.map(([slug, name]) => ({
+              where: { slug },
+              create: { name, slug },
+            })),
+          };
+        }
+        if (sourcesData && Array.isArray(sourcesData)) {
+          await prisma.source.deleteMany({ where: { articleId: article.id } });
+          patch.sources = {
+            create: sourcesData.filter((s: { name: string }) => s.name?.trim()),
+          };
+        }
+        return patch;
+      };
+
+      const cleanupReplacedImage = () => {
+        if (
+          data.featuredImage !== undefined &&
+          article.featuredImage !== data.featuredImage &&
+          article.featuredImage?.startsWith("/uploads/")
+        ) {
+          const key = article.featuredImage.substring("/uploads/".length);
+          const storage = getStorageDriver();
+          storage.delete(key).catch(() => {});
+        }
+      };
+
       // Admin "Kembalikan ke Editor": APPROVED -> IN_REVIEW
       if (data.status === "IN_REVIEW" && article.status === "APPROVED") {
         const updated = await prisma.article.update({
@@ -357,9 +452,8 @@ export async function PUT(
         return successResponse(updated);
       }
 
-      // Admin can approve/reject articles IN_REVIEW (admin has editor privileges too)
+      // Admin/Editor approve or reject articles IN_REVIEW
       if (article.status === "IN_REVIEW" && data.status && ["APPROVED", "REJECTED"].includes(data.status)) {
-        // Admin can review any article (doesn't need to be assigned)
         if (data.status === "REJECTED" && !data.reviewNote?.trim()) {
           throw new ApiError("Alasan penolakan wajib diisi", 400);
         }
@@ -374,12 +468,25 @@ export async function PUT(
           if (!q.ok) throw new ApiError(q.reason!, 400);
         }
 
+        if (data.content && data.content !== article.content) {
+          await prisma.revision.create({
+            data: {
+              articleId: article.id,
+              title: article.title,
+              content: article.content,
+              changedBy: session.user.name || session.user.email,
+            },
+          });
+        }
+
+        const contentPatch = await buildAdminContentUpdate();
         const verificationLabel = data.status === "APPROVED" ? "VERIFIED" : "UNVERIFIED";
 
         const updated = await prisma.article.update({
           where: { id: params.id },
           data: {
-            status: data.status === "REJECTED" ? "DRAFT" : (data.status as "APPROVED" | "REJECTED"),
+            ...contentPatch,
+            status: data.status as "APPROVED" | "REJECTED",
             verificationLabel,
             reviewNote: data.reviewNote || null,
             reviewedBy: session.user.id,
@@ -396,22 +503,24 @@ export async function PUT(
           },
         });
 
+        cleanupReplacedImage();
+
         await logAudit(
           session.user.id,
           "STATUS_CHANGE",
           "article",
           article.id,
-          `Admin ${data.status === "APPROVED" ? "menyetujui" : "menolak"} artikel: ${article.title}${data.reviewNote ? ` — Catatan: ${data.reviewNote}` : ""}`
+          `Admin ${data.status === "APPROVED" ? "menyetujui" : "menolak"} artikel: ${updated.title}${data.reviewNote ? ` — Catatan: ${data.reviewNote}` : ""}`
         );
 
         // Notify & email article author
-        await notifyArticleStatusChange(article.id, article.title, data.status!, article.authorId, data.reviewNote || undefined);
+        await notifyArticleStatusChange(article.id, updated.title, data.status!, article.authorId, data.reviewNote || undefined);
         const authorAdmin = await prisma.user.findUnique({ where: { id: article.authorId }, select: { email: true } });
         if (authorAdmin) {
           if (data.status === "APPROVED") {
-            await sendArticleApprovedEmail(authorAdmin.email, article.title, article.slug);
+            await sendArticleApprovedEmail(authorAdmin.email, updated.title, updated.slug);
           } else {
-            await sendArticleRejectedEmail(authorAdmin.email, article.title, data.reviewNote || undefined);
+            await sendArticleRejectedEmail(authorAdmin.email, updated.title, data.reviewNote || undefined);
           }
         }
 
@@ -419,16 +528,10 @@ export async function PUT(
       }
 
       // Admin publish: DRAFT/IN_REVIEW/APPROVED/REJECTED -> PUBLISHED (or schedule)
-      // Admin can publish directly from any pre-published state. DRAFT is
-      // the common entry point for auto-generated articles where the editor
-      // wants one-click "approve & publish" from the auto-artikel panel.
       if (
         data.status === "PUBLISHED" &&
         ["DRAFT", "IN_REVIEW", "APPROVED", "REJECTED"].includes(article.status)
       ) {
-        // AdSense thin-content gate: block publishing low-substance pages.
-        // Applies to every publish entry point incl. one-click DRAFT→PUBLISH
-        // used by the auto-artikel panel, so thin AI/scrape drafts can't go live.
         const q = checkArticleQuality(
           data.content ?? article.content,
           data.featuredImage ?? article.featuredImage,
@@ -445,10 +548,8 @@ export async function PUT(
           },
         });
 
-        // Approver attribution: keep the original approver if the article was
-        // already approved (dedicated field, or historical reviewedBy); when
-        // publishing straight from DRAFT/REJECTED the publishing admin IS the
-        // approver.
+        const contentPatch = await buildAdminContentUpdate();
+
         const publishApprovedById =
           article.approvedById ??
           (article.status === "APPROVED" ? article.reviewedBy : null) ??
@@ -458,21 +559,14 @@ export async function PUT(
           (article.status === "APPROVED" ? article.reviewedAt : null) ??
           new Date();
 
-        // If scheduledAt is provided, schedule instead of publishing immediately.
-        // The article MUST be marked APPROVED here: the publish cron
-        // (/api/cron/publish) only picks up { status: APPROVED, scheduledAt<=now },
-        // and the dashboard "scheduled" count uses the same filter. Leaving it
-        // DRAFT (as before) meant scheduled drafts were never auto-published.
         if (data.scheduledAt) {
-          // Guard: a past schedule time would let the publish cron fire it on
-          // its very next run (~5 min) — that's not "scheduling". Reject it so
-          // the caller either picks a future time or publishes immediately.
           if (new Date(data.scheduledAt).getTime() <= Date.now()) {
             throw new ApiError("Waktu jadwal harus di masa depan", 400);
           }
           const updated = await prisma.article.update({
             where: { id: params.id },
             data: {
+              ...contentPatch,
               status: "APPROVED",
               verificationLabel:
                 article.status === "APPROVED"
@@ -490,25 +584,26 @@ export async function PUT(
             },
           });
 
+          cleanupReplacedImage();
+
           await logAudit(
             session.user.id,
             "STATUS_CHANGE",
             "article",
             article.id,
-            `Admin menjadwalkan publikasi artikel: ${article.title} pada ${new Date(data.scheduledAt).toLocaleString("id-ID")}`
+            `Admin menjadwalkan publikasi artikel: ${updated.title} pada ${new Date(data.scheduledAt).toLocaleString("id-ID")}`
           );
 
           return successResponse(updated);
         }
 
-        // MED-CONT3: VERIFIED only when publishing from APPROVED (editor reviewed).
-        // Admin shortcut from DRAFT/IN_REVIEW skips editor review, so label stays UNVERIFIED.
         const verificationLabelForPublish =
           article.status === "APPROVED" ? "VERIFIED" : (article.verificationLabel || "UNVERIFIED");
 
         const updated = await prisma.article.update({
           where: { id: params.id },
           data: {
+            ...contentPatch,
             status: "PUBLISHED",
             verificationLabel: verificationLabelForPublish,
             publishedAt: new Date(),
@@ -524,42 +619,33 @@ export async function PUT(
           },
         });
 
+        cleanupReplacedImage();
+
         await logAudit(
           session.user.id,
           "STATUS_CHANGE",
           "article",
           article.id,
-          `Admin mempublikasi artikel: ${article.title}`
+          `Admin mempublikasi artikel: ${updated.title}`
         );
 
-        // In-app notification (fast DB write) — the user-visible confirmation.
-        await notifyArticleStatusChange(article.id, article.title, "PUBLISHED", article.authorId);
+        await notifyArticleStatusChange(article.id, updated.title, "PUBLISHED", article.authorId);
 
-        // SEO: auto-fill seoTitle/seoDescription if empty (fast DB write).
-        if (!article.seoTitle || !article.seoDescription) {
+        // SEO: auto-fill seoTitle/seoDescription if empty on the saved content.
+        if (!updated.seoTitle || !updated.seoDescription) {
           await prisma.article.update({
             where: { id: article.id },
             data: {
-              ...(!article.seoTitle && { seoTitle: generateSeoTitle(article.title) }),
-              ...(!article.seoDescription && { seoDescription: generateSeoDescription(article.excerpt, article.content) }),
+              ...(!updated.seoTitle && { seoTitle: generateSeoTitle(updated.title) }),
+              ...(!updated.seoDescription && { seoDescription: generateSeoDescription(updated.excerpt, updated.content) }),
             },
           });
         }
 
-        // Fire-and-forget the SLOW post-publish work so the publish response
-        // returns immediately. Previously these were awaited, so the publish
-        // blocked on the author email AND the SEO/Social/Cloudflare/Sorotan
-        // chain — which makes slow external calls (AI Sorotan generation
-        // ~10-30s, social posting). On a gateway timeout the publish looked
-        // like it FAILED ("Terjadi kesalahan") even though the article was
-        // already PUBLISHED, so the user retried and double-published it.
-        // Detaching is safe on the long-lived PM2 `next start` server (not
-        // serverless), and matches the bulk-publish path; both functions are
-        // internally defensive (timeouts + Promise.allSettled).
         void (async () => {
           try {
             const authorPub = await prisma.user.findUnique({ where: { id: article.authorId }, select: { email: true } });
-            if (authorPub) await sendArticlePublishedEmail(authorPub.email, article.title, updated.slug);
+            if (authorPub) await sendArticlePublishedEmail(authorPub.email, updated.title, updated.slug);
           } catch (e) {
             console.error("[publish-email] fail for", updated.slug, e);
           }
@@ -573,18 +659,15 @@ export async function PUT(
         return successResponse(updated);
       }
 
-      // Admin takedown: PUBLISHED -> DRAFT (or ARCHIVED with note).
-      // Strips publishedAt so the article disappears from the public site
-      // and from the news sitemap. The article body and metadata remain
-      // intact so it can be re-published after edits.
-      if (
-        article.status === "PUBLISHED" &&
-        (data.status === "DRAFT" || data.status === "ARCHIVED")
-      ) {
+      // Admin takedown: PUBLISHED -> DRAFT (unpublish, allow edit)
+      if (article.status === "PUBLISHED" && data.status === "DRAFT") {
+        const contentPatch = await buildAdminContentUpdate();
         const updated = await prisma.article.update({
           where: { id: params.id },
           data: {
-            status: data.status,
+            ...contentPatch,
+            status: "DRAFT",
+            verificationLabel: "UNVERIFIED",
             publishedAt: null,
             scheduledAt: null,
             reviewNote: data.reviewNote || null,
@@ -597,12 +680,14 @@ export async function PUT(
           },
         });
 
+        cleanupReplacedImage();
+
         await logAudit(
           session.user.id,
           "STATUS_CHANGE",
           "article",
           article.id,
-          `Admin takedown artikel ke ${data.status}: ${article.title}${data.reviewNote ? ` — Catatan: ${data.reviewNote}` : ""}`
+          `Admin takedown artikel (PUBLISHED → DRAFT): ${updated.title}${data.reviewNote ? ` — Catatan: ${data.reviewNote}` : ""}`
         );
 
         onArticleUnpublished({
@@ -615,15 +700,15 @@ export async function PUT(
         return successResponse(updated);
       }
 
-      // Admin "Takedown": PUBLISHED -> DRAFT (unpublish, allow edit)
-      if (data.status === "DRAFT" && article.status === "PUBLISHED") {
+      // Admin "Arsipkan": any non-ARCHIVED status -> ARCHIVED (hide from public, lock edits)
+      if (data.status === "ARCHIVED") {
         const updated = await prisma.article.update({
           where: { id: params.id },
           data: {
-            status: "DRAFT",
-            verificationLabel: "UNVERIFIED",
+            status: "ARCHIVED",
             publishedAt: null,
             scheduledAt: null,
+            ...(data.reviewNote !== undefined ? { reviewNote: data.reviewNote || null } : {}),
           },
           include: {
             author: { select: { id: true, name: true } },
@@ -633,37 +718,12 @@ export async function PUT(
           },
         });
 
-        await logAudit(
-          session.user.id,
-          "STATUS_CHANGE",
-          "article",
-          article.id,
-          `Admin takedown artikel (PUBLISHED → DRAFT): ${article.title}`
-        );
-
-        return successResponse(updated);
-      }
-
-      // Admin "Arsipkan": any status -> ARCHIVED (hide from public, lock edits)
-      if (data.status === "ARCHIVED" && article.status !== "ARCHIVED") {
-        const updated = await prisma.article.update({
-          where: { id: params.id },
-          data: { status: "ARCHIVED" },
-          include: {
-            author: { select: { id: true, name: true } },
-            category: { select: { id: true, name: true, slug: true } },
-            tags: true,
-            sources: true,
-          },
-        });
-
-        // Auto-resolve PENDING reports (Report has only status field — no resolvedAt/By)
+        // Auto-resolve PENDING reports
         await prisma.report.updateMany({
           where: { articleId: article.id, status: "PENDING" },
           data: { status: "RESOLVED" },
         }).catch(() => {});
 
-        // If was published, fire SEO/cache invalidation chain
         if (article.status === "PUBLISHED") {
           onArticleUnpublished({
             articleId: article.id,
@@ -684,11 +744,49 @@ export async function PUT(
         return successResponse(updated);
       }
 
-      // Admin "Restore from archive": ARCHIVED -> DRAFT
-      if (data.status === "DRAFT" && article.status === "ARCHIVED") {
+      // Admin/Editor submitting own DRAFT/REJECTED for review, or returning IN_REVIEW/REJECTED to DRAFT
+      if (
+        (data.status === "IN_REVIEW" && ["DRAFT", "REJECTED"].includes(article.status)) ||
+        (data.status === "DRAFT" && ["IN_REVIEW", "REJECTED"].includes(article.status))
+      ) {
+        if (data.content && data.content !== article.content) {
+          await prisma.revision.create({
+            data: {
+              articleId: article.id,
+              title: article.title,
+              content: article.content,
+              changedBy: session.user.name || session.user.email,
+            },
+          });
+        }
+
+        let assignedReviewerId: string | null = article.reviewedBy;
+        if (data.status === "IN_REVIEW") {
+          if (data.assignedEditorId) {
+            assignedReviewerId = data.assignedEditorId;
+          } else {
+            const editors = await prisma.user.findMany({
+              where: { role: { in: ["EDITOR", "CHIEF_EDITOR"] }, isActive: true },
+              select: { id: true },
+            });
+            if (editors.length > 0) {
+              assignedReviewerId = editors[Math.floor(Math.random() * editors.length)].id;
+            }
+          }
+        } else if (article.status === "IN_REVIEW") {
+          assignedReviewerId = null;
+        }
+
+        const contentPatch = await buildAdminContentUpdate();
         const updated = await prisma.article.update({
           where: { id: params.id },
-          data: { status: "DRAFT", verificationLabel: "UNVERIFIED" },
+          data: {
+            ...contentPatch,
+            status: data.status,
+            verificationLabel: "UNVERIFIED",
+            reviewedBy: assignedReviewerId,
+            reviewNote: data.status === "IN_REVIEW" ? null : (article.status === "IN_REVIEW" ? null : article.reviewNote),
+          },
           include: {
             author: { select: { id: true, name: true } },
             category: { select: { id: true, name: true, slug: true } },
@@ -697,15 +795,31 @@ export async function PUT(
           },
         });
 
+        cleanupReplacedImage();
+
         await logAudit(
           session.user.id,
           "STATUS_CHANGE",
           "article",
           article.id,
-          `Admin restore dari arsip (ARCHIVED → DRAFT): ${article.title}`
+          `Status → ${data.status} (${article.status} → ${data.status}): ${updated.title}`
         );
 
+        if (data.status === "IN_REVIEW" && assignedReviewerId) {
+          await notifyArticleStatusChange(article.id, updated.title, "IN_REVIEW", assignedReviewerId);
+          const editor = await prisma.user.findUnique({ where: { id: assignedReviewerId }, select: { email: true } });
+          if (editor) await sendNewReviewEmail(editor.email, updated.title, session.user.name || "");
+        }
+
         return successResponse(updated);
+      }
+
+      // Reject any other unhandled status transition (e.g. PUBLISHED -> APPROVED/IN_REVIEW/REJECTED, DRAFT -> REJECTED/APPROVED)
+      if (data.status && data.status !== article.status) {
+        throw new ApiError(
+          `Transisi status tidak valid: ${article.status} → ${data.status}`,
+          400
+        );
       }
 
       // Admin content edit — save changes without status change
@@ -720,22 +834,11 @@ export async function PUT(
         });
       }
 
-      const readTime = data.content ? calculateReadTime(data.content) : undefined;
-      const { reviewNote: _rn, status: _st, ...adminEditData } = data;
-
-      const updateData: Record<string, unknown> = {};
-      if (adminEditData.title) updateData.title = adminEditData.title;
-      if (adminEditData.content) updateData.content = adminEditData.content;
-      if (adminEditData.excerpt !== undefined) updateData.excerpt = adminEditData.excerpt;
-      if (adminEditData.categoryId) updateData.categoryId = adminEditData.categoryId;
-      if (adminEditData.featuredImage !== undefined) updateData.featuredImage = adminEditData.featuredImage;
-      if (adminEditData.seoTitle !== undefined) updateData.seoTitle = adminEditData.seoTitle;
-      if (adminEditData.seoDescription !== undefined) updateData.seoDescription = adminEditData.seoDescription;
-      if (adminEditData.authorId) updateData.authorId = adminEditData.authorId;
-      if (adminEditData.assignedEditorId !== undefined) {
-        updateData.assignedEditorId = adminEditData.assignedEditorId;
-        if (adminEditData.assignedEditorId) {
-          updateData.reviewedBy = adminEditData.assignedEditorId;
+      const updateData = await buildAdminContentUpdate();
+      if (data.assignedEditorId !== undefined) {
+        updateData.assignedEditorId = data.assignedEditorId;
+        if (data.assignedEditorId) {
+          updateData.reviewedBy = data.assignedEditorId;
         } else {
           if (article.status === "IN_REVIEW") {
             const editors = await prisma.user.findMany({
@@ -753,22 +856,6 @@ export async function PUT(
           }
         }
       }
-      if (readTime) updateData.readTime = readTime;
-      if (tagNames && Array.isArray(tagNames)) {
-        updateData.tags = {
-          set: [],
-          connectOrCreate: tagNames.map((name: string) => {
-            const slug = slugify(name);
-            return { where: { slug }, create: { name, slug } };
-          }),
-        };
-      }
-      if (sourcesData && Array.isArray(sourcesData)) {
-        await prisma.source.deleteMany({ where: { articleId: article.id } });
-        updateData.sources = {
-          create: sourcesData.filter((s: { name: string }) => s.name?.trim()),
-        };
-      }
 
       const updated = await prisma.article.update({
         where: { id: params.id },
@@ -781,16 +868,7 @@ export async function PUT(
         },
       });
 
-      // Clean up old featured image if replaced
-      if (
-        data.featuredImage !== undefined &&
-        article.featuredImage !== data.featuredImage &&
-        article.featuredImage?.startsWith("/uploads/")
-      ) {
-        const key = article.featuredImage.substring("/uploads/".length);
-        const storage = getStorageDriver();
-        storage.delete(key).catch(() => {});
-      }
+      cleanupReplacedImage();
 
       if (updated.status === "PUBLISHED") {
         try {

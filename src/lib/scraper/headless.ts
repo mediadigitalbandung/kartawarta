@@ -13,7 +13,7 @@
  */
 
 import type { Browser, BrowserContext } from "playwright";
-import { userAgent as defaultUserAgent } from "./fetch";
+import { assertPublicUrl, userAgent as defaultUserAgent } from "./fetch";
 
 const NAV_TIMEOUT_MS = 30_000;
 const SETTLE_MS = 800;
@@ -67,6 +67,9 @@ export async function fetchHtmlHeadless(
     userAgent?: string;
   } = {},
 ): Promise<{ html: string; finalUrl: string }> {
+  // SSRF guard before launching or navigating Chromium
+  await assertPublicUrl(url);
+
   const browser = await getBrowser();
   const ctx: BrowserContext = await browser.newContext({
     userAgent: options.userAgent ?? defaultUserAgent(),
@@ -76,8 +79,34 @@ export async function fetchHtmlHeadless(
     bypassCSP: true,
   });
 
-  // Block heavy / privacy-irrelevant requests
-  await ctx.route("**/*", (route) => {
+  // Per-context host validation cache so subresources don't repeat DNS lookups
+  const hostSafetyCache = new Map<string, Promise<boolean>>();
+  const isSafeRequestUrl = async (rawUrl: string): Promise<boolean> => {
+    if (rawUrl.startsWith("data:") || rawUrl.startsWith("blob:")) {
+      return true;
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      return false;
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return false;
+    }
+    const cacheKey = `${parsed.protocol}//${parsed.hostname}`;
+    let check = hostSafetyCache.get(cacheKey);
+    if (!check) {
+      check = assertPublicUrl(rawUrl)
+        .then(() => true)
+        .catch(() => false);
+      hostSafetyCache.set(cacheKey, check);
+    }
+    return check;
+  };
+
+  // Block heavy / privacy-irrelevant and non-public (SSRF) requests
+  await ctx.route("**/*", async (route) => {
     const t = route.request().resourceType();
     if (t === "font" || t === "media" || t === "websocket") {
       return route.abort();
@@ -88,6 +117,9 @@ export async function fetchHtmlHeadless(
         reqUrl,
       )
     ) {
+      return route.abort();
+    }
+    if (!(await isSafeRequestUrl(reqUrl))) {
       return route.abort();
     }
     return route.continue();
@@ -108,8 +140,9 @@ export async function fetchHtmlHeadless(
     }
     // Final settle for late hydration
     await page.waitForTimeout(SETTLE_MS);
-    const html = await page.content();
     const finalUrl = page.url();
+    await assertPublicUrl(finalUrl);
+    const html = await page.content();
     return { html, finalUrl };
   } finally {
     await page.close().catch(() => {});

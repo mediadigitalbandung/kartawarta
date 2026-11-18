@@ -36,17 +36,20 @@ export async function GET(
     }
 
     // Resolve absolute path to the file inside public/uploads
-    const uploadsDir = path.join(process.cwd(), "public", "uploads");
-    const safePath = path.join(uploadsDir, ...filePathArray);
+    const uploadsDir = path.resolve(process.cwd(), "public", "uploads");
+    const safePath = path.resolve(uploadsDir, ...filePathArray);
 
     // Security: Prevent directory traversal attack (ensure resolved path is inside uploadsDir)
-    if (!safePath.startsWith(uploadsDir)) {
+    if (!safePath.startsWith(uploadsDir + path.sep)) {
       return new Response("Forbidden", { status: 403 });
     }
 
-    // Check if file exists
+    // Check if file exists and is a regular file
     try {
-      await fs.access(safePath);
+      const stat = await fs.stat(safePath);
+      if (!stat.isFile()) {
+        return new Response("File Not Found", { status: 404 });
+      }
     } catch {
       return new Response("File Not Found", { status: 404 });
     }
@@ -54,13 +57,18 @@ export async function GET(
     // Read and serve file content
     const fileBuffer = await fs.readFile(safePath);
     const mimeType = getMimeType(safePath);
+    const isSvg = path.extname(safePath).toLowerCase() === ".svg";
 
-    return new Response(fileBuffer, {
-      headers: {
-        "Content-Type": mimeType,
-        "Cache-Control": "public, max-age=2592000, no-transform", // 30 days cache
-      },
-    });
+    const headers: Record<string, string> = {
+      "Content-Type": isSvg ? "text/plain; charset=utf-8" : mimeType,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "public, max-age=2592000, no-transform", // 30 days cache
+    };
+    if (isSvg) {
+      headers["Content-Disposition"] = "attachment";
+    }
+
+    return new Response(fileBuffer, { headers });
   } catch (error) {
     console.error("Failed to serve upload file dynamically:", error);
     return new Response("Internal Server Error", { status: 500 });

@@ -77,6 +77,10 @@ export default function ImageUploader({
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<string>(currentImage || "");
   const [sizeInfo, setSizeInfo] = useState("");
+
+  useEffect(() => {
+    setPreview(currentImage || "");
+  }, [currentImage]);
   const [dragActive, setDragActive] = useState(false);
   const [cropSrc, setCropSrc] = useState<string | null>(null);
   const [originalName, setOriginalName] = useState("image.webp");

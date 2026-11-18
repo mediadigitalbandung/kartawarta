@@ -90,13 +90,33 @@ export async function PUT(request: NextRequest, { params: paramsPromise }: { par
     if (data.title !== undefined) updateData.title = data.title;
     if (data.caption !== undefined) updateData.caption = data.caption?.trim() || null;
     if (data.hashtags !== undefined) updateData.hashtags = normalizeHashtags(data.hashtags);
-    if (data.accountId !== undefined) updateData.accountId = data.accountId;
+    if (data.accountId !== undefined) {
+      if (data.accountId) {
+        const acct = await prisma.tiktokAccount.findUnique({ where: { id: data.accountId } });
+        if (!acct || !ownsTiktok(session.user.role, acct.ownerId, session.user.id)) {
+          throw new ApiError("Akun TikTok tidak ditemukan", 404);
+        }
+      }
+      updateData.accountId = data.accountId;
+    }
     if (data.templateKey !== undefined) updateData.templateKey = data.templateKey;
     if (data.aspectRatio !== undefined) updateData.aspectRatio = data.aspectRatio;
     if (data.bgmUrl !== undefined) updateData.bgmUrl = data.bgmUrl;
     if (data.bgmVolume !== undefined) updateData.bgmVolume = data.bgmVolume;
     if (data.overlayJson !== undefined) updateData.overlayJson = data.overlayJson as object | null;
-    if (data.status !== undefined) updateData.status = data.status;
+    if (data.status !== undefined) {
+      const SYSTEM_ONLY_STATUSES = new Set([
+        "RENDERING",
+        "RENDER_FAILED",
+        "PUBLISHING",
+        "PUBLISHED",
+        "PUBLISH_FAILED",
+      ]);
+      if (SYSTEM_ONLY_STATUSES.has(data.status) && session.user.role !== "SUPER_ADMIN") {
+        throw new ApiError("Status publikasi/render TikTok tidak dapat diatur secara manual", 403);
+      }
+      updateData.status = data.status;
+    }
     if (data.scheduledAt !== undefined) {
       updateData.scheduledAt = data.scheduledAt ? new Date(data.scheduledAt) : null;
     }

@@ -16,6 +16,32 @@ function urlBase64ToUint8Array(base64String: string): ArrayBuffer {
   return out.buffer as ArrayBuffer;
 }
 
+const PUSH_SW_PATH = "/push-sw.js";
+const PUSH_SW_SCOPE = "/push/";
+
+async function getPushRegistration(): Promise<ServiceWorkerRegistration> {
+  const reg = await navigator.serviceWorker.register(PUSH_SW_PATH, {
+    scope: PUSH_SW_SCOPE,
+  });
+  if (reg.active) return reg;
+  const sw = reg.installing || reg.waiting;
+  if (!sw) return reg;
+  await new Promise<void>((resolve) => {
+    if (sw.state === "activated") {
+      resolve();
+      return;
+    }
+    const onStateChange = () => {
+      if (sw.state === "activated" || sw.state === "redundant") {
+        sw.removeEventListener("statechange", onStateChange);
+        resolve();
+      }
+    };
+    sw.addEventListener("statechange", onStateChange);
+  });
+  return reg;
+}
+
 export default function PushSubscribeButton({
   categorySlug,
   className = "",
@@ -29,7 +55,11 @@ export default function PushSubscribeButton({
   useEffect(() => {
     let cancel = false;
     async function init() {
-      if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+      if (
+        !("serviceWorker" in navigator) ||
+        !("PushManager" in window) ||
+        !("Notification" in window)
+      ) {
         if (!cancel) setState("unsupported");
         return;
       }
@@ -38,7 +68,9 @@ export default function PushSubscribeButton({
         return;
       }
       try {
-        const reg = await navigator.serviceWorker.register("/push-sw.js");
+        const reg = await navigator.serviceWorker.register(PUSH_SW_PATH, {
+          scope: PUSH_SW_SCOPE,
+        });
         const sub = await reg.pushManager.getSubscription();
         if (!cancel) setState(sub ? "subscribed" : "unsubscribed");
       } catch {
@@ -59,7 +91,7 @@ export default function PushSubscribeButton({
         setState(permission === "denied" ? "denied" : "unsubscribed");
         return;
       }
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await getPushRegistration();
       const keyRes = await fetch("/api/push/vapid-key");
       const keyJson = await keyRes.json();
       if (!keyJson?.data?.publicKey) {
@@ -91,7 +123,9 @@ export default function PushSubscribeButton({
   async function unsubscribe() {
     setBusy(true);
     try {
-      const reg = await navigator.serviceWorker.ready;
+      const reg =
+        (await navigator.serviceWorker.getRegistration(PUSH_SW_SCOPE)) ||
+        (await getPushRegistration());
       const sub = await reg.pushManager.getSubscription();
       if (sub) {
         await fetch("/api/push/subscribe", {

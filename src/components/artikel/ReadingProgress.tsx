@@ -7,7 +7,9 @@ export default function ReadingProgress() {
 
   useEffect(() => {
     const handleScroll = () => {
-      const articleEl = document.querySelector(".article-content");
+      const articleEl =
+        document.querySelector("[data-article-body]") ||
+        document.querySelector(".article-content");
       if (!articleEl) return;
 
       const rect = articleEl.getBoundingClientRect();
@@ -22,7 +24,7 @@ export default function ReadingProgress() {
 
       if (scrollY <= start) {
         setProgress(0);
-      } else if (scrollY >= end) {
+      } else if (end <= start || scrollY >= end) {
         setProgress(100);
       } else {
         const pct = ((scrollY - start) / (end - start)) * 100;

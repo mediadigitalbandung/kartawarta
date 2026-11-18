@@ -14,6 +14,9 @@ import {
   requireRole,
   successResponse,
   ApiError,
+  parsePagination,
+  safeImageUrlSchema,
+  safeUrlSchema,
 } from "@/lib/api-utils";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { syndicateLiveBlogEntry } from "@/lib/social/live-syndicator";
@@ -33,8 +36,8 @@ const createEntrySchema = z.object({
     .max(10000, "Konten maksimal 10.000 karakter"),
   isPinned: z.boolean().default(false),
   isHighlight: z.boolean().default(false),
-  imageUrl: z.string().url().optional().nullable(),
-  videoUrl: z.string().url().optional().nullable(),
+  imageUrl: safeImageUrlSchema.optional().nullable(),
+  videoUrl: safeUrlSchema.optional().nullable(),
   postedAt: z.string().datetime().optional(),
 });
 
@@ -59,17 +62,13 @@ export async function GET(
     }
 
     const { searchParams } = new URL(req.url);
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
-    const limit = Math.min(
-      100,
-      Math.max(1, parseInt(searchParams.get("limit") || "50", 10))
-    );
+    const { page, limit, skip } = parsePagination(searchParams, { limit: 50, maxLimit: 100 });
 
     const [entries, total] = await Promise.all([
       prisma.liveBlogEntry.findMany({
         where: { liveBlogId: params.id },
         orderBy: [{ isPinned: "desc" }, { postedAt: "desc" }],
-        skip: (page - 1) * limit,
+        skip,
         take: limit,
       }),
       prisma.liveBlogEntry.count({ where: { liveBlogId: params.id } }),

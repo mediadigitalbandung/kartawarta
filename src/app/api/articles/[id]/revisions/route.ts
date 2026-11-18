@@ -5,6 +5,7 @@ import {
   errorResponse,
   requireAuth,
   ApiError,
+  parsePagination,
 } from "@/lib/api-utils";
 import { canViewAllArticles } from "@/lib/auth";
 
@@ -39,14 +40,13 @@ export async function GET(
     }
 
     const { searchParams } = new URL(request.url);
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "50", 10)));
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
+    const { page, limit, skip } = parsePagination(searchParams, { limit: 50, maxLimit: 100 });
 
     const [revisions, total] = await Promise.all([
       prisma.revision.findMany({
         where: { articleId: params.id },
         orderBy: { createdAt: "desc" },
-        skip: (page - 1) * limit,
+        skip,
         take: limit,
       }),
       prisma.revision.count({ where: { articleId: params.id } }),

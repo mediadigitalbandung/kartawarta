@@ -81,8 +81,12 @@ interface PostOutcome {
   error?: string;
 }
 
+const rootInFlight = new Map<string, Promise<string | null>>();
+
 /**
  * Find an existing root post for (blog, platform) or create one via makeRoot().
+ * Serialized per (blog.id, platform) to avoid duplicate root posts when multiple
+ * entries are syndicated concurrently.
  * Returns the root externalId (used as the reply anchor) or null if it could
  * not be established.
  */
@@ -92,32 +96,49 @@ async function ensureRoot(
   rootCaption: string,
   makeRoot: () => Promise<PostOutcome>,
 ): Promise<string | null> {
-  const existing = await prisma.liveBlogSocialPost.findFirst({
-    where: {
-      liveBlogId: blog.id,
-      platform,
-      isRoot: true,
-      status: "PUBLISHED",
-      externalId: { not: null },
-    },
-    orderBy: { createdAt: "asc" },
-  });
-  if (existing?.externalId) return existing.externalId;
+  const lockKey = `${blog.id}:${platform}`;
+  const inflight = rootInFlight.get(lockKey);
+  if (inflight) {
+    return inflight;
+  }
 
-  const outcome = await makeRoot();
-  await prisma.liveBlogSocialPost.create({
-    data: {
-      liveBlogId: blog.id,
-      platform,
-      isRoot: true,
-      status: outcome.success ? "PUBLISHED" : "REJECTED",
-      externalId: outcome.externalId ?? null,
-      caption: rootCaption,
-      errorMessage: outcome.error ?? null,
-      publishedAt: outcome.success ? new Date() : null,
-    },
-  });
-  return outcome.success ? outcome.externalId ?? null : null;
+  const run = (async () => {
+    const existing = await prisma.liveBlogSocialPost.findFirst({
+      where: {
+        liveBlogId: blog.id,
+        platform,
+        isRoot: true,
+        status: "PUBLISHED",
+        externalId: { not: null },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+    if (existing?.externalId) return existing.externalId;
+
+    const outcome = await makeRoot();
+    await prisma.liveBlogSocialPost.create({
+      data: {
+        liveBlogId: blog.id,
+        platform,
+        isRoot: true,
+        status: outcome.success ? "PUBLISHED" : "REJECTED",
+        externalId: outcome.externalId ?? null,
+        caption: rootCaption,
+        errorMessage: outcome.error ?? null,
+        publishedAt: outcome.success ? new Date() : null,
+      },
+    });
+    return outcome.success ? outcome.externalId ?? null : null;
+  })();
+
+  rootInFlight.set(lockKey, run);
+  try {
+    return await run;
+  } finally {
+    if (rootInFlight.get(lockKey) === run) {
+      rootInFlight.delete(lockKey);
+    }
+  }
 }
 
 async function recordEntryPost(

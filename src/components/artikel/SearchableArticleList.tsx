@@ -53,7 +53,6 @@ export default function SearchableArticleList({ articles, categoryName }: Search
       return new Date(b.publishedAt || 0).getTime() - new Date(a.publishedAt || 0).getTime();
     });
 
-    setPage(0);
     return result;
   }, [articles, query, sortBy]);
 
@@ -69,7 +68,10 @@ export default function SearchableArticleList({ articles, categoryName }: Search
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(0);
+            }}
             placeholder={`Cari berita ${categoryName}...`}
             className="input pl-10"
           />
@@ -79,7 +81,10 @@ export default function SearchableArticleList({ articles, categoryName }: Search
           {(["terbaru", "terlama", "terpopuler"] as SortBy[]).map((s) => (
             <button
               key={s}
-              onClick={() => setSortBy(s)}
+              onClick={() => {
+                setSortBy(s);
+                setPage(0);
+              }}
               className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                 sortBy === s
                   ? "bg-primary text-white"

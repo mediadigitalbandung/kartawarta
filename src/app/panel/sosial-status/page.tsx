@@ -165,7 +165,7 @@ export default function SosialStatusPage() {
     })();
   }, [isEditor]);
 
-  const fetchPosts = useCallback(async () => {
+  const fetchPosts = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -175,7 +175,7 @@ export default function SosialStatusPage() {
       if (isEditor && filterAuthor !== "ALL") params.set("authorId", filterAuthor);
       params.set("page", String(page));
       params.set("limit", String(LIMIT));
-      const res = await fetch(`/api/social/status?${params.toString()}`);
+      const res = await fetch(`/api/social/status?${params.toString()}`, { signal });
       const json = await res.json();
       if (res.ok && json.success) {
         setPosts(json.data?.posts || []);
@@ -184,21 +184,19 @@ export default function SosialStatusPage() {
       } else {
         setPosts([]);
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setPosts([]);
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [filterPlatform, filterStatus, filterCategory, filterAuthor, isEditor, page]);
 
   useEffect(() => {
-    fetchPosts();
+    const controller = new AbortController();
+    fetchPosts(controller.signal);
+    return () => controller.abort();
   }, [fetchPosts]);
-
-  // Reset to page 1 whenever a filter changes.
-  useEffect(() => {
-    setPage(1);
-  }, [filterPlatform, filterStatus, filterCategory, filterAuthor]);
 
   // Close the share menu on outside click.
   useEffect(() => {
@@ -258,7 +256,10 @@ export default function SosialStatusPage() {
           return (
             <button
               key={tab.value}
-              onClick={() => setFilterPlatform(tab.value)}
+              onClick={() => {
+                setFilterPlatform(tab.value);
+                setPage(1);
+              }}
               className={cn(
                 "-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors",
                 active
@@ -276,7 +277,10 @@ export default function SosialStatusPage() {
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <select
           value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
+          onChange={(e) => {
+            setFilterStatus(e.target.value);
+            setPage(1);
+          }}
           className="input h-10 w-auto"
           aria-label="Filter status"
         >
@@ -287,7 +291,10 @@ export default function SosialStatusPage() {
         </select>
         <select
           value={filterCategory}
-          onChange={(e) => setFilterCategory(e.target.value)}
+          onChange={(e) => {
+            setFilterCategory(e.target.value);
+            setPage(1);
+          }}
           className="input h-10 w-auto"
           aria-label="Filter kategori"
         >
@@ -299,7 +306,10 @@ export default function SosialStatusPage() {
         {isEditor && (
           <select
             value={filterAuthor}
-            onChange={(e) => setFilterAuthor(e.target.value)}
+            onChange={(e) => {
+              setFilterAuthor(e.target.value);
+              setPage(1);
+            }}
             className="input h-10 w-auto"
             aria-label="Filter penulis"
           >

@@ -24,9 +24,15 @@ function fmt(d: Date | null): string {
 
 export default async function VerifyCardPage({ params }: { params: Promise<{ number: string }> }) {
   const { number } = await params;
+  let decodedNumber = number;
+  try {
+    decodedNumber = decodeURIComponent(number);
+  } catch {
+    decodedNumber = number;
+  }
   const card = await prisma.membershipCard
     .findUnique({
-      where: { number: decodeURIComponent(number) },
+      where: { number: decodedNumber },
       include: { user: { select: { name: true, role: true } } },
     })
     .catch(() => null);
@@ -47,7 +53,7 @@ export default async function VerifyCardPage({ params }: { params: Promise<{ num
             <ShieldX size={56} className="text-red-500" />
             <h1 className="text-xl font-bold text-txt-primary">Kartu Tidak Ditemukan</h1>
             <p className="text-sm text-txt-secondary">
-              Nomor <span className="font-mono">{decodeURIComponent(number)}</span> tidak terdaftar di sistem Kartawarta.
+              Nomor <span className="font-mono">{decodedNumber}</span> tidak terdaftar di sistem Kartawarta.
               Kartu ini kemungkinan tidak sah.
             </p>
           </div>

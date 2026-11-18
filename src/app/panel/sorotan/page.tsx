@@ -8,9 +8,9 @@
  * open its public Sorotan page. Generate Sorotan per article or in batch.
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
 import { useSession } from "next-auth/react";
-import { redirect } from "next/navigation";
+import { redirect, useSearchParams } from "next/navigation";
 import {
   Lightbulb,
   Sparkles,
@@ -62,10 +62,22 @@ function formatDate(d: string | null) {
   });
 }
 
-export default function SorotanPage() {
+function SorotanContent() {
   const { data: session, status: sessionStatus } = useSession();
+  const searchParams = useSearchParams();
   const userRole = session?.user?.role || "";
+  const isEditor = EDITOR_ROLES.includes(userRole);
   const { success: showSuccess, error: showError } = useToast();
+
+  const initialStatusParam = searchParams.get("sorotanStatus");
+  const indexStatusParam = searchParams.get("indexStatus");
+  const validStatuses = ["all", "complete", "partial", "none"] as const;
+  const resolvedInitialStatus =
+    initialStatusParam && (validStatuses as readonly string[]).includes(initialStatusParam)
+      ? (initialStatusParam as (typeof validStatuses)[number])
+      : indexStatusParam === "failed"
+      ? "partial"
+      : "all";
 
   const [articles, setArticles] = useState<Article[]>([]);
   const [totalSorotan, setTotalSorotan] = useState(0);
@@ -73,10 +85,12 @@ export default function SorotanPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [sorotanStatus, setSorotanStatus] = useState<"all" | "complete" | "partial" | "none">("all");
-  const [onlyWithSorotan, setOnlyWithSorotan] = useState(true);
+  const [search, setSearch] = useState(searchParams.get("search") || "");
+  const [debouncedSearch, setDebouncedSearch] = useState(searchParams.get("search") || "");
+  const [sorotanStatus, setSorotanStatus] = useState<"all" | "complete" | "partial" | "none">(resolvedInitialStatus);
+  const [onlyWithSorotan, setOnlyWithSorotan] = useState(
+    searchParams.get("onlyWithSorotan") === "false" ? false : true
+  );
   const [scope, setScope] = useState<"all" | "me">("all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -94,14 +108,6 @@ export default function SorotanPage() {
   // + write) is SUPER_ADMIN-only. Gate the panel to SA so CHIEF_EDITOR isn't
   // shown controls that 403 on load/save. Editors still generate manually.
   const isAdmin = userRole === "SUPER_ADMIN";
-
-  if (
-    sessionStatus !== "loading" &&
-    session &&
-    !EDITOR_ROLES.includes(userRole)
-  ) {
-    redirect("/panel/dashboard");
-  }
 
   const fetchData = useCallback(async () => {
     try {
@@ -147,11 +153,15 @@ export default function SorotanPage() {
   }, [isAdmin]);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    if (sessionStatus === "authenticated" && isEditor) {
+      fetchData();
+    }
+  }, [sessionStatus, isEditor, fetchData]);
   useEffect(() => {
-    fetchAutoSettings();
-  }, [fetchAutoSettings]);
+    if (sessionStatus === "authenticated" && isAdmin) {
+      fetchAutoSettings();
+    }
+  }, [sessionStatus, isAdmin, fetchAutoSettings]);
 
   // Debounce the search box → reset to page 1.
   useEffect(() => {
@@ -270,6 +280,10 @@ export default function SorotanPage() {
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
+  }
+
+  if (session && !isEditor) {
+    redirect("/panel/dashboard");
   }
 
   return (
@@ -631,5 +645,19 @@ export default function SorotanPage() {
         </>
       )}
     </div>
+  );
+}
+
+export default function SorotanPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[40vh] items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        </div>
+      }
+    >
+      <SorotanContent />
+    </Suspense>
   );
 }

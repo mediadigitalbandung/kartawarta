@@ -40,9 +40,9 @@ export async function PATCH(
     const updated = await prisma.media.update({
       where: { id: params.id },
       data: {
-        title: data.title?.trim() || null,
-        caption: data.caption?.trim() || null,
-        credit: data.credit?.trim() || null,
+        title: data.title !== undefined ? (data.title === null ? null : data.title.trim() || null) : undefined,
+        caption: data.caption !== undefined ? (data.caption === null ? null : data.caption.trim() || null) : undefined,
+        credit: data.credit !== undefined ? (data.credit === null ? null : data.credit.trim() || null) : undefined,
       },
     });
 

@@ -109,26 +109,32 @@ export default function PenggunaPage() {
       setError(null);
 
       const [resUsers, resEmails] = await Promise.all([
-        fetch("/api/users"),
+        fetch("/api/users?page=1&limit=50"),
         fetch("/api/email-routing").catch(() => null),
       ]);
 
       if (!resUsers.ok) throw new Error("Gagal memuat pengguna");
       const json = await resUsers.json();
-      // /api/users returns three possible shapes depending on role + history:
-      //   - admin (current):  { data: { users: [...], pagination: {...} } }
-      //   - admin (legacy):   { data: { data: [...], total, page, limit } }
-      //   - non-admin:        { data: [...] }  (flat array)
-      // Defensive parse handles all three so a deploy window mismatch between
-      // server and client never blanks the user list.
       const payload = json.data;
-      const list: User[] = Array.isArray(payload)
-        ? (payload as User[])
-        : Array.isArray(payload?.users)
-        ? (payload.users as User[])
-        : Array.isArray(payload?.data)
-        ? (payload.data as User[])
-        : [];
+      const extractUsers = (p: typeof payload): User[] =>
+        Array.isArray(p)
+          ? (p as User[])
+          : Array.isArray(p?.users)
+          ? (p.users as User[])
+          : Array.isArray(p?.data)
+          ? (p.data as User[])
+          : [];
+
+      const list: User[] = [...extractUsers(payload)];
+      const totalPages = Number(payload?.pagination?.totalPages ?? 1);
+      for (let p = 2; p <= totalPages && p <= 50; p++) {
+        const nextRes = await fetch(`/api/users?page=${p}&limit=50`);
+        if (!nextRes.ok) break;
+        const nextJson = await nextRes.json();
+        const batch = extractUsers(nextJson.data);
+        if (batch.length === 0) break;
+        list.push(...batch);
+      }
       setUsers(list);
 
       if (resEmails?.ok) {
@@ -160,7 +166,7 @@ export default function PenggunaPage() {
   function openEditModal(user: User) {
     setEditingUser(user);
     setFormName(user.name);
-    setFormEmail(user.email.replace("@gmail.com", ""));
+    setFormEmail(user.email);
     setFormPassword("");
     setFormRole(user.role);
     setFormSpec(user.specialization || "");
@@ -181,15 +187,16 @@ export default function PenggunaPage() {
       return;
     }
 
+    const normalizedEmail = formEmail.trim().toLowerCase();
+
     try {
       setSubmitting(true);
 
       if (editingUser) {
         // Update existing user
-        const fullGmailEdit = formEmail.includes("@") ? formEmail : `${formEmail}@gmail.com`;
         const body: Record<string, string | undefined> = {
           name: formName,
-          email: fullGmailEdit,
+          email: normalizedEmail,
           role: formRole,
           specialization: formSpec || undefined,
         };
@@ -211,13 +218,12 @@ export default function PenggunaPage() {
         success("Pengguna berhasil diperbarui");
       } else {
         // Create new user
-        const fullGmail = formEmail.includes("@") ? formEmail : `${formEmail}@gmail.com`;
         const res = await fetch("/api/users", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             name: formName,
-            email: fullGmail,
+            email: normalizedEmail,
             password: formPassword,
             role: formRole,
             specialization: formSpec || undefined,
@@ -503,20 +509,15 @@ export default function PenggunaPage() {
                 className="input w-full"
               />
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-txt-secondary">Email Gmail</label>
-                <div className="flex items-center gap-0">
-                  <input
-                    type="text"
-                    placeholder="namauser"
-                    value={formEmail.replace("@gmail.com", "")}
-                    onChange={(e) => setFormEmail(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ""))}
-                    required
-                    className="input rounded-r-none flex-1"
-                  />
-                  <span className="inline-flex items-center px-3 py-2 border border-l-0 border-border bg-surface-secondary text-sm text-txt-secondary rounded-r-lg whitespace-nowrap">
-                    @gmail.com
-                  </span>
-                </div>
+                <label className="mb-1.5 block text-sm font-medium text-txt-secondary">Email</label>
+                <input
+                  type="email"
+                  placeholder="nama@domain.com"
+                  value={formEmail}
+                  onChange={(e) => setFormEmail(e.target.value)}
+                  required
+                  className="input w-full"
+                />
               </div>
               <div>
                 <div className="relative">

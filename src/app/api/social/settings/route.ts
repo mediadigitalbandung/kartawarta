@@ -10,7 +10,6 @@
  */
 
 import { NextRequest } from "next/server";
-import { execSync } from "child_process";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import {
@@ -30,12 +29,21 @@ function maskToken(t: string | null | undefined): string | null {
   return `${t.slice(0, 4)}...${t.slice(-4)}`;
 }
 
+function isNewTokenValue(token: string | null | undefined): token is string {
+  return Boolean(
+    token &&
+      token !== "(tidak berubah)" &&
+      token !== "***" &&
+      !token.includes("...")
+  );
+}
+
 const GRAPH_BASE = "https://graph.facebook.com/v21.0";
 
 async function getMetaTokenExpiry(token: string): Promise<Date | null> {
   try {
     const url = `${GRAPH_BASE}/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(token)}`;
-    const res = await fetch(url, { method: "GET" });
+    const res = await fetch(url, { method: "GET", signal: AbortSignal.timeout(10000) });
     if (!res.ok) {
       console.warn(`[getMetaTokenExpiry] debug_token API returned HTTP ${res.status}`);
       return null;
@@ -53,19 +61,7 @@ async function getMetaTokenExpiry(token: string): Promise<Date | null> {
 export async function GET() {
   try {
     await requireRole(["SUPER_ADMIN"]);
-    let settings;
-    try {
-      settings = await getAllSocialSettings();
-    } catch (dbErr) {
-      console.warn("[settings API] DB query failed, attempting auto-migration (db push)...", dbErr);
-      try {
-        execSync("npx prisma db push --accept-data-loss", { stdio: "inherit" });
-        settings = await getAllSocialSettings();
-      } catch (migrationErr) {
-        console.error("[settings API] Auto-migration failed:", migrationErr);
-        throw dbErr;
-      }
-    }
+    const settings = await getAllSocialSettings();
 
     // Telegram lives in its own table; fetch separately and tolerate the table
     // not existing yet (pre-migration) by falling back to defaults.
@@ -160,88 +156,104 @@ const putSchema = z.object({
   data: z.record(z.unknown()),
 });
 
+async function prepareMetaUpdate<
+  T extends { accessToken?: string | null; tokenExpiresAt?: string | null },
+>(data: T): Promise<Omit<T, "accessToken" | "tokenExpiresAt"> & { accessToken?: string | null; tokenExpiresAt?: Date | null }> {
+  const { accessToken, tokenExpiresAt, ...rest } = data;
+  const prepared: Omit<T, "accessToken" | "tokenExpiresAt"> & {
+    accessToken?: string | null;
+    tokenExpiresAt?: Date | null;
+  } = { ...rest };
+
+  if (accessToken === null) {
+    prepared.accessToken = null;
+    prepared.tokenExpiresAt = tokenExpiresAt ? new Date(tokenExpiresAt) : null;
+  } else if (isNewTokenValue(accessToken)) {
+    prepared.accessToken = accessToken;
+    prepared.tokenExpiresAt = tokenExpiresAt
+      ? new Date(tokenExpiresAt)
+      : await getMetaTokenExpiry(accessToken);
+  } else if (tokenExpiresAt !== undefined) {
+    prepared.tokenExpiresAt = tokenExpiresAt ? new Date(tokenExpiresAt) : null;
+  }
+  return prepared;
+}
+
 export async function PUT(req: NextRequest) {
   try {
     const session = await requireRole(["SUPER_ADMIN"]);
     const body = await req.json();
     const parsed = putSchema.parse(body);
 
-    let updatedRow: unknown;
+    let responseData: unknown;
 
     if (parsed.scope === "global") {
       const data = globalSchema.parse(parsed.data);
-      updatedRow = await prisma.socialMediaSettings.upsert({
+      responseData = await prisma.socialMediaSettings.upsert({
         where: { id: "global" },
         update: data,
         create: { id: "global", ...data },
       });
     } else if (parsed.scope === "instagram") {
       const data = instagramSchema.parse(parsed.data);
-      let tokenExpiresAt = data.tokenExpiresAt ? new Date(data.tokenExpiresAt) : data.tokenExpiresAt;
-      if (data.accessToken && data.accessToken !== "(tidak berubah)" && !data.accessToken.includes("...")) {
-        tokenExpiresAt = await getMetaTokenExpiry(data.accessToken);
-      }
-      const prepared = {
-        ...data,
-        tokenExpiresAt,
-      };
-      updatedRow = await prisma.instagramSettings.upsert({
+      const prepared = await prepareMetaUpdate(data);
+      const row = await prisma.instagramSettings.upsert({
         where: { id: "global" },
         update: prepared,
         create: { id: "global", ...prepared },
       });
+      responseData = {
+        ...row,
+        accessToken: maskToken(row.accessToken),
+        hasAccessToken: Boolean(row.accessToken),
+      };
     } else if (parsed.scope === "facebook") {
       const data = facebookSchema.parse(parsed.data);
-      let tokenExpiresAt = data.tokenExpiresAt ? new Date(data.tokenExpiresAt) : data.tokenExpiresAt;
-      if (data.accessToken && data.accessToken !== "(tidak berubah)" && !data.accessToken.includes("...")) {
-        tokenExpiresAt = await getMetaTokenExpiry(data.accessToken);
-      }
-      const prepared = {
-        ...data,
-        tokenExpiresAt,
-      };
-      updatedRow = await prisma.facebookSettings.upsert({
+      const prepared = await prepareMetaUpdate(data);
+      const row = await prisma.facebookSettings.upsert({
         where: { id: "global" },
         update: prepared,
         create: { id: "global", ...prepared },
       });
+      responseData = {
+        ...row,
+        accessToken: maskToken(row.accessToken),
+        hasAccessToken: Boolean(row.accessToken),
+      };
     } else if (parsed.scope === "threads") {
       const data = threadsSchema.parse(parsed.data);
-      let tokenExpiresAt = data.tokenExpiresAt ? new Date(data.tokenExpiresAt) : data.tokenExpiresAt;
-      if (data.accessToken && data.accessToken !== "(tidak berubah)" && !data.accessToken.includes("...")) {
-        tokenExpiresAt = await getMetaTokenExpiry(data.accessToken);
-      }
-      const prepared = {
-        ...data,
-        tokenExpiresAt,
-      };
-      updatedRow = await prisma.threadsSettings.upsert({
+      const prepared = await prepareMetaUpdate(data);
+      const row = await prisma.threadsSettings.upsert({
         where: { id: "global" },
         update: prepared,
         create: { id: "global", ...prepared },
       });
+      responseData = {
+        ...row,
+        accessToken: maskToken(row.accessToken),
+        hasAccessToken: Boolean(row.accessToken),
+      };
     } else if (parsed.scope === "telegram") {
       const data = telegramSchema.parse(parsed.data);
       const prepared: Record<string, unknown> = {};
       if (data.chatId !== undefined) prepared.chatId = data.chatId;
       if (data.enabled !== undefined) prepared.enabled = data.enabled;
-      // Only overwrite the bot token when a genuine new value is supplied —
-      // a masked echo ("1234...cdef") or the "(tidak berubah)" sentinel keeps
-      // the stored token; an explicit null clears it.
       if (data.botToken === null) {
         prepared.botToken = null;
-      } else if (
-        data.botToken &&
-        !data.botToken.includes("...") &&
-        data.botToken !== "(tidak berubah)"
-      ) {
+      } else if (isNewTokenValue(data.botToken)) {
         prepared.botToken = data.botToken;
       }
-      updatedRow = await prisma.telegramSettings.upsert({
+      const row = await prisma.telegramSettings.upsert({
         where: { id: "global" },
         update: prepared,
         create: { id: "global", ...prepared },
       });
+      responseData = {
+        enabled: row.enabled,
+        chatId: row.chatId,
+        botToken: maskToken(row.botToken),
+        hasBotToken: Boolean(row.botToken),
+      };
     } else {
       throw new ApiError("Unknown scope", 400);
     }
@@ -254,7 +266,7 @@ export async function PUT(req: NextRequest) {
       `Updated ${parsed.scope} settings`,
     );
 
-    return successResponse(updatedRow);
+    return successResponse(responseData);
   } catch (err) {
     return errorResponse(err);
   }

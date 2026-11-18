@@ -13,7 +13,7 @@
 
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole, successResponse, errorResponse } from "@/lib/api-utils";
+import { requireRole, successResponse, errorResponse, parsePagination } from "@/lib/api-utils";
 
 export const dynamic = "force-dynamic";
 
@@ -22,8 +22,7 @@ export async function GET(req: NextRequest) {
     const session = await requireRole(["SUPER_ADMIN", "CHIEF_EDITOR", "EDITOR"]);
 
     const { searchParams } = new URL(req.url);
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
-    const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "15", 10)));
+    const { page, limit } = parsePagination(searchParams, { limit: 15, maxLimit: 50 });
     const search = (searchParams.get("search") || "").trim();
     const sorotanStatus = searchParams.get("sorotanStatus");
     const onlyWithSorotan = searchParams.get("onlyWithSorotan") !== "false";

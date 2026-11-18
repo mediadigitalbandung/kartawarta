@@ -13,6 +13,8 @@ import {
   requireRole,
   ApiError,
   logAudit,
+  assertSafeExternalUrl,
+  safeHttpUrlSchema,
 } from "@/lib/api-utils";
 import { isAllowedByRobots } from "@/lib/scraper/robots-check";
 import { SCRAPER_ROLES } from "@/lib/roles";
@@ -27,7 +29,7 @@ function canManageSource(
 
 const updateSchema = z.object({
   name: z.string().min(2).max(120).optional(),
-  listingUrl: z.string().url().optional(),
+  listingUrl: safeHttpUrlSchema.optional(),
   categoryId: z.string().min(1).optional().nullable(),
   description: z.string().max(500).optional().nullable(),
   isActive: z.boolean().optional(),
@@ -85,6 +87,7 @@ export async function PUT(
     const data = updateSchema.parse(await request.json());
 
     if (data.listingUrl && data.listingUrl !== existing.listingUrl) {
+      await assertSafeExternalUrl(data.listingUrl);
       const allowed = await isAllowedByRobots(data.listingUrl);
       if (!allowed) {
         throw new ApiError(

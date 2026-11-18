@@ -9,7 +9,8 @@ import {
   logAudit,
   ApiError,
 } from "@/lib/api-utils";
-import { onArticlePublished } from "@/lib/seo-auto";
+import { onArticlePublished, onArticleUnpublished } from "@/lib/seo-auto";
+import { checkArticleQuality } from "@/lib/article-quality";
 
 const bulkActionSchema = z.object({
   action: z.enum(["archive", "delete", "publish"]),
@@ -24,10 +25,28 @@ export async function POST(request: NextRequest) {
     const { action, ids } = bulkActionSchema.parse(body);
 
     if (action === "archive") {
+      const previouslyPublished = await prisma.article.findMany({
+        where: { id: { in: ids }, status: "PUBLISHED" },
+        select: { id: true, slug: true, category: { select: { slug: true } } },
+      });
+
       await prisma.article.updateMany({
         where: { id: { in: ids } },
-        data: { status: "ARCHIVED" },
+        data: {
+          status: "ARCHIVED",
+          publishedAt: null,
+          scheduledAt: null,
+        },
       });
+
+      for (const a of previouslyPublished) {
+        onArticleUnpublished({
+          articleId: a.id,
+          slug: a.slug,
+          categorySlug: a.category?.slug ?? "",
+          permanent: false,
+        }).catch(() => {});
+      }
 
       await logAudit(
         session.user.id,
@@ -48,37 +67,93 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "publish") {
-      // Mass-publish path: status=PUBLISHED, publishedAt=now, label=VERIFIED.
-      // Skips the per-article publish-chain (Indexing API, Sorotan, social,
-      // Cloudflare purge) — a 200-article fan-out would be too slow inline.
-      // The next ISR refresh + nightly indexing cron picks them up.
       const now = new Date();
-      // VERIFIED only for APPROVED articles (editor-reviewed).
-      // DRAFT/IN_REVIEW/REJECTED → UNVERIFIED (skipped editor review).
-      const [approvedResult, draftResult] = await Promise.all([
-        prisma.article.updateMany({
-          where: { id: { in: ids }, status: "APPROVED" },
-          data: {
-            status: "PUBLISHED",
-            publishedAt: now,
-            verificationLabel: "VERIFIED",
-            scheduledAt: null,
-          },
-        }),
-        prisma.article.updateMany({
-          where: {
-            id: { in: ids },
-            status: { in: ["DRAFT", "IN_REVIEW", "REJECTED"] },
-          },
-          data: {
-            status: "PUBLISHED",
-            publishedAt: now,
-            verificationLabel: "UNVERIFIED",
-            scheduledAt: null,
-          },
-        }),
+      const candidates = await prisma.article.findMany({
+        where: {
+          id: { in: ids },
+          status: { in: ["APPROVED", "DRAFT", "IN_REVIEW", "REJECTED"] },
+        },
+        select: {
+          id: true,
+          status: true,
+          content: true,
+          featuredImage: true,
+          approvedById: true,
+          reviewedBy: true,
+        },
+      });
+
+      const validIds: string[] = [];
+      const approvedStampedIds: string[] = [];
+      const approvedUnstampedIds: string[] = [];
+      const otherValidIds: string[] = [];
+      const failedReasons: string[] = [];
+
+      for (const a of candidates) {
+        const q = checkArticleQuality(a.content, a.featuredImage);
+        if (!q.ok) {
+          failedReasons.push(q.reason || "Konten belum memenuhi syarat");
+          continue;
+        }
+        validIds.push(a.id);
+        if (a.status === "APPROVED") {
+          if (a.approvedById) {
+            approvedStampedIds.push(a.id);
+          } else {
+            approvedUnstampedIds.push(a.id);
+          }
+        } else {
+          otherValidIds.push(a.id);
+        }
+      }
+
+      if (validIds.length === 0 && failedReasons.length > 0) {
+        throw new ApiError(failedReasons[0], 400);
+      }
+
+      const [r1, r2, r3] = await Promise.all([
+        approvedStampedIds.length > 0
+          ? prisma.article.updateMany({
+              where: { id: { in: approvedStampedIds }, status: "APPROVED" },
+              data: {
+                status: "PUBLISHED",
+                publishedAt: now,
+                verificationLabel: "VERIFIED",
+                scheduledAt: null,
+              },
+            })
+          : Promise.resolve({ count: 0 }),
+        approvedUnstampedIds.length > 0
+          ? prisma.article.updateMany({
+              where: { id: { in: approvedUnstampedIds }, status: "APPROVED" },
+              data: {
+                status: "PUBLISHED",
+                publishedAt: now,
+                verificationLabel: "VERIFIED",
+                scheduledAt: null,
+                approvedById: session.user.id,
+                approvedAt: now,
+              },
+            })
+          : Promise.resolve({ count: 0 }),
+        otherValidIds.length > 0
+          ? prisma.article.updateMany({
+              where: {
+                id: { in: otherValidIds },
+                status: { in: ["DRAFT", "IN_REVIEW", "REJECTED"] },
+              },
+              data: {
+                status: "PUBLISHED",
+                publishedAt: now,
+                verificationLabel: "UNVERIFIED",
+                scheduledAt: null,
+                approvedById: session.user.id,
+                approvedAt: now,
+              },
+            })
+          : Promise.resolve({ count: 0 }),
       ]);
-      const result = { count: approvedResult.count + draftResult.count };
+      const result = { count: r1.count + r2.count + r3.count };
 
       await logAudit(
         session.user.id,
@@ -96,17 +171,15 @@ export async function POST(request: NextRequest) {
         /* revalidatePath may be a no-op outside a route handler — harmless */
       }
 
-      // Trigger SEO chain (Indexing API / IndexNow / Sorotan / CF purge) for
-      // each newly published article. Fire-and-forget: caller does not wait so
-      // bulk response is immediate even for 200-article batches. Failures are
-      // logged but do not affect the HTTP response.
-      // Concurrency cap: 3 workers to avoid overwhelming external APIs.
       void (async () => {
         try {
-          const publishedArticles = await prisma.article.findMany({
-            where: { id: { in: ids }, status: "PUBLISHED" },
-            select: { id: true, slug: true },
-          });
+          const publishedArticles =
+            validIds.length > 0
+              ? await prisma.article.findMany({
+                  where: { id: { in: validIds }, status: "PUBLISHED" },
+                  select: { id: true, slug: true },
+                })
+              : [];
           const queue = [...publishedArticles];
           const CONCURRENCY = 3;
           const workers: Promise<void>[] = [];

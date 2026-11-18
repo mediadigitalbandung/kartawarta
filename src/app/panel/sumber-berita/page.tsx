@@ -1146,6 +1146,8 @@ function SourceFormModal({
       }
       success(isEdit ? "Sumber diperbarui" : "Sumber ditambahkan");
       onSaved();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Gagal terhubung ke server");
     } finally {
       setSaving(false);
     }
@@ -1466,7 +1468,7 @@ function PreviewModal({
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number; failed: number } | null>(null);
   const bulkAbortRef = useRef(false);
 
-  async function handleGenerate(url: string) {
+  async function handleGenerate(url: string): Promise<boolean> {
     setItemState((s) => ({ ...s, [url]: { status: "running" } }));
     try {
       const res = await fetch(`/api/news-sources/${sourceId}/scrape-one`, {
@@ -1482,7 +1484,7 @@ function PreviewModal({
           [url]: { status: "error", message: errMsg },
         }));
         showError(`Gagal generate: ${errMsg}`);
-        return;
+        return false;
       }
       const d = json.data;
       if (d.skipped) {
@@ -1494,7 +1496,7 @@ function PreviewModal({
         if (d.skipped === "in-progress") {
           showError("Artikel ini sedang diambil penulis lain.");
         }
-        return;
+        return true;
       }
       setScrapedSet((prev) => new Set(prev).add(url));
       setItemState((s) => ({
@@ -1503,6 +1505,7 @@ function PreviewModal({
       }));
       success(`Draft dibuat: "${d.title}"`);
       onScraped();
+      return true;
     } catch (e) {
       const errMsg = e instanceof Error ? e.message : "Network error";
       setItemState((s) => ({
@@ -1510,6 +1513,7 @@ function PreviewModal({
         [url]: { status: "error", message: errMsg },
       }));
       showError(`Gagal generate: ${errMsg}`);
+      return false;
     }
   }
 
@@ -1533,13 +1537,10 @@ function PreviewModal({
     let failed = 0;
     for (const item of targets) {
       if (bulkAbortRef.current) break;
-      try {
-        await handleGenerate(item.url);
-        // Give the upstream site + AI a short rest between requests.
-        await new Promise((r) => setTimeout(r, 350));
-      } catch {
-        failed++;
-      }
+      const ok = await handleGenerate(item.url);
+      if (!ok) failed++;
+      // Give the upstream site + AI a short rest between requests.
+      await new Promise((r) => setTimeout(r, 350));
       done++;
       setBulkProgress({ done, total: targets.length, failed });
     }
@@ -1684,14 +1685,18 @@ function PreviewModal({
 
                     {/* Per-card actions */}
                     <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] text-txt-secondary hover:text-primary"
-                      >
-                        Lihat sumber <ExternalLink size={10} />
-                      </a>
+                      {/^https?:\/\//i.test(item.url) ? (
+                        <a
+                          href={item.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] text-txt-secondary hover:text-primary"
+                        >
+                          Lihat sumber <ExternalLink size={10} />
+                        </a>
+                      ) : (
+                        <span className="text-[11px] text-txt-muted">URL tidak valid</span>
+                      )}
                       {isDone && state?.articleId ? (
                         <Link
                           href={`/panel/artikel/${state.articleId}/edit`}

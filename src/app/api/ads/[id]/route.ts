@@ -9,6 +9,8 @@ import {
   requireRole,
   logAudit,
   ApiError,
+  safeImageUrlSchema,
+  safeUrlSchema,
 } from "@/lib/api-utils";
 import { sanitizeHtml } from "@/lib/sanitize";
 
@@ -16,9 +18,9 @@ const updateAdSchema = z.object({
   name: z.string().min(1).optional(),
   type: z.enum(["IMAGE", "GIF", "HTML"]).optional(),
   slot: z.enum(["HEADER", "SIDEBAR", "IN_ARTICLE", "FOOTER", "BETWEEN_SECTIONS", "POPUP", "FLOATING_BOTTOM"]).optional(),
-  imageUrl: z.string().url().nullable().optional(),
+  imageUrl: safeImageUrlSchema.nullable().optional(),
   htmlCode: z.string().nullable().optional(),
-  targetUrl: z.string().url().nullable().optional(),
+  targetUrl: safeUrlSchema.nullable().optional(),
   startDate: z.string().datetime().optional(),
   endDate: z.string().datetime().optional(),
   isActive: z.boolean().optional(),

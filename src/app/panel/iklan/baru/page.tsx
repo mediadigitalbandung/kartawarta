@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, FormEvent } from "react";
+import { useState, useEffect, FormEvent } from "react";
 import DOMPurify from "isomorphic-dompurify";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/Toast";
@@ -26,15 +26,13 @@ export default function TambahIklanPage() {
 
   const [formName, setFormName] = useState("");
   const [formType, setFormType] = useState("IMAGE");
-  // Prefill the slot from ?slot=… (the availability grid links here). Lazy
-  // initializer reads the URL on the client — avoids useSearchParams/Suspense.
-  const [formSlot, setFormSlot] = useState(() => {
-    if (typeof window !== "undefined") {
-      const s = new URLSearchParams(window.location.search).get("slot");
-      if (s && s in slotLabels) return s;
-    }
-    return "HEADER";
-  });
+  // Prefill the slot from ?slot=… after mount to avoid SSR/client hydration mismatch.
+  const [formSlot, setFormSlot] = useState("HEADER");
+
+  useEffect(() => {
+    const s = new URLSearchParams(window.location.search).get("slot");
+    if (s && s in slotLabels) setFormSlot(s);
+  }, []);
   const [formImageUrl, setFormImageUrl] = useState("");
   const [formHtmlCode, setFormHtmlCode] = useState("");
   const [formTargetUrl, setFormTargetUrl] = useState("");

@@ -14,7 +14,8 @@ export async function generateMetadata({
   searchParams: searchParamsPromise,
 }: PageProps): Promise<Metadata> {
   const searchParams = await searchParamsPromise;
-  const page = Math.max(1, parseInt(searchParams.page || "1"));
+  const parsedPage = Number.parseInt(searchParams.page || "1", 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const angleParam = searchParams.angle?.toUpperCase();
   const angleKey = angleParam && Object.prototype.hasOwnProperty.call(ANGLE_LABEL, angleParam) ? angleParam : null;
   const angleLabel = angleKey ? ANGLE_LABEL[angleKey] : null;
@@ -88,7 +89,8 @@ interface PageProps {
 
 export default async function SorotanListPage({ searchParams: searchParamsPromise }: PageProps) {
   const searchParams = await searchParamsPromise;
-  const page = Math.max(1, parseInt(searchParams.page || "1"));
+  const parsedPage = Number.parseInt(searchParams.page || "1", 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const angleParam = searchParams.angle?.toUpperCase();
   const validAngle =
     angleParam && (VALID_ANGLES as string[]).includes(angleParam)

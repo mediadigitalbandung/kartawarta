@@ -60,6 +60,7 @@ function resolvePlaceholders(
   enriched?: EnrichedData,
 ): string {
   const titleVal = article.title;
+  const paraphrasedTitleVal = enriched?.paraphrasedTitle || article.title;
   const summaryVal = enriched?.shortSummary || article.excerpt || "";
   const categoryVal = article.category?.name || "";
   const dateVal = formatDate(article.publishedAt);
@@ -67,7 +68,7 @@ function resolvePlaceholders(
 
   return text
     // Double curly braces variations
-    .replace(/\{\{paraphrased_title\}\}/g, titleVal)
+    .replace(/\{\{paraphrased_title\}\}/g, paraphrasedTitleVal)
     .replace(/\{\{short_summary\}\}/g, summaryVal)
     .replace(/\{\{title\}\}/g, titleVal)
     .replace(/\{\{summary\}\}/g, summaryVal)
@@ -76,7 +77,7 @@ function resolvePlaceholders(
     .replace(/\{\{author\}\}/g, authorVal)
     
     // Single curly braces variations
-    .replace(/\{paraphrased_title\}/g, titleVal)
+    .replace(/\{paraphrased_title\}/g, paraphrasedTitleVal)
     .replace(/\{short_summary\}/g, summaryVal)
     .replace(/\{title\}/g, titleVal)
     .replace(/\{summary\}/g, summaryVal)
@@ -164,6 +165,11 @@ function wrapText(
   weight: string = "",
 ): string[] {
   const words = text.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  if (width <= 0 || fontSize <= 0) {
+    return [words.join(" ")];
+  }
+
   const lines: string[] = [];
   let current = "";
   let currentWidth = 0;
@@ -182,17 +188,22 @@ function wrapText(
       // If a single word is wider than the allowed width, we have to hard-break it
       if (wordWidth > width) {
         let w = word;
-        while (estimateWordWidth(w, fontSize, fontFamily, weight) > width) {
-          // Find how many characters can fit
+        while (w.length > 0 && estimateWordWidth(w, fontSize, fontFamily, weight) > width) {
+          // Find how many characters can fit (always advance at least 1 char)
           let fitChars = 1;
-          while (fitChars < w.length && estimateWordWidth(w.slice(0, fitChars), fontSize, fontFamily, weight) <= width) {
+          while (
+            fitChars < w.length &&
+            estimateWordWidth(w.slice(0, fitChars + 1), fontSize, fontFamily, weight) <= width
+          ) {
             fitChars++;
           }
-          lines.push(w.slice(0, fitChars - 1));
-          w = w.slice(fitChars - 1);
+          const take = Math.max(1, fitChars);
+          lines.push(w.slice(0, take));
+          w = w.slice(take);
+          if (maxLines && lines.length >= maxLines) break;
         }
-        current = w;
-        currentWidth = estimateWordWidth(w, fontSize, fontFamily, weight);
+        current = maxLines && lines.length >= maxLines ? "" : w;
+        currentWidth = current ? estimateWordWidth(current, fontSize, fontFamily, weight) : 0;
       } else {
         current = word;
         currentWidth = wordWidth;

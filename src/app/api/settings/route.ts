@@ -19,6 +19,8 @@ const ALLOWED_KEYS = [
   "site_name",
   "site_description",
   "contact_email",
+  "alamat_redaksi",
+  "website_url",
   // Email
   "resend_api_key",
   "notification_email_from",
@@ -120,9 +122,24 @@ const settingSchema = z.object({
   value: z.string().max(20000),
 });
 
+const SCRAPER_VISIBLE_KEYS = ["auto_scrape_enabled", "auto_publish_enabled"] as const;
+
 export async function GET() {
   try {
-    await requireRole([...SCRAPER_ROLES]);
+    const session = await requireRole([...SCRAPER_ROLES]);
+
+    if (session.user.role !== "SUPER_ADMIN") {
+      // Non-admins (e.g. sumber-berita panel) only read scraper toggle flags;
+      // never expose AI endpoints, instructions, or masked secret tails.
+      const rows = await prisma.systemSetting.findMany({
+        where: { key: { in: [...SCRAPER_VISIBLE_KEYS] } },
+      });
+      const scoped: Record<string, string> = {};
+      for (const s of rows) {
+        scoped[s.key] = s.value;
+      }
+      return successResponse(scoped);
+    }
 
     const settings = await prisma.systemSetting.findMany();
     const keyValue: Record<string, string> = {};
@@ -153,8 +170,10 @@ export async function PUT(req: NextRequest) {
     const body = await req.json();
     const data = settingSchema.parse(body);
 
-    const isToggleKey = data.key === "auto_scrape_enabled" || data.key === "auto_publish_enabled";
-    const session = await requireRole(isToggleKey ? [...SCRAPER_ROLES] : ["SUPER_ADMIN"]);
+    // Only auto_scrape_enabled may be toggled by writers; auto_publish_enabled
+    // and all sensitive/system settings are restricted to SUPER_ADMIN.
+    const isScrapeToggle = data.key === "auto_scrape_enabled";
+    const session = await requireRole(isScrapeToggle ? [...SCRAPER_ROLES] : ["SUPER_ADMIN"]);
 
     // Encrypt sensitive values before persisting.
     const storedValue = isSensitiveKey(data.key)

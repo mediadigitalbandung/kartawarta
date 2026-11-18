@@ -1,11 +1,11 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
-import { successResponse, errorResponse, requireRole, logAudit, ApiError } from "@/lib/api-utils";
+import { successResponse, errorResponse, requireRole, logAudit, ApiError, safeImageUrlSchema } from "@/lib/api-utils";
 
 const updateSchema = z.object({
   question: z.string().min(5).max(300).optional(),
-  image: z.string().url().nullable().optional(),
+  image: safeImageUrlSchema.nullable().optional(),
   categoryId: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
   order: z.number().int().min(0).optional(),

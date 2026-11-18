@@ -61,9 +61,14 @@ export default async function EmitenPage({ searchParams: searchParamsPromise }: 
 }) {
   const searchParams = await searchParamsPromise;
   const sp = await searchParams;
-  const sectorFilter = sp.sector as CompanySector | undefined;
+  const validSectors = Object.keys(SECTOR_LABELS) as CompanySector[];
+  const sectorFilter =
+    sp.sector && validSectors.includes(sp.sector as CompanySector)
+      ? (sp.sector as CompanySector)
+      : undefined;
   const searchQuery = sp.search ?? "";
-  const page = Math.max(1, parseInt(sp.page ?? "1", 10));
+  const parsedPage = Number.parseInt(sp.page ?? "1", 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const limit = 24;
 
   const where = {

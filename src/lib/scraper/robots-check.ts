@@ -13,7 +13,7 @@
  * already self-identify with a contactable user agent.
  */
 
-import { userAgent } from "./fetch";
+import { assertPublicUrl, safeFetch, userAgent } from "./fetch";
 
 interface RobotsRule {
   type: "allow" | "disallow";
@@ -31,20 +31,20 @@ const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 async function fetchRobots(origin: string): Promise<RobotsParsed | null> {
   const robotsUrl = `${origin}/robots.txt`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5_000);
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5_000);
-    const res = await fetch(robotsUrl, {
+    const { response: res } = await safeFetch(robotsUrl, {
       signal: controller.signal,
       headers: { "User-Agent": userAgent() },
-      redirect: "follow",
     });
-    clearTimeout(timeout);
     if (!res.ok) return null;
     const text = await res.text();
     return parseRobots(text);
   } catch {
     return null;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -144,14 +144,15 @@ function isAllowed(parsed: RobotsParsed, ua: string, path: string): boolean {
 
 /**
  * Returns true if our scraper user-agent can fetch `url`.
- * Falls open (allow) on any error.
+ * Fail-closed (false) for malformed, non-HTTP(S), or private/internal URLs.
+ * Falls open (true) only when a validated public origin's robots.txt is unreachable.
  */
 export async function isAllowedByRobots(url: string): Promise<boolean> {
   let parsed: URL;
   try {
-    parsed = new URL(url);
+    parsed = await assertPublicUrl(url);
   } catch {
-    return true; // malformed URL — let downstream fail
+    return false; // fail-closed on invalid / non-http(s) / private / unresolvable URLs
   }
 
   const origin = `${parsed.protocol}//${parsed.host}`;
@@ -163,7 +164,7 @@ export async function isAllowedByRobots(url: string): Promise<boolean> {
     robots = await fetchRobots(origin);
     cache.set(origin, { parsed: robots, expires: Date.now() + CACHE_TTL_MS });
   }
-  if (!robots) return true; // robots unreachable / malformed → allow
+  if (!robots) return true; // robots unreachable / malformed on validated public origin → allow
 
   return isAllowed(robots, userAgent(), parsed.pathname + parsed.search);
 }

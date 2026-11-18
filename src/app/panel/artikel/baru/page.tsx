@@ -599,7 +599,11 @@ export default function NewArticlePage() {
             type="datetime-local"
             value={scheduleDate}
             onChange={(e) => setScheduleDate(e.target.value)}
-            min={new Date().toISOString().slice(0, 16)}
+            min={(() => {
+              const d = new Date();
+              const pad = (n: number) => String(n).padStart(2, "0");
+              return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+            })()}
             className="input w-full max-w-xs text-sm"
           />
           <div className="mt-3 flex items-center gap-2">

@@ -143,9 +143,15 @@ async function loadImage(src: string | null | undefined, w: number, h: number, f
     } else {
       const { default: fs } = await import("fs/promises");
       const { default: path } = await import("path");
+      const publicDir = path.resolve(process.cwd(), "public");
       const rel = src.replace(/^\/+/, "");
-      const local = rel.startsWith("public/") ? path.join(process.cwd(), rel) : path.join(process.cwd(), "public", rel);
-      buf = await fs.readFile(local);
+      const candidate = rel.startsWith("public/")
+        ? path.resolve(process.cwd(), rel)
+        : path.resolve(publicDir, rel);
+      if (candidate !== publicDir && !candidate.startsWith(publicDir + path.sep)) {
+        return null;
+      }
+      buf = await fs.readFile(candidate);
     }
     if (!buf) return null;
     return await sharp(buf)

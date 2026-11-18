@@ -15,13 +15,15 @@ import {
   requireRole,
   ApiError,
   logAudit,
+  assertSafeExternalUrl,
+  safeHttpUrlSchema,
 } from "@/lib/api-utils";
 import { isAllowedByRobots } from "@/lib/scraper/robots-check";
 import { SCRAPER_ROLES } from "@/lib/roles";
 
 const createSchema = z.object({
   name: z.string().min(2).max(120),
-  listingUrl: z.string().url(),
+  listingUrl: safeHttpUrlSchema,
   categoryId: z.string().min(1).optional().nullable(),
   description: z.string().max(500).optional().nullable(),
   isActive: z.boolean().optional(),
@@ -68,6 +70,9 @@ export async function POST(request: NextRequest) {
     const session = await requireRole([...SCRAPER_ROLES]);
     const body = await request.json();
     const data = createSchema.parse(body);
+
+    // SSRF guard — validate scheme and resolved IPs before any outbound fetch.
+    await assertSafeExternalUrl(data.listingUrl);
 
     // robots.txt check — block if upstream forbids us.
     const allowed = await isAllowedByRobots(data.listingUrl);

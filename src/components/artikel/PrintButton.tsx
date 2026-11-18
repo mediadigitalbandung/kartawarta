@@ -117,7 +117,10 @@ function PrintPreviewContent() {
   const titleEl = articleEl.querySelector("h1");
   const metaEl = articleEl.querySelector("[class*='text-txt-muted']");
   const featuredImg = articleEl.querySelector("[class*='aspect-'][class*='16/9'] img") as HTMLImageElement | null;
-  const contentEl = articleEl.querySelector(".article-content");
+  const contentChunks = Array.from(articleEl.querySelectorAll(".article-content"));
+  const combinedHtml = contentChunks
+    .map((el) => el.innerHTML.replace(/<!--AD_SLOT-->/g, ""))
+    .join("");
 
   return (
     <div style={{ fontFamily: "Georgia, serif", color: "#1C1C1E" }}>
@@ -161,10 +164,10 @@ function PrintPreviewContent() {
       )}
 
       {/* Content */}
-      {contentEl && (
+      {combinedHtml && (
         <div
           style={{ fontSize: 12, lineHeight: 1.7, textAlign: "justify" }}
-          dangerouslySetInnerHTML={{ __html: contentEl.innerHTML.replace(/<!--AD_SLOT-->/g, "") }}
+          dangerouslySetInnerHTML={{ __html: combinedHtml }}
         />
       )}
 

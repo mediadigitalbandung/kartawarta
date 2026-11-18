@@ -52,6 +52,14 @@ public_html/
 ssl/
 tmp/
 etc/
+wordpress-backups/
+public_ftp/
+lscache/
+
+# TypeScript incremental build info & local DB/archive dumps
+tsconfig.tsbuildinfo
+*.sql
+*.zip
 
 # Old WordPress files (will be replaced by Next.js)
 www/

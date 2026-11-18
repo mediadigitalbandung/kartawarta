@@ -20,6 +20,7 @@ import {
   logAudit,
   requireRole,
   successResponse,
+  parsePagination,
 } from "@/lib/api-utils";
 
 export const dynamic = "force-dynamic";
@@ -47,8 +48,7 @@ export async function GET(req: NextRequest) {
     const isActiveParam = searchParams.get("isActive");
     const categoryId = searchParams.get("categoryId");
     const q = searchParams.get("q");
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "100")));
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1"));
+    const { page, limit } = parsePagination(searchParams, { limit: 100, maxLimit: 100 });
 
     const where: Record<string, unknown> = {};
     if (isActiveParam !== null && isActiveParam !== "") {

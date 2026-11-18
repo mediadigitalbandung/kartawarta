@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
-import { successResponse, errorResponse, requireRole, logAudit } from "@/lib/api-utils";
+import { successResponse, errorResponse, requireRole, logAudit, safeImageUrlSchema } from "@/lib/api-utils";
 
 // GET /api/polls — public: active polls; admin: all
 export async function GET(request: NextRequest) {
@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
 
 const createSchema = z.object({
   question: z.string().min(5).max(300),
-  image: z.string().url().optional().nullable(),
+  image: safeImageUrlSchema.optional().nullable(),
   categoryId: z.string().optional().nullable(),
   isActive: z.boolean().optional(),
   order: z.number().int().min(0).optional(),

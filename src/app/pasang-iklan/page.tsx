@@ -138,7 +138,7 @@ export default async function PasangIklanPage() {
       </section>
 
       {/* Stats strip */}
-      <section className="border-b border-border bg-surface-lowest">
+      <section className="border-b border-border bg-surface-container-lowest">
         <div className="container-main grid grid-cols-2 gap-4 py-8 sm:grid-cols-4">
           {stats.map((s) => (
             <div key={s.label} className="text-center">
@@ -169,7 +169,7 @@ export default async function PasangIklanPage() {
       </section>
 
       {/* Packages */}
-      <section id="paket" className="bg-surface-lowest py-12 sm:py-14">
+      <section id="paket" className="bg-surface-container-lowest py-12 sm:py-14">
         <div className="container-main">
           <h2 className="flex items-center gap-3 font-serif text-headline-sm font-bold text-txt-primary sm:text-headline-md">
             <span className="block h-7 w-[3px] rounded-full bg-secondary" />
@@ -216,7 +216,7 @@ export default async function PasangIklanPage() {
         </h2>
         <div className="mt-6 overflow-x-auto rounded-xl border border-border">
           <table className="w-full min-w-[560px] text-left text-sm">
-            <thead className="bg-surface-lowest text-txt-secondary">
+            <thead className="bg-surface-container-lowest text-txt-secondary">
               <tr>
                 <th className="px-4 py-3 font-semibold">Posisi</th>
                 <th className="px-4 py-3 font-semibold">Ukuran</th>
@@ -247,7 +247,7 @@ export default async function PasangIklanPage() {
       </section>
 
       {/* Inquiry form */}
-      <section id="formulir" className="bg-surface-lowest py-12 sm:py-16">
+      <section id="formulir" className="bg-surface-container-lowest py-12 sm:py-16">
         <div className="container-main">
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
             <div>

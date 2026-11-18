@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { randomBytes } from "crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { successResponse, errorResponse, ApiError } from "@/lib/api-utils";
@@ -43,25 +44,22 @@ export async function POST(request: NextRequest) {
         message: "Email Anda sudah terdaftar.",
       });
     } else if (existing) {
-      // Re-subscribe / re-confirm: regenerate token, clear unsubscribe.
+      // Re-subscribe / re-confirm: regenerate token, require fresh confirmation, clear unsubscribe.
       subscriber = await prisma.newsletterSubscriber.update({
         where: { email: data.email },
         data: {
-          token: undefined, // regen via @default(cuid()) doesn't fire on update
+          token: cryptoRandom(),
+          confirmedAt: null,
           unsubscribedAt: null,
           source: data.source || existing.source,
           signupIp: ip,
         },
       });
-      // Force token regen explicitly
-      subscriber = await prisma.newsletterSubscriber.update({
-        where: { email: data.email },
-        data: { token: cryptoRandom() },
-      });
     } else {
       subscriber = await prisma.newsletterSubscriber.create({
         data: {
           email: data.email,
+          token: cryptoRandom(),
           source: data.source || "form",
           signupIp: ip,
         },
@@ -93,7 +91,5 @@ export async function POST(request: NextRequest) {
 }
 
 function cryptoRandom(): string {
-  // Reuse cuid pattern via uuid-ish random. The schema default already does
-  // cuid on create, but for re-subscribe we need a fresh value here.
-  return "ck" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  return randomBytes(24).toString("hex");
 }

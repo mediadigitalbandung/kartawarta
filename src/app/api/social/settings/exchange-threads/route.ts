@@ -22,10 +22,14 @@ export async function POST(req: NextRequest) {
       throw new ApiError("Kode otorisasi wajib disertakan.", 400);
     }
 
-    const clientId = process.env.THREADS_APP_ID || "4402452543382960";
-    const clientSecret = process.env.THREADS_APP_SECRET || "8c98020e4904e3feae5fb9f0427123dd";
-
-    console.log("[threads-exchange] Starting exchange for Threads code:", code.slice(0, 10) + "...");
+    const clientId = process.env.THREADS_APP_ID;
+    const clientSecret = process.env.THREADS_APP_SECRET;
+    if (!clientId || !clientSecret) {
+      throw new ApiError(
+        "Konfigurasi Threads belum lengkap: THREADS_APP_ID dan THREADS_APP_SECRET wajib diatur di environment server.",
+        500
+      );
+    }
 
     // 1. Exchange authorization code for short-lived token
     const exchangeRes = await fetch("https://graph.threads.net/oauth/access_token", {
@@ -38,6 +42,7 @@ export async function POST(req: NextRequest) {
         redirect_uri: REDIRECT_URI,
         code: code.trim(),
       }).toString(),
+      signal: AbortSignal.timeout(15000),
     });
 
     const exchangeJson = await exchangeRes.json();
@@ -52,8 +57,16 @@ export async function POST(req: NextRequest) {
     const threadsUserId = exchangeJson.user_id;
 
     // 2. Exchange short-lived token for 60-day long-lived token
-    const longLivedUrl = `https://graph.threads.net/access_token?grant_type=th_exchange_token&client_secret=${clientSecret}&access_token=${shortLivedToken}`;
-    const longLivedRes = await fetch(longLivedUrl, { method: "GET" });
+    // Meta Threads API specifies GET /access_token with grant_type=th_exchange_token.
+    const longLivedParams = new URLSearchParams({
+      grant_type: "th_exchange_token",
+      client_secret: clientSecret,
+      access_token: shortLivedToken,
+    });
+    const longLivedRes = await fetch(
+      `https://graph.threads.net/access_token?${longLivedParams.toString()}`,
+      { method: "GET", signal: AbortSignal.timeout(15000) }
+    );
     const longLivedJson = await longLivedRes.json();
 
     if (!longLivedRes.ok) {

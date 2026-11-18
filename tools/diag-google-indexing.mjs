@@ -4,8 +4,39 @@
  * authorize, and submit one test URL. Prints whatever Google returns so we
  * know whether credentials, scope, ownership, or quota is the problem.
  */
+import crypto from "node:crypto";
+import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { google } from "googleapis";
+
+try {
+  process.loadEnvFile?.(path.join(process.cwd(), ".env"));
+} catch {
+  /* rely on exported env */
+}
+
+function decryptSecret(stored) {
+  if (!stored || !stored.startsWith("v1:")) return stored;
+  const rawKey = process.env.SETTINGS_ENCRYPTION_KEY;
+  if (!rawKey) {
+    throw new Error("Encrypted secret encountered (v1:) but SETTINGS_ENCRYPTION_KEY is not set");
+  }
+  const key = Buffer.from(rawKey, "base64");
+  if (key.length !== 32) {
+    throw new Error(`SETTINGS_ENCRYPTION_KEY must decode to 32 bytes (got ${key.length})`);
+  }
+  const parts = stored.split(":");
+  if (parts.length !== 4) throw new Error("Malformed encrypted secret");
+  const [, ivB64, ctB64, tagB64] = parts;
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(ivB64, "base64"), {
+    authTagLength: 16,
+  });
+  decipher.setAuthTag(Buffer.from(tagB64, "base64"));
+  return Buffer.concat([
+    decipher.update(Buffer.from(ctB64, "base64")),
+    decipher.final(),
+  ]).toString("utf8");
+}
 
 const prisma = new PrismaClient();
 const cred = await prisma.systemSetting.findUnique({ where: { key: "google_credentials_json" } });
@@ -13,7 +44,7 @@ if (!cred?.value) {
   console.log("NO_CREDENTIALS in SystemSetting");
   process.exit(1);
 }
-const parsed = JSON.parse(cred.value);
+const parsed = JSON.parse(decryptSecret(cred.value));
 console.log("client_email :", parsed.client_email);
 console.log("project_id   :", parsed.project_id);
 

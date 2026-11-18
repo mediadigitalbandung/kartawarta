@@ -134,6 +134,8 @@ stop_maintenance
 pm2 restart kartawarta --update-env \
   || pm2 start ecosystem.config.js \
   || fail "pm2 restart failed"
+pm2 restart kartawarta-youtube-worker --update-env 2>/dev/null || true
+pm2 restart kartawarta-cron-worker --update-env 2>/dev/null || true
 sleep 3
 pm2 list | grep kartawarta || true
 

@@ -72,6 +72,11 @@ function handleClick(ad: Ad) {
   fetch(`/api/ads/${ad.id}/track?type=click`, { method: "POST" }).catch(() => {});
 }
 
+function isSafeAdHref(url?: string | null): url is string {
+  if (!url) return false;
+  return /^https?:\/\//i.test(url.trim()) || url.trim().startsWith("/");
+}
+
 function AdContent({ ad }: { ad: Ad }) {
   useEffect(() => {
     if (typeof window !== "undefined" && ad.type === "HTML") {
@@ -105,7 +110,7 @@ function AdContent({ ad }: { ad: Ad }) {
   if (!content) return null;
 
 
-  if (ad.targetUrl) {
+  if (isSafeAdHref(ad.targetUrl)) {
     return (
       <a href={ad.targetUrl} target="_blank" rel="noopener noreferrer sponsored" onClick={() => handleClick(ad)} className="block">
         {content}
@@ -209,7 +214,7 @@ export function SidebarAd({ slot = "SIDEBAR", index }: { slot?: string; index?: 
 
     if (!content) return null;
 
-    if (ad.targetUrl) {
+    if (isSafeAdHref(ad.targetUrl)) {
       return (
         <a
           href={ad.targetUrl}

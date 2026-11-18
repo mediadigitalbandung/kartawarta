@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useSession } from "next-auth/react";
+import { redirect } from "next/navigation";
 import { useToast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import Link from "next/link";
@@ -21,6 +23,9 @@ interface UserOption {
 }
 
 export default function EmailRoutingPage() {
+  const { data: session, status: sessionStatus } = useSession();
+  const userRole = session?.user?.role || "";
+  const isSuperAdmin = userRole === "SUPER_ADMIN";
   const { success, error: showError } = useToast();
   const { confirm } = useConfirm();
   const [emails, setEmails] = useState<EmailRoute[]>([]);
@@ -36,9 +41,10 @@ export default function EmailRoutingPage() {
   const [copied, setCopied] = useState<string | null>(null);
 
   function copyText(text: string, label: string) {
-    navigator.clipboard.writeText(text);
-    setCopied(label);
-    setTimeout(() => setCopied(null), 2000);
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopied(label);
+      setTimeout(() => setCopied(null), 2000);
+    }).catch(() => {});
   }
 
   const fetchEmails = useCallback(async () => {
@@ -71,7 +77,23 @@ export default function EmailRoutingPage() {
     }
   }, [showError]);
 
-  useEffect(() => { fetchEmails(); }, [fetchEmails]);
+  useEffect(() => {
+    if (sessionStatus === "authenticated" && isSuperAdmin) {
+      fetchEmails();
+    }
+  }, [sessionStatus, isSuperAdmin, fetchEmails]);
+
+  if (sessionStatus === "loading") {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (session && !isSuperAdmin) {
+    redirect("/panel/dashboard");
+  }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -320,17 +342,18 @@ export default function EmailRoutingPage() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {[
-                      { label: "SMTP Server", value: "smtp-relay.brevo.com" },
-                      { label: "Port", value: "587" },
-                      { label: "Username", value: "a715cf001@smtp-brevo.com" },
-                      { label: "Password", value: "4UhR5vsHMc3PIqrD" },
+                      { label: "SMTP Server", value: "<SMTP_HOST dari .env server>" },
+                      { label: "Port", value: "587 (TLS)" },
+                      { label: "Username", value: "<SMTP_USER dari .env server>" },
+                      { label: "Password", value: "<SMTP_PASS dari pengelola rahasia>" },
                     ].map((item) => (
                       <div key={item.label} className="flex items-center justify-between rounded-lg bg-surface px-3 py-2 border border-border">
                         <div>
                           <span className="text-[10px] text-txt-muted block">{item.label}</span>
-                          <span className="text-xs font-mono font-medium text-txt-primary">{item.value}</span>
+                          <span className="text-xs font-mono font-medium text-txt-secondary">{item.value}</span>
                         </div>
                         <button
+                          type="button"
                           onClick={() => copyText(item.value, item.label)}
                           className="btn-ghost p-1.5 rounded-lg"
                           title="Copy"
@@ -340,6 +363,9 @@ export default function EmailRoutingPage() {
                       </div>
                     ))}
                   </div>
+                  <p className="mt-2 text-[11px] text-txt-muted">
+                    Demi keamanan, kredensial SMTP live tidak disimpan di client bundle. Minta kredensial SMTP aktif dari administrator server (<code className="font-mono">SMTP_HOST</code> / <code className="font-mono">SMTP_USER</code> / <code className="font-mono">SMTP_PASS</code>).
+                  </p>
 
                   <div className="mt-3 space-y-2 text-xs text-txt-secondary">
                     <p><strong>Langkah 4:</strong> Pilih <strong>Secured connection using TLS</strong> → klik Add Account</p>

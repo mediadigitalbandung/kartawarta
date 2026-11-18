@@ -13,6 +13,7 @@ import {
   requireRole,
   logAudit,
   ApiError,
+  safeImageUrlSchema,
 } from "@/lib/api-utils";
 import { Role } from "@prisma/client";
 
@@ -34,7 +35,7 @@ const updateTopicSchema = z.object({
   description: z.string().min(1).max(2000).optional(),
   metaTitle: z.string().max(70).optional().nullable(),
   metaDescription: z.string().max(160).optional().nullable(),
-  coverImage: z.string().url().optional().nullable(),
+  coverImage: safeImageUrlSchema.optional().nullable(),
   isPublished: z.boolean().optional(),
   tagSlugs: z.array(z.string()).optional(),
 });
@@ -57,6 +58,14 @@ export async function GET(
 
     if (!topic) {
       throw new ApiError("Topic tidak ditemukan", 404);
+    }
+
+    if (!topic.isPublished) {
+      try {
+        await requireRole(MANAGEMENT_ROLES);
+      } catch {
+        throw new ApiError("Topic tidak ditemukan", 404);
+      }
     }
 
     return successResponse(topic);

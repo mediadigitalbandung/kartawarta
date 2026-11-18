@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { requireRole, successResponse, errorResponse } from "@/lib/api-utils";
+import { requireRole, successResponse, errorResponse, parsePagination } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(req: NextRequest) {
@@ -11,10 +11,8 @@ export async function GET(req: NextRequest) {
     await requireRole(["SUPER_ADMIN"]);
 
     const { searchParams } = new URL(req.url);
-    const page = parseInt(searchParams.get("page") || "1");
-    const limit = parseInt(searchParams.get("limit") || "20");
+    const { page, limit, skip } = parsePagination(searchParams, { limit: 20, maxLimit: 100 });
     const userId = searchParams.get("userId") || undefined;
-    const skip = (page - 1) * limit;
 
     const where = userId ? { userId } : {};
 

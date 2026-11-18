@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole, successResponse, errorResponse } from "@/lib/api-utils";
+import { SCRAPER_ROLES } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -10,12 +11,22 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest) {
   try {
-    await requireRole(["SUPER_ADMIN", "CHIEF_EDITOR", "EDITOR", "CONTRIBUTOR"]);
+    const session = await requireRole([...SCRAPER_ROLES]);
+    const isSuperAdmin = session.user.role === "SUPER_ADMIN";
 
     const { searchParams } = new URL(req.url);
     const filterStatus = searchParams.get("status") || "all";
 
-    const where: Record<string, unknown> = {};
+    const scopeWhere: Record<string, unknown> = isSuperAdmin
+      ? {}
+      : {
+          OR: [
+            { scrapedById: session.user.id },
+            { source: { ownerId: session.user.id } },
+          ],
+        };
+
+    const where: Record<string, unknown> = { ...scopeWhere };
     if (filterStatus === "CLAIMED") where.status = "CLAIMED";
     if (filterStatus === "DONE") where.status = "DONE";
 
@@ -29,9 +40,14 @@ export async function GET(req: NextRequest) {
           scrapedBy: { select: { name: true } },
         },
       }),
-      prisma.scrapedUrl.count({ where: { status: "DONE" } }),
-      prisma.scrapedUrl.count({ where: { status: "CLAIMED" } }),
-      prisma.newsSource.count({ where: { isActive: true } }),
+      prisma.scrapedUrl.count({ where: { ...scopeWhere, status: "DONE" } }),
+      prisma.scrapedUrl.count({ where: { ...scopeWhere, status: "CLAIMED" } }),
+      prisma.newsSource.count({
+        where: {
+          isActive: true,
+          ...(isSuperAdmin ? {} : { ownerId: session.user.id }),
+        },
+      }),
     ]);
 
     // Fetch related articles for DONE items

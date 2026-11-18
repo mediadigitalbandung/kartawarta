@@ -8,16 +8,17 @@ import {
   requireRole,
   logAudit,
   ApiError,
+  safeImageUrlSchema,
 } from "@/lib/api-utils";
 import { listEmailRules, deleteEmailRule } from "@/lib/cloudflare-email";
 
 const updateUserSchema = z.object({
   name: z.string().min(2).max(100).optional(),
-  email: z.string().email().optional(),
+  email: z.string().email().transform((v) => v.toLowerCase().trim()).optional(),
   password: z.string().min(8).optional(),
   role: z.enum(["SUPER_ADMIN", "CHIEF_EDITOR", "EDITOR", "SENIOR_JOURNALIST", "JOURNALIST", "CONTRIBUTOR"]).optional(),
   specialization: z.string().max(100).optional(),
-  avatar: z.string().url().nullable().optional(),
+  avatar: safeImageUrlSchema.nullable().optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -45,19 +46,30 @@ export async function PUT(
     const body = await request.json();
     const data = updateUserSchema.parse(body);
 
-    // If email is being changed, check for duplicates
-    if (data.email && data.email !== user.email) {
-      const existing = await prisma.user.findUnique({ where: { email: data.email } });
-      if (existing) {
-        throw new ApiError("Email sudah digunakan oleh pengguna lain", 400);
+    const updateData: Record<string, unknown> = { ...data };
+
+    // If email is being changed, normalize and check for duplicates, and reset verification.
+    if (data.email) {
+      const normalizedEmail = data.email.toLowerCase().trim();
+      updateData.email = normalizedEmail;
+      if (normalizedEmail !== user.email.toLowerCase()) {
+        const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+        if (existing) {
+          throw new ApiError("Email sudah digunakan oleh pengguna lain", 400);
+        }
+        updateData.emailVerified = null;
+        updateData.emailVerifyToken = null;
+        updateData.emailVerifyExpires = null;
       }
     }
 
     // Hash password if provided; also invalidate active sessions so the
     // target user is forced to re-authenticate with the new password.
-    const updateData: Record<string, unknown> = { ...data };
     if (data.password) {
       updateData.password = await bcrypt.hash(data.password, 12);
+      updateData.activeSessionId = null;
+    }
+    if (data.isActive === false) {
       updateData.activeSessionId = null;
     }
 

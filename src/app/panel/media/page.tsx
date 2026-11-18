@@ -88,6 +88,7 @@ export default function MediaPage() {
   const [editCaption, setEditCaption] = useState("");
   const [editCredit, setEditCredit] = useState("");
   const [savingMeta, setSavingMeta] = useState(false);
+  const [knownUploaders, setKnownUploaders] = useState<Array<{ id: string; name: string }>>([]);
 
   const isAdmin = session?.user?.role === "SUPER_ADMIN";
 
@@ -102,9 +103,19 @@ export default function MediaPage() {
       const res = await fetch(`/api/media?${params}`);
       if (!res.ok) throw new Error("Gagal memuat media");
       const json = await res.json();
-      setMedia(json.data?.media || []);
+      const items: MediaItem[] = json.data?.media || [];
+      setMedia(items);
       setTotalPages(json.data?.pagination?.totalPages || 1);
-    } catch (err) {
+      setKnownUploaders((prev) => {
+        const map = new Map(prev.map((u) => [u.id, u]));
+        for (const item of items) {
+          if (item.uploadedBy && item.uploaderName) {
+            map.set(item.uploadedBy, { id: item.uploadedBy, name: item.uploaderName });
+          }
+        }
+        return Array.from(map.values());
+      });
+    } catch {
       setError("Gagal memuat media library. Silakan coba lagi.");
       // Error handled by state
     } finally {
@@ -144,9 +155,10 @@ export default function MediaPage() {
   }
 
   function handleCopyUrl(url: string, id: string) {
-    navigator.clipboard.writeText(url);
-    setCopied(id);
-    setTimeout(() => setCopied(null), 2000);
+    navigator.clipboard?.writeText(url).then(() => {
+      setCopied(id);
+      setTimeout(() => setCopied(null), 2000);
+    }).catch(() => {});
   }
 
   function openEdit(item: MediaItem) {
@@ -199,12 +211,8 @@ export default function MediaPage() {
     fetchMedia();
   }
 
-  // Get unique uploaders for filter
-  const uniqueUploaders = Array.from(
-    new Map(
-      media.map((m) => [m.uploadedBy, { id: m.uploadedBy, name: m.uploaderName }])
-    ).values()
-  );
+  // Keep known uploaders across filter changes so the dropdown stays visible
+  const uniqueUploaders = knownUploaders;
 
   return (
     <div>

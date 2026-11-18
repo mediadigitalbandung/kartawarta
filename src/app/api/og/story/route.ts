@@ -114,10 +114,14 @@ async function loadFeaturedImage(featuredImage: string | null | undefined): Prom
     // Local file (relative path)
     const { default: fs } = await import("fs/promises");
     const { default: path } = await import("path");
+    const publicDir = path.resolve(process.cwd(), "public");
     const rel = featuredImage.replace(/^\/+/, "");
     const localPath = rel.startsWith("public/")
-      ? path.join(process.cwd(), rel)
-      : path.join(process.cwd(), "public", rel);
+      ? path.resolve(process.cwd(), rel)
+      : path.resolve(publicDir, rel);
+    if (!localPath.startsWith(publicDir + path.sep)) {
+      return null;
+    }
     const buf = await fs.readFile(localPath);
     return await sharp(buf)
       .resize(WIDTH, 1080, { fit: "cover", position: "centre" })
@@ -263,13 +267,14 @@ export async function GET(req: NextRequest) {
       select: {
         title: true,
         slug: true,
+        status: true,
         excerpt: true,
         featuredImage: true,
         category: { select: { name: true } },
       },
     });
 
-    if (!article) {
+    if (!article || article.status !== "PUBLISHED") {
       return new Response("Article not found", { status: 404 });
     }
 

@@ -72,13 +72,7 @@ export default function AIPage() {
   const [generating, setGenerating] = useState(false);
   const [bulkResult, setBulkResult] = useState<BulkResult | null>(null);
 
-  if (
-    sessionStatus !== "loading" &&
-    session &&
-    userRole !== "SUPER_ADMIN"
-  ) {
-    redirect("/panel/dashboard");
-  }
+  const isSuperAdmin = userRole === "SUPER_ADMIN";
 
   const fetchLogs = useCallback(
     async (page: number) => {
@@ -101,8 +95,10 @@ export default function AIPage() {
   );
 
   useEffect(() => {
-    fetchLogs(1);
-  }, [fetchLogs]);
+    if (sessionStatus === "authenticated" && isSuperAdmin) {
+      fetchLogs(1);
+    }
+  }, [sessionStatus, isSuperAdmin, fetchLogs]);
 
   async function handleBulkGenerate() {
     setGenerating(true);
@@ -138,6 +134,10 @@ export default function AIPage() {
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
+  }
+
+  if (session && !isSuperAdmin) {
+    redirect("/panel/dashboard");
   }
 
   return (

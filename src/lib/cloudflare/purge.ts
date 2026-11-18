@@ -14,9 +14,15 @@ async function getCredentials(): Promise<{ token: string; zoneId: string } | nul
     prisma.systemSetting.findUnique({ where: { key: "cloudflare_api_token" } }).catch(() => null),
     prisma.systemSetting.findUnique({ where: { key: "cloudflare_zone_id" } }).catch(() => null),
   ]);
-  const token = tokenRow?.value
-    ? decryptSecret(tokenRow.value)
-    : process.env.CLOUDFLARE_API_TOKEN;
+  let token: string | undefined;
+  if (tokenRow?.value) {
+    try {
+      token = decryptSecret(tokenRow.value);
+    } catch {
+      token = undefined;
+    }
+  }
+  token = token || process.env.CLOUDFLARE_API_TOKEN;
   const zoneId = zoneRow?.value || process.env.CLOUDFLARE_ZONE_ID;
   if (!token || !zoneId) return null;
   return { token, zoneId };
@@ -28,8 +34,10 @@ export interface PurgeResult {
   error?: string;
 }
 
+const MAX_URLS_PER_BATCH = 30;
+
 /**
- * Purge specific URLs from Cloudflare cache.
+ * Purge specific URLs from Cloudflare cache (batched in groups of 30 per CF API limits).
  * @param urls Array of absolute URLs (must include https://)
  */
 export async function purgeCache(urls: string[]): Promise<PurgeResult> {
@@ -46,35 +54,44 @@ export async function purgeCache(urls: string[]): Promise<PurgeResult> {
     return { success: false, purgedCount: 0, error: "No valid absolute URLs provided" };
   }
 
+  const endpoint = `${CF_API}/zones/${encodeURIComponent(creds.zoneId)}/purge_cache`;
+  let purgedCount = 0;
+
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
+    for (let i = 0; i < validUrls.length; i += MAX_URLS_PER_BATCH) {
+      const batch = validUrls.slice(i, i + MAX_URLS_PER_BATCH);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${creds.token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ files: batch }),
+          signal: controller.signal,
+        });
 
-    const res = await fetch(`${CF_API}/zones/${creds.zoneId}/purge_cache`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${creds.token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ files: validUrls }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
+        const json = (await res.json().catch(() => null)) as {
+          success?: boolean;
+          errors?: Array<{ message: string }>;
+        } | null;
 
-    const json = (await res.json().catch(() => null)) as {
-      success?: boolean;
-      errors?: Array<{ message: string }>;
-    } | null;
-
-    if (!json?.success) {
-      const errMsg = json?.errors?.[0]?.message || `HTTP ${res.status}`;
-      return { success: false, purgedCount: 0, error: errMsg };
+        if (!json?.success) {
+          const errMsg = json?.errors?.[0]?.message || `HTTP ${res.status}`;
+          return { success: false, purgedCount, error: errMsg };
+        }
+        purgedCount += batch.length;
+      } finally {
+        clearTimeout(timeout);
+      }
     }
 
-    return { success: true, purgedCount: validUrls.length };
+    return { success: true, purgedCount };
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
-    return { success: false, purgedCount: 0, error };
+    return { success: false, purgedCount, error };
   }
 }
 
@@ -87,11 +104,10 @@ export async function purgeEverything(): Promise<PurgeResult> {
     return { success: false, purgedCount: 0, error: "Cloudflare not configured" };
   }
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
-
-    const res = await fetch(`${CF_API}/zones/${creds.zoneId}/purge_cache`, {
+    const res = await fetch(`${CF_API}/zones/${encodeURIComponent(creds.zoneId)}/purge_cache`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${creds.token}`,
@@ -100,7 +116,6 @@ export async function purgeEverything(): Promise<PurgeResult> {
       body: JSON.stringify({ purge_everything: true }),
       signal: controller.signal,
     });
-    clearTimeout(timeout);
 
     const json = (await res.json().catch(() => null)) as { success?: boolean; errors?: Array<{ message: string }> } | null;
     if (!json?.success) {
@@ -109,6 +124,8 @@ export async function purgeEverything(): Promise<PurgeResult> {
     return { success: true, purgedCount: -1 };
   } catch (e) {
     return { success: false, purgedCount: 0, error: e instanceof Error ? e.message : String(e) };
+  } finally {
+    clearTimeout(timeout);
   }
 }
 

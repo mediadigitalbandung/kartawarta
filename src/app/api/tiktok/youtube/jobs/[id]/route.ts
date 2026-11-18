@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ApiError, errorResponse, requireAuth, successResponse } from "@/lib/api-utils";
-import { canManageTiktok } from "@/lib/tiktok/specs";
+import { canManageTiktok, ownsTiktok } from "@/lib/tiktok/specs";
 
 export const dynamic = "force-dynamic";
 
@@ -34,12 +34,16 @@ export async function GET(
         resultContentIds: true,
         errorMessage: true,
         videoTitle: true,
+        requestedById: true,
         startedAt: true,
         finishedAt: true,
         createdAt: true,
       },
     });
     if (!job) throw new ApiError("Job tidak ditemukan", 404);
+    if (!ownsTiktok(session.user.role, job.requestedById, session.user.id)) {
+      throw new ApiError("Job tidak ditemukan", 404);
+    }
 
     // Resolve produced contents (title + status + slot count) for the results view.
     let contents: Array<{ id: string; title: string; status: string; slots: number }> = [];

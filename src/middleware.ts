@@ -19,15 +19,8 @@ export async function middleware(request: NextRequest) {
 
     const tok = token as Record<string, unknown>;
 
-    // Account deactivated or single-device session superseded by another login.
-    if (tok.sessionInvalid) {
-      const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("reason", "session-expired");
-      return NextResponse.redirect(loginUrl);
-    }
-
-    // Legacy flag kept for backward compat during transition.
-    if (tok.invalid) {
+    // Account deactivated, superseded by single-device login, or missing identity.
+    if (tok.sessionInvalid || tok.invalid || !tok.id || !tok.role) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("reason", "session-expired");
       return NextResponse.redirect(loginUrl);

@@ -65,10 +65,12 @@ function clearSearchHistory() {
 
 function highlightText(text: string, keyword: string): React.ReactNode {
   if (!keyword || keyword.length < 2) return text;
-  const regex = new RegExp(`(${keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi");
-  const parts = text.split(regex);
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const splitRegex = new RegExp(`(${escaped})`, "gi");
+  const matchRegex = new RegExp(`^${escaped}$`, "i");
+  const parts = text.split(splitRegex);
   return parts.map((part, i) =>
-    regex.test(part) ? (
+    matchRegex.test(part) ? (
       <mark key={i} className="bg-primary-light text-primary font-semibold rounded-lg px-0.5">
         {part}
       </mark>
@@ -85,12 +87,12 @@ function SearchContent() {
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [sortBy, setSortBy] = useState<SortBy>("terbaru");
   const [timeRange, setTimeRange] = useState<TimeRange>("semua");
-  const [page, setPage] = useState(0);
-  const perPage = 9;
+  const [page, setPage] = useState(1);
 
   // Autocomplete state
   const [suggestions, setSuggestions] = useState<SuggestItem[]>([]);
@@ -150,40 +152,55 @@ function SearchContent() {
     }
   };
 
-  const fetchResults = async (q: string) => {
+  const fetchResults = useCallback(async (q: string, pageNum = 1) => {
     if (q.length < 2) {
       setResults([]);
       setTotal(0);
+      setTotalPages(0);
+      setPage(1);
       setSearched(false);
       return;
     }
 
     setLoading(true);
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=100`);
+      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&page=${pageNum}&limit=12`);
       const json = await res.json();
       if (json.success) {
-        setResults(json.data.articles || []);
-        setTotal(json.data.pagination?.total || json.data.articles?.length || 0);
+        const articles = json.data.articles || [];
+        const totalCount = json.data.pagination?.total ?? articles.length ?? 0;
+        const pages = json.data.pagination?.totalPages ?? Math.ceil(totalCount / 12);
+        setResults(articles);
+        setTotal(totalCount);
+        setTotalPages(pages);
+        setPage(pageNum);
       } else {
         setResults([]);
         setTotal(0);
+        setTotalPages(0);
       }
     } catch {
       setResults([]);
       setTotal(0);
+      setTotalPages(0);
     } finally {
       setLoading(false);
       setSearched(true);
-      setPage(0);
     }
-  };
+  }, []);
 
   useEffect(() => {
+    setQuery(initialQuery);
     if (initialQuery) {
-      fetchResults(initialQuery);
+      fetchResults(initialQuery, 1);
+    } else {
+      setResults([]);
+      setTotal(0);
+      setTotalPages(0);
+      setPage(1);
+      setSearched(false);
     }
-  }, [initialQuery]);
+  }, [initialQuery, fetchResults]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -193,7 +210,7 @@ function SearchContent() {
     }
     setShowSuggestions(false);
     router.push(`/search?q=${encodeURIComponent(query)}`);
-    fetchResults(query);
+    fetchResults(query, 1);
   };
 
   const handleSuggestionClick = (slug: string, title: string) => {
@@ -207,7 +224,7 @@ function SearchContent() {
     setQuery(q);
     setShowSuggestions(false);
     router.push(`/search?q=${encodeURIComponent(q)}`);
-    fetchResults(q);
+    fetchResults(q, 1);
   };
 
   const handleClearHistory = () => {
@@ -237,8 +254,7 @@ function SearchContent() {
     return data;
   }, [results, sortBy, timeRange]);
 
-  const totalPages = Math.ceil(filtered.length / perPage);
-  const paginated = filtered.slice(page * perPage, (page + 1) * perPage);
+  const paginated = filtered;
 
   const sortOptions: { value: SortBy; label: string; icon: typeof Clock }[] = [
     { value: "terbaru", label: "Terbaru", icon: Clock },
@@ -356,7 +372,7 @@ function SearchContent() {
             {sortOptions.map((opt) => (
               <button
                 key={opt.value}
-                onClick={() => { setSortBy(opt.value); setPage(0); }}
+                onClick={() => setSortBy(opt.value)}
                 className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                   sortBy === opt.value
                     ? "bg-primary text-white"
@@ -376,7 +392,7 @@ function SearchContent() {
             {timeOptions.map((opt) => (
               <button
                 key={opt.value}
-                onClick={() => { setTimeRange(opt.value); setPage(0); }}
+                onClick={() => setTimeRange(opt.value)}
                 className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
                   timeRange === opt.value
                     ? "bg-primary text-white"
@@ -400,8 +416,8 @@ function SearchContent() {
       {/* Results count */}
       {!loading && searched && query && (
         <p className="mt-4 text-sm text-txt-muted">
-          {filtered.length} hasil ditemukan untuk &quot;{query}&quot;
-          {timeRange !== "semua" && ` (${timeOptions.find(t => t.value === timeRange)?.label})`}
+          {timeRange === "semua" ? total : filtered.length} hasil ditemukan untuk &quot;{query}&quot;
+          {timeRange !== "semua" && ` (pada halaman ini · ${timeOptions.find(t => t.value === timeRange)?.label})`}
         </p>
       )}
 
@@ -460,19 +476,19 @@ function SearchContent() {
       {!loading && totalPages > 1 && (
         <div className="mt-8 flex items-center justify-center gap-3">
           <button
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            disabled={page === 0}
+            onClick={() => fetchResults(query, Math.max(1, page - 1))}
+            disabled={page <= 1}
             className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-primary transition-all hover:border-primary hover:text-primary disabled:opacity-30 disabled:hover:border-border disabled:hover:text-txt-primary"
           >
             <ChevronLeft size={16} />
             Sebelumnya
           </button>
           <span className="text-sm text-txt-muted">
-            {page + 1} / {totalPages}
+            {page} / {totalPages}
           </span>
           <button
-            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-            disabled={page === totalPages - 1}
+            onClick={() => fetchResults(query, Math.min(totalPages, page + 1))}
+            disabled={page >= totalPages}
             className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-primary transition-all hover:border-primary hover:text-primary disabled:opacity-30 disabled:hover:border-border disabled:hover:text-txt-primary"
           >
             Selanjutnya

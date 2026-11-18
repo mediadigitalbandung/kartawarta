@@ -19,23 +19,32 @@ const POLL_INTERVAL_MS = 60_000; // Ping every 1 minute (route handles its own i
 console.log(`[cron-worker] Starting Kartawarta Cron Worker for ${APP_URL}`);
 
 async function pingCron(endpoint) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 55_000);
   try {
     const url = `${APP_URL}${endpoint}`;
     const headers = { "Content-Type": "application/json" };
     if (CRON_SECRET) {
       headers["Authorization"] = `Bearer ${CRON_SECRET}`;
     }
-    const res = await fetch(url, { method: "POST", headers });
+    const res = await fetch(url, {
+      method: "POST",
+      headers,
+      signal: controller.signal,
+    });
     const json = await res.json().catch(() => ({}));
-    if (res.ok && json.created > 0) {
-      console.log(`[cron-worker] ${endpoint} produced ${json.created} item(s):`, json.articles || json);
+    if (res.ok && (json.created > 0 || json.published > 0)) {
+      console.log(`[cron-worker] ${endpoint} processed:`, json.articles || json);
     }
-  } catch (err) {
+  } catch {
     /* Non-critical background ping error */
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
 async function tick() {
+  await pingCron("/api/cron/publish");
   await pingCron("/api/cron/auto-article");
   await pingCron("/api/cron/sorotan");
 }

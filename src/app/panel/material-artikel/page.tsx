@@ -77,14 +77,7 @@ export default function MaterialArtikelPage() {
   const [categoryId, setCategoryId] = useState<string>("");
   const [batchName, setBatchName] = useState<string>("");
   const [generating, setGenerating] = useState<boolean>(false);
-
-  if (
-    sessionStatus !== "loading" &&
-    session &&
-    !EDITOR_ROLES.includes(userRole)
-  ) {
-    redirect("/panel/dashboard");
-  }
+  const isEditor = EDITOR_ROLES.includes(userRole);
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -99,8 +92,10 @@ export default function MaterialArtikelPage() {
   }, []);
 
   useEffect(() => {
-    fetchCategories();
-  }, [fetchCategories]);
+    if (sessionStatus === "authenticated" && isEditor) {
+      fetchCategories();
+    }
+  }, [sessionStatus, isEditor, fetchCategories]);
 
   useEffect(() => {
     return () => {
@@ -318,6 +313,10 @@ export default function MaterialArtikelPage() {
         <Loader2 size={32} className="animate-spin text-primary" />
       </div>
     );
+  }
+
+  if (session && !isEditor) {
+    redirect("/panel/dashboard");
   }
 
   const allDone = slots.length > 0 && slots.every((s) => s.status === "done");

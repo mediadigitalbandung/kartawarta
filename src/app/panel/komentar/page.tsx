@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   MessageCircle,
   CheckCircle,
@@ -60,12 +61,20 @@ function LoadingSkeleton() {
 
 const ITEMS_PER_PAGE = 20;
 
-export default function KomentarPage() {
+const VALID_COMMENT_FILTERS = new Set(["all", "pending", "approved"]);
+
+function KomentarContent() {
+  const searchParams = useSearchParams();
+  const rawFilter = searchParams.get("filter")?.toLowerCase() || "";
+  const initialFilter: "all" | "pending" | "approved" = VALID_COMMENT_FILTERS.has(rawFilter)
+    ? (rawFilter as "all" | "pending" | "approved")
+    : "pending";
+
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [updating, setUpdating] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "pending" | "approved">("pending");
+  const [filter, setFilter] = useState<"all" | "pending" | "approved">(initialFilter);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
@@ -74,14 +83,15 @@ export default function KomentarPage() {
   const { success, error: showError } = useToast();
   const { confirm } = useConfirm();
 
-  const fetchComments = useCallback(async () => {
+  const fetchComments = useCallback(async (signal?: AbortSignal) => {
     try {
       setLoading(true);
       setError(null);
 
       const filterParam = filter === "all" ? "" : `&filter=${filter}`;
       const res = await fetch(
-        `/api/comments?page=${page}&limit=${ITEMS_PER_PAGE}${filterParam}`
+        `/api/comments?page=${page}&limit=${ITEMS_PER_PAGE}${filterParam}`,
+        { signal }
       );
       if (!res.ok) throw new Error("Gagal memuat komentar");
 
@@ -93,21 +103,19 @@ export default function KomentarPage() {
       setTotalCount(data.total || 0);
       setPendingCount(data.pendingCount || 0);
       setApprovedCount(data.approvedCount || 0);
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setError("Gagal memuat daftar komentar. Silakan coba lagi.");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [filter, page]);
 
   useEffect(() => {
-    fetchComments();
+    const controller = new AbortController();
+    fetchComments(controller.signal);
+    return () => controller.abort();
   }, [fetchComments]);
-
-  // Reset page when filter changes
-  useEffect(() => {
-    setPage(1);
-  }, [filter]);
 
   async function handleApprove(id: string) {
     try {
@@ -188,7 +196,7 @@ export default function KomentarPage() {
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-center text-base text-red-700">
           <p>{error}</p>
           <button
-            onClick={fetchComments}
+            onClick={() => fetchComments()}
             className="mt-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
           >
             Coba Lagi
@@ -240,7 +248,10 @@ export default function KomentarPage() {
             ).map((f) => (
               <button
                 key={f.key}
-                onClick={() => setFilter(f.key)}
+                onClick={() => {
+                  setFilter(f.key);
+                  setPage(1);
+                }}
                 className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
                   filter === f.key
                     ? "bg-primary text-white"
@@ -377,5 +388,13 @@ export default function KomentarPage() {
         </>
       )}
     </div>
+  );
+}
+
+export default function KomentarPage() {
+  return (
+    <Suspense fallback={<LoadingSkeleton />}>
+      <KomentarContent />
+    </Suspense>
   );
 }

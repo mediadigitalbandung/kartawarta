@@ -14,6 +14,9 @@ import {
   requireRole,
   successResponse,
   ApiError,
+  parsePagination,
+  safeImageUrlSchema,
+  safeUrlSchema,
 } from "@/lib/api-utils";
 import { sanitizeText } from "@/lib/sanitize";
 import type { Prisma } from "@prisma/client";
@@ -41,10 +44,10 @@ const createSchema = z.object({
   scheduledAt: z.string().datetime(),
   startedAt: z.string().datetime().optional().nullable(),
   endedAt: z.string().datetime().optional().nullable(),
-  coverImage: z.string().url().optional().nullable(),
+  coverImage: safeImageUrlSchema.optional().nullable(),
   liveStreamUrl: z.preprocess(
     (v) => (typeof v === "string" ? v.trim() || null : v),
-    z.string().url("URL video tidak valid").max(2000).optional().nullable(),
+    safeUrlSchema.pipe(z.string().max(2000)).optional().nullable(),
   ),
   articleId: z.string().optional().nullable(),
   isPublished: z.boolean().default(true),
@@ -56,11 +59,7 @@ export async function GET(req: NextRequest) {
     const session = await requireRole([...WRITE_ROLES]);
 
     const { searchParams } = new URL(req.url);
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
-    const limit = Math.min(
-      100,
-      Math.max(1, parseInt(searchParams.get("limit") || "20", 10))
-    );
+    const { page, limit, skip } = parsePagination(searchParams, { limit: 20, maxLimit: 100 });
     const statusFilter = searchParams.get("status");
 
     const VALID_STATUSES = new Set([
@@ -100,7 +99,7 @@ export async function GET(req: NextRequest) {
           author: { select: { id: true, name: true } },
         },
         orderBy: { scheduledAt: "desc" },
-        skip: (page - 1) * limit,
+        skip,
         take: limit,
       }),
       prisma.liveBlog.count({ where }),

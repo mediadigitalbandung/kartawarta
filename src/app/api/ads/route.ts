@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
-import { successResponse, errorResponse, requireRole, logAudit, getSession } from "@/lib/api-utils";
+import { successResponse, errorResponse, requireRole, logAudit, getSession, safeImageUrlSchema, safeUrlSchema } from "@/lib/api-utils";
 import { sanitizeHtml } from "@/lib/sanitize";
 
 // GET /api/ads — public: get active ads; admin: get all
@@ -45,9 +45,9 @@ export async function GET(request: NextRequest) {
 const createAdSchema = z.object({
   name: z.string().min(2).max(100),
   type: z.enum(["IMAGE", "GIF", "HTML"]),
-  imageUrl: z.string().url().optional().nullable(),
+  imageUrl: safeImageUrlSchema.optional().nullable(),
   htmlCode: z.string().optional().nullable(),
-  targetUrl: z.string().url().optional().nullable(),
+  targetUrl: safeUrlSchema.optional().nullable(),
   slot: z.enum(["HEADER", "SIDEBAR", "IN_ARTICLE", "FOOTER", "BETWEEN_SECTIONS", "POPUP", "FLOATING_BOTTOM"]),
   startDate: z.string().datetime(),
   endDate: z.string().datetime(),

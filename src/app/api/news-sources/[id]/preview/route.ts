@@ -13,6 +13,7 @@ import {
   errorResponse,
   requireRole,
   ApiError,
+  assertSafeExternalUrl,
 } from "@/lib/api-utils";
 import { fetchListing } from "@/lib/scraper/fetch-listing";
 import { crawlListings } from "@/lib/scraper/crawl-listings";
@@ -36,6 +37,8 @@ export async function POST(
     if (session.user.role !== "SUPER_ADMIN" && source.ownerId !== session.user.id) {
       throw new ApiError("Sumber tidak ditemukan", 404);
     }
+
+    await assertSafeExternalUrl(source.listingUrl);
 
     const scrapeOptions = {
       articleSelector: source.articleSelector || undefined,

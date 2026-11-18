@@ -87,7 +87,7 @@ function Modal({
 /* ── Main Page ─────────────────────────────────────────────────────── */
 
 export default function KategoriPage() {
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   const { confirm } = useConfirm();
   const [activeTab, setActiveTab] = useState<"kategori" | "tag">("kategori");
 
@@ -106,15 +106,16 @@ export default function KategoriPage() {
   const [tags, setTags] = useState<TagItem[]>([]);
   const [tagLoading, setTagLoading] = useState(true);
   const [tagModalOpen, setTagModalOpen] = useState(false);
-  const [editingTag, setEditingTag] = useState<TagItem | null>(null);
   const [tagSubmitting, setTagSubmitting] = useState(false);
   const [tagDeleting, setTagDeleting] = useState<string | null>(null);
   const [tagForm, setTagForm] = useState({ name: "", slug: "" });
 
+  const userRole = session?.user?.role || "";
   const isAllowed =
-    session?.user?.role === "SUPER_ADMIN" ||
-    session?.user?.role === "CHIEF_EDITOR" ||
-    session?.user?.role === "EDITOR";
+    userRole === "SUPER_ADMIN" ||
+    userRole === "CHIEF_EDITOR" ||
+    userRole === "EDITOR";
+  const canDeleteTag = userRole === "SUPER_ADMIN" || userRole === "CHIEF_EDITOR";
 
   /* ── Fetch categories ── */
   const fetchCategories = useCallback(async () => {
@@ -147,9 +148,11 @@ export default function KategoriPage() {
   }, []);
 
   useEffect(() => {
-    fetchCategories();
-    fetchTags();
-  }, [fetchCategories, fetchTags]);
+    if (sessionStatus === "authenticated" && isAllowed) {
+      fetchCategories();
+      fetchTags();
+    }
+  }, [sessionStatus, isAllowed, fetchCategories, fetchTags]);
 
   /* ── Show feedback ── */
   function showFeedback(type: "success" | "error", message: string) {
@@ -210,8 +213,14 @@ export default function KategoriPage() {
     setCatDeleting(cat.id);
     try {
       const res = await fetch(`/api/categories/${cat.id}`, { method: "DELETE" });
-      const json = await res.json();
-      if (!json.success) throw new Error(json.error);
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json.error || "Gagal menghapus kategori");
+      }
+      if (res.status !== 204) {
+        const json = await res.json().catch(() => ({ success: true }));
+        if (json.success === false) throw new Error(json.error || "Gagal menghapus kategori");
+      }
       showFeedback("success", "Kategori berhasil dihapus");
       fetchCategories();
     } catch (err: unknown) {
@@ -223,14 +232,8 @@ export default function KategoriPage() {
   }
 
   /* ── Tag CRUD ── */
-  function openTagModal(tag?: TagItem) {
-    if (tag) {
-      setEditingTag(tag);
-      setTagForm({ name: tag.name, slug: tag.slug });
-    } else {
-      setEditingTag(null);
-      setTagForm({ name: "", slug: "" });
-    }
+  function openTagModal() {
+    setTagForm({ name: "", slug: "" });
     setTagModalOpen(true);
   }
 
@@ -240,32 +243,14 @@ export default function KategoriPage() {
     setTagSubmitting(true);
     try {
       const slug = tagForm.slug.trim() || slugify(tagForm.name);
-      if (editingTag) {
-        // Tags API doesn't have PUT by id, so delete + recreate
-        const delRes = await fetch(`/api/tags?id=${editingTag.id}`, { method: "DELETE" });
-        if (!delRes.ok) throw new Error("Gagal menghapus tag lama");
-        try {
-          const res = await fetch("/api/tags", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name: tagForm.name.trim(), slug }),
-          });
-          const json = await res.json();
-          if (!json.success) throw new Error(json.error);
-        } catch {
-          throw new Error("Gagal memperbarui tag. Tag mungkin terhapus, silakan buat ulang.");
-        }
-        showFeedback("success", "Tag berhasil diperbarui");
-      } else {
-        const res = await fetch("/api/tags", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: tagForm.name.trim(), slug }),
-        });
-        const json = await res.json();
-        if (!json.success) throw new Error(json.error);
-        showFeedback("success", "Tag berhasil ditambahkan");
-      }
+      const res = await fetch("/api/tags", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: tagForm.name.trim(), slug }),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error);
+      showFeedback("success", "Tag berhasil ditambahkan");
       setTagModalOpen(false);
       fetchTags();
     } catch (err: unknown) {
@@ -281,9 +266,15 @@ export default function KategoriPage() {
     if (!ok) return;
     setTagDeleting(tag.id);
     try {
-      const res = await fetch(`/api/tags?id=${tag.id}`, { method: "DELETE" });
-      const json = await res.json();
-      if (!json.success) throw new Error(json.error);
+      const res = await fetch(`/api/tags?id=${encodeURIComponent(tag.id)}`, { method: "DELETE" });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json.error || "Gagal menghapus tag");
+      }
+      if (res.status !== 204) {
+        const json = await res.json().catch(() => ({ success: true }));
+        if (json.success === false) throw new Error(json.error || "Gagal menghapus tag");
+      }
       showFeedback("success", "Tag berhasil dihapus");
       fetchTags();
     } catch (err: unknown) {
@@ -295,6 +286,14 @@ export default function KategoriPage() {
   }
 
   /* ── Guard ── */
+  if (sessionStatus === "loading") {
+    return (
+      <div className="flex min-h-[40vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+
   if (!isAllowed) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">
@@ -548,23 +547,17 @@ export default function KategoriPage() {
                         </td>
                         <td className="px-5 py-4 text-right">
                           <div className="flex items-center justify-end gap-1">
-                            <button
-                              onClick={() => openTagModal(tag)}
-                              className="rounded-lg p-2 text-txt-secondary hover:bg-surface-secondary hover:text-primary transition-colors"
-                              title="Edit"
-                              aria-label="Edit tag"
-                            >
-                              <Edit size={16} />
-                            </button>
-                            <button
-                              onClick={() => handleTagDelete(tag)}
-                              disabled={tagDeleting === tag.id}
-                              className="rounded-lg p-2 text-txt-secondary hover:bg-red-50 hover:text-red-600 transition-colors disabled:opacity-50"
-                              title="Hapus"
-                              aria-label="Hapus tag"
-                            >
-                              <Trash2 size={16} />
-                            </button>
+                            {canDeleteTag && (
+                              <button
+                                onClick={() => handleTagDelete(tag)}
+                                disabled={tagDeleting === tag.id}
+                                className="rounded-lg p-2 text-txt-secondary hover:bg-red-50 hover:text-red-600 transition-colors disabled:opacity-50"
+                                title="Hapus"
+                                aria-label="Hapus tag"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -579,7 +572,7 @@ export default function KategoriPage() {
           <Modal
             open={tagModalOpen}
             onClose={() => setTagModalOpen(false)}
-            title={editingTag ? "Edit Tag" : "Tambah Tag"}
+            title="Tambah Tag"
           >
             <form onSubmit={handleTagSubmit} className="space-y-4">
               <div>
@@ -619,7 +612,7 @@ export default function KategoriPage() {
                   disabled={tagSubmitting}
                   className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary/90 transition-colors disabled:opacity-50"
                 >
-                  {tagSubmitting ? "Menyimpan..." : editingTag ? "Simpan Perubahan" : "Tambah"}
+                  {tagSubmitting ? "Menyimpan..." : "Tambah"}
                 </button>
               </div>
             </form>

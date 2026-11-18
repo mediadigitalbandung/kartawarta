@@ -16,6 +16,7 @@
  */
 
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import ffmpegStatic from "ffmpeg-static";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret } from "@/lib/crypto-secrets";
@@ -29,13 +30,7 @@ const GEMINI_VOICE = process.env.GEMINI_TTS_VOICE || "Iapetus"; // "Clear" — n
 const EL_MODEL = process.env.ELEVENLABS_MODEL || "eleven_multilingual_v2"; // best non-English quality
 const EL_DEFAULT_VOICE = process.env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM"; // "Rachel" (default account voice)
 
-type Provider = "gemini" | "elevenlabs" | null;
-interface TtsPlan {
-  provider: Provider;
-  geminiKey?: string;
-  elKey?: string;
-  elVoice?: string;
-}
+type Provider = "gemini" | "elevenlabs" | "qwen" | null;
 
 async function getSettingRaw(key: string): Promise<string | null> {
   try {
@@ -51,34 +46,51 @@ async function getSettingSecret(key: string): Promise<string | null> {
   if (!raw) return null;
   try {
     return decryptSecret(raw);
-  } catch {
-    return raw;
+  } catch (err) {
+    console.warn(`[tts] failed to decrypt setting ${key}:`, err);
+    return "";
   }
 }
 
-/** Resolve which TTS provider to use and the credentials for it. */
-async function getTtsPlan(): Promise<TtsPlan> {
-  const provider = (await getSettingRaw("tts_provider")) || process.env.TTS_PROVIDER || "auto";
-  const geminiKey =
-    (await getSettingSecret("gemini_api_key")) ||
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_AISTUDIO_KEY ||
-    "";
-  const elKey = (await getSettingSecret("elevenlabs_api_key")) || process.env.ELEVENLABS_API_KEY || "";
-  const elVoice = (await getSettingRaw("elevenlabs_voice_id")) || EL_DEFAULT_VOICE;
+interface TtsCandidate {
+  provider: Exclude<Provider, null>;
+  geminiKey?: string;
+  elKey?: string;
+  elVoice?: string;
+  qwenKey?: string;
+}
 
-  if (provider === "off") return { provider: null };
-  if (provider === "gemini") return geminiKey ? { provider: "gemini", geminiKey } : { provider: null };
-  if (provider === "elevenlabs") return elKey ? { provider: "elevenlabs", elKey, elVoice } : { provider: null };
-  // auto — prefer ElevenLabs when configured, else Gemini.
-  if (elKey) return { provider: "elevenlabs", elKey, elVoice };
-  if (geminiKey) return { provider: "gemini", geminiKey };
-  return { provider: null };
+/** Resolve ordered TTS provider candidates and credentials. */
+async function getTtsCandidates(): Promise<TtsCandidate[]> {
+  const provider = (await getSettingRaw("tts_provider")) || process.env.TTS_PROVIDER || "auto";
+  if (provider === "off") return [];
+
+  const [qwenKey, geminiKey, elKey, elVoiceSetting] = await Promise.all([
+    getSettingSecret("qwen_api_key").then((v) => v || process.env.QWEN_API_KEY || ""),
+    getSettingSecret("gemini_api_key").then(
+      (v) => v || process.env.GEMINI_API_KEY || process.env.GOOGLE_AISTUDIO_KEY || "",
+    ),
+    getSettingSecret("elevenlabs_api_key").then((v) => v || process.env.ELEVENLABS_API_KEY || ""),
+    getSettingRaw("elevenlabs_voice_id"),
+  ]);
+  const elVoice = elVoiceSetting || EL_DEFAULT_VOICE;
+
+  if (provider === "qwen") return qwenKey ? [{ provider: "qwen", qwenKey }] : [];
+  if (provider === "gemini") return geminiKey ? [{ provider: "gemini", geminiKey }] : [];
+  if (provider === "elevenlabs") return elKey ? [{ provider: "elevenlabs", elKey, elVoice }] : [];
+
+  // auto — prefer ElevenLabs (multilingual) → Gemini → Qwen, with full fallback on failure.
+  // Note: qwen_api_key is shared with LLM chat, so don't let it shadow dedicated TTS keys.
+  const candidates: TtsCandidate[] = [];
+  if (elKey) candidates.push({ provider: "elevenlabs", elKey, elVoice });
+  if (geminiKey) candidates.push({ provider: "gemini", geminiKey });
+  if (qwenKey) candidates.push({ provider: "qwen", qwenKey });
+  return candidates;
 }
 
 /** True when a usable TTS provider + key are configured (so Reels are narrated). */
 export async function isTtsConfigured(): Promise<boolean> {
-  return (await getTtsPlan()).provider !== null;
+  return (await getTtsCandidates()).length > 0;
 }
 
 export interface TtsResult {
@@ -117,7 +129,9 @@ export function pcmToWav(pcm: Buffer, sampleRate = TTS_SAMPLE_RATE, channels = 1
 function decodeToPcm(input: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const bin = ffmpegStatic as unknown as string;
-    if (!bin) return reject(new Error("ffmpeg binary not found"));
+    if (!bin || !existsSync(bin)) {
+      return reject(new Error(`ffmpeg binary not found at ${bin || "<empty>"}`));
+    }
     const proc = spawn(
       bin,
       ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-f", "s16le", "-acodec", "pcm_s16le", "-ar", String(TTS_SAMPLE_RATE), "-ac", "1", "pipe:1"],
@@ -125,14 +139,38 @@ function decodeToPcm(input: Buffer): Promise<Buffer> {
     );
     const out: Buffer[] = [];
     let err = "";
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try {
+        proc.kill("SIGKILL");
+      } catch {
+        // ignore
+      }
+      reject(new Error("ffmpeg decode timed out after 30s"));
+    }, 30_000);
+
     proc.stdout.on("data", (d) => out.push(d as Buffer));
     proc.stderr.on("data", (d) => {
       err += d.toString();
     });
-    proc.on("error", reject);
-    proc.on("close", (code) =>
-      code === 0 ? resolve(Buffer.concat(out)) : reject(new Error(`ffmpeg decode exit ${code}: ${err.slice(-300)}`)),
-    );
+    proc.on("error", (e) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(e);
+    });
+    proc.on("close", (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (code === 0) {
+        resolve(Buffer.concat(out));
+      } else {
+        reject(new Error(`ffmpeg decode exit ${code}: ${err.slice(-300)}`));
+      }
+    });
     proc.stdin.on("error", () => {}); // ignore EPIPE if ffmpeg exits early
     proc.stdin.write(input);
     proc.stdin.end();
@@ -232,19 +270,136 @@ async function synthElevenLabs(text: string, key: string, voiceId: string): Prom
   return null;
 }
 
+async function synthQwen(text: string, key: string): Promise<TtsResult | null> {
+  const endpoint =
+    (await getSettingRaw("qwen_tts_endpoint")) ||
+    process.env.QWEN_TTS_ENDPOINT ||
+    "https://dashscope.aliyuncs.com/api/v1/services/audio/tts/generation";
+
+  const model =
+    (await getSettingRaw("qwen_tts_model")) ||
+    process.env.QWEN_TTS_MODEL ||
+    "cosyvoice-v1";
+
+  const voice =
+    (await getSettingRaw("qwen_tts_voice")) ||
+    process.env.QWEN_TTS_VOICE ||
+    "longxiaochun";
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    try {
+      let res: Response;
+      if (endpoint.includes("/compatible-mode/v1")) {
+        const speechUrl = endpoint.endsWith("/audio/speech")
+          ? endpoint
+          : endpoint.replace(/\/+$/, "") + "/audio/speech";
+        res = await fetch(speechUrl, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model,
+            input: text,
+            voice,
+            response_format: "mp3",
+          }),
+          signal: controller.signal,
+        });
+      } else {
+        res = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+            "X-DashScope-Async": "disable",
+          },
+          body: JSON.stringify({
+            model,
+            input: { text },
+            parameters: {
+              voice,
+              format: "mp3",
+              sample_rate: 24000,
+            },
+          }),
+          signal: controller.signal,
+        });
+      }
+
+      if (!res.ok) {
+        if ((res.status === 429 || res.status >= 500) && attempt === 0) {
+          await new Promise((r) => setTimeout(r, 1500));
+          continue;
+        }
+        console.warn(`[tts:qwen] HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
+        return null;
+      }
+
+      const contentType = res.headers.get("content-type") || "";
+      let audioBuffer: Buffer;
+
+      if (contentType.includes("application/json")) {
+        const json = (await res.json()) as {
+          output?: { audio_url?: string; audio?: string };
+        };
+        if (json?.output?.audio_url) {
+          const audioRes = await fetch(json.output.audio_url, {
+            signal: controller.signal,
+          });
+          if (!audioRes.ok) {
+            console.warn(`[tts:qwen] audio_url HTTP ${audioRes.status}`);
+            return null;
+          }
+          audioBuffer = Buffer.from(await audioRes.arrayBuffer());
+        } else if (json?.output?.audio) {
+          audioBuffer = Buffer.from(json.output.audio, "base64");
+        } else {
+          return null;
+        }
+      } else {
+        audioBuffer = Buffer.from(await res.arrayBuffer());
+      }
+
+      if (audioBuffer.length === 0) return null;
+      const pcm = await decodeToPcm(audioBuffer);
+      if (pcm.length === 0) return null;
+      return { pcm, durationSec: pcm.length / 2 / TTS_SAMPLE_RATE };
+    } catch (err) {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 1000));
+        continue;
+      }
+      console.warn("[tts:qwen] failed", err);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}
+
 /**
- * Synthesize one Indonesian utterance with the configured provider. Returns PCM
+ * Synthesize one Indonesian utterance with the configured provider(s). Returns PCM
  * + duration, or null on any failure so the caller can fall back to silence.
  */
 export async function synthesizeIndonesianSpeech(text: string): Promise<TtsResult | null> {
   const clean = (text || "").trim();
   if (!clean) return null;
-  const plan = await getTtsPlan();
-  if (plan.provider === "elevenlabs" && plan.elKey) {
-    return synthElevenLabs(clean, plan.elKey, plan.elVoice || EL_DEFAULT_VOICE);
-  }
-  if (plan.provider === "gemini" && plan.geminiKey) {
-    return synthGemini(clean, plan.geminiKey);
+  const candidates = await getTtsCandidates();
+  for (const candidate of candidates) {
+    let result: TtsResult | null = null;
+    if (candidate.provider === "elevenlabs" && candidate.elKey) {
+      result = await synthElevenLabs(clean, candidate.elKey, candidate.elVoice || EL_DEFAULT_VOICE);
+    } else if (candidate.provider === "gemini" && candidate.geminiKey) {
+      result = await synthGemini(clean, candidate.geminiKey);
+    } else if (candidate.provider === "qwen" && candidate.qwenKey) {
+      result = await synthQwen(clean, candidate.qwenKey);
+    }
+    if (result) return result;
   }
   return null;
 }

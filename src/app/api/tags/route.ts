@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
-import { successResponse, errorResponse, requireRole, logAudit } from "@/lib/api-utils";
+import { ApiError, successResponse, errorResponse, requireRole, logAudit } from "@/lib/api-utils";
 import { slugify } from "@/lib/utils";
 
 // GET /api/tags
@@ -52,7 +52,7 @@ export async function DELETE(request: NextRequest) {
     const id = searchParams.get("id");
 
     if (!id) {
-      return errorResponse(new Error("ID tag diperlukan"));
+      throw new ApiError("ID tag diperlukan", 400);
     }
 
     const tag = await prisma.tag.findUnique({
@@ -61,7 +61,7 @@ export async function DELETE(request: NextRequest) {
     });
 
     if (!tag) {
-      return errorResponse(new Error("Tag tidak ditemukan"));
+      throw new ApiError("Tag tidak ditemukan", 404);
     }
 
     await prisma.tag.delete({ where: { id } });

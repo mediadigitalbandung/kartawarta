@@ -586,10 +586,7 @@ export default function PengaturanPage() {
   const [enableComments, setEnableComments] = useState(true);
   const [maintenanceMode, setMaintenanceMode] = useState(false);
 
-  // ---------------- Role guard ----------------
-  if (sessionStatus !== "loading" && session && userRole !== "SUPER_ADMIN") {
-    redirect("/panel/dashboard");
-  }
+  const isSuperAdmin = userRole === "SUPER_ADMIN";
 
   // ---------------- Load settings ----------------
   const loadAll = useCallback(async () => {
@@ -693,8 +690,10 @@ export default function PengaturanPage() {
   }, []);
 
   useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+    if (sessionStatus === "authenticated" && isSuperAdmin) {
+      loadAll();
+    }
+  }, [sessionStatus, isSuperAdmin, loadAll]);
 
   // ---------------- Save helpers ----------------
   function markDirty(section: string) {
@@ -811,9 +810,17 @@ export default function PengaturanPage() {
       }
       const r = json.data?.results;
       if (r) {
+        const qwen = r.qwen;
         const ant = r.anthropic;
         const ds = r.deepseek;
         const parts: string[] = [];
+        if (qwen) {
+          parts.push(
+            qwen.success
+              ? `Qwen OK (${qwen.durationMs}ms)`
+              : `Qwen FAIL: ${qwen.error?.slice(0, 60) || "?"}`,
+          );
+        }
         parts.push(
           ant?.success
             ? `Anthropic OK (${ant.durationMs}ms)`
@@ -826,7 +833,7 @@ export default function PengaturanPage() {
         );
         setTest("ai", {
           loading: false,
-          success: ant?.success || ds?.success,
+          success: Boolean(qwen?.success || ant?.success || ds?.success),
           message: parts.join(" · "),
         });
       } else {
@@ -956,19 +963,43 @@ export default function PengaturanPage() {
         return;
       }
       const results = json.data?.results;
-      const platforms = results
-        ? Object.entries(results)
-            .map(([p, r]) => {
-              const obj = r as { success?: boolean; error?: string };
-              return obj.success ? `${p} OK` : `${p} FAIL`;
-            })
-            .join(" · ")
-        : "selesai";
-      setTest("meta", {
-        loading: false,
-        success: true,
-        message: platforms,
-      });
+      if (Array.isArray(results)) {
+        const platforms =
+          results.length > 0
+            ? results
+                .map((item: { platform?: string; status?: string; error?: string }) => {
+                  const label = item.platform || "PLATFORM";
+                  if (item.status === "POSTED" || item.status === "APPROVED" || item.status === "PENDING") {
+                    return `${label} OK (${item.status})`;
+                  }
+                  if (item.status === "SKIPPED") {
+                    return `${label} SKIPPED`;
+                  }
+                  return `${label} FAIL${item.error ? `: ${item.error.slice(0, 60)}` : ""}`;
+                })
+                .join(" · ")
+            : "tidak ada platform aktif";
+        const hasAnyFail = results.some((item: { status?: string }) => item.status === "FAILED");
+        setTest("meta", {
+          loading: false,
+          success: !hasAnyFail,
+          message: platforms,
+        });
+      } else {
+        const platforms = results
+          ? Object.entries(results)
+              .map(([p, r]) => {
+                const obj = r as { success?: boolean; error?: string };
+                return obj.success ? `${p} OK` : `${p} FAIL`;
+              })
+              .join(" · ")
+          : "selesai";
+        setTest("meta", {
+          loading: false,
+          success: true,
+          message: platforms,
+        });
+      }
     } catch (err) {
       setTest("meta", {
         loading: false,
@@ -1054,6 +1085,10 @@ export default function PengaturanPage() {
   const googleCredentialsValidation = isValidServiceAccountJson(googleCredentials);
 
   // ---------------- Render ----------------
+  if (sessionStatus !== "loading" && session && !isSuperAdmin) {
+    redirect("/panel/dashboard");
+  }
+
   if (sessionStatus === "loading" || !loaded) {
     return (
       <div className="flex min-h-[40vh] items-center justify-center">

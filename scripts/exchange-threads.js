@@ -35,9 +35,16 @@ try {
   console.warn("Could not load .env file:", e);
 }
 
-const CLIENT_ID = process.env.THREADS_APP_ID || "4402452543382960";
-const CLIENT_SECRET = process.env.THREADS_APP_SECRET || "8c98020e4904e3feae5fb9f0427123dd";
-const REDIRECT_URI = "https://kartawarta.com/";
+const CLIENT_ID = process.env.THREADS_APP_ID;
+const CLIENT_SECRET = process.env.THREADS_APP_SECRET;
+const REDIRECT_URI = process.env.THREADS_REDIRECT_URI || "https://kartawarta.com/";
+
+if (!CLIENT_ID || !CLIENT_SECRET) {
+  console.error(
+    "ERROR: THREADS_APP_ID and THREADS_APP_SECRET must be set in .env or environment variables.",
+  );
+  process.exit(1);
+}
 
 const prisma = new PrismaClient();
 
@@ -79,7 +86,12 @@ async function main() {
     const threadsUserId = exchangeJson.user_id;
 
     console.log(`[2/3] Menukarkan dengan long-lived token (60 hari)...`);
-    const longLivedUrl = `https://graph.threads.net/access_token?grant_type=th_exchange_token&client_secret=${CLIENT_SECRET}&access_token=${shortLivedToken}`;
+    const longLivedParams = new URLSearchParams({
+      grant_type: "th_exchange_token",
+      client_secret: CLIENT_SECRET,
+      access_token: shortLivedToken,
+    });
+    const longLivedUrl = `https://graph.threads.net/access_token?${longLivedParams.toString()}`;
     const longLivedRes = await fetch(longLivedUrl, { method: "GET" });
     const longLivedJson = await longLivedRes.json();
 

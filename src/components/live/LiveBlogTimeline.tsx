@@ -94,7 +94,7 @@ function EntryCard({ entry }: { entry: LiveBlogEntry }) {
             />
           </div>
         )}
-        {entry.videoUrl && (
+        {entry.videoUrl && /^https?:\/\//i.test(entry.videoUrl.trim()) && (
           <div className="mt-3">
             <a
               href={entry.videoUrl}

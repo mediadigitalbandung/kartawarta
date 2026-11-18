@@ -1,10 +1,18 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
+const mockLookup = vi.fn();
+vi.mock("node:dns/promises", () => ({
+  default: { lookup: (...args: unknown[]) => mockLookup(...args) },
+  lookup: (...args: unknown[]) => mockLookup(...args),
+}));
+
 import { isAllowedByRobots } from "../scraper/robots-check";
 
 function mockFetchOnce(body: string, ok = true) {
   (global.fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
     ok,
+    status: ok ? 200 : 404,
+    headers: new Headers(),
     text: async () => body,
   });
 }
@@ -12,9 +20,11 @@ function mockFetchOnce(body: string, ok = true) {
 describe("isAllowedByRobots", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn());
+    mockLookup.mockReset();
+    mockLookup.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
   });
 
-  it("allows when robots.txt is unreachable (fail-open)", async () => {
+  it("allows when robots.txt is unreachable on a valid public domain (fail-open)", async () => {
     (global.fetch as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
       new Error("ECONNREFUSED"),
     );
@@ -41,9 +51,18 @@ describe("isAllowedByRobots", () => {
     expect(result).toBe(true);
   });
 
-  it("treats malformed URLs as allowed (fail-open early)", async () => {
-    const result = await isAllowedByRobots("not a url");
-    expect(result).toBe(true);
+  it("treats malformed, non-HTTP(S), and private URLs as disallowed (fail-closed)", async () => {
+    expect(await isAllowedByRobots("not a url")).toBe(false);
+    expect(await isAllowedByRobots("file:///etc/passwd")).toBe(false);
+    expect(await isAllowedByRobots("http://127.0.0.1/admin")).toBe(false);
+    expect(await isAllowedByRobots("http://[::1]/admin")).toBe(false);
+    expect(await isAllowedByRobots("http://100.64.0.1/admin")).toBe(false);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when DNS resolves to a private IP", async () => {
+    mockLookup.mockResolvedValueOnce([{ address: "10.0.0.5", family: 4 }]);
+    expect(await isAllowedByRobots("https://rebind.test/news")).toBe(false);
     expect(global.fetch).not.toHaveBeenCalled();
   });
 

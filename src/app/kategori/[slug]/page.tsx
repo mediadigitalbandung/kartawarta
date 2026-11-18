@@ -314,7 +314,15 @@ export default async function CategoryPage({ params: paramsPromise }: { params: 
               </h2>
             </div>
             {/* Articles grid — paginated, 6 per page */}
-            <PaginatedArticles articles={JSON.parse(JSON.stringify(articles.slice(11)))} perPage={6} />
+            {(() => {
+              const sliced = articles.slice(
+                articles.length >= 7 ? 11 : articles.length >= 3 ? 5 : 0
+              );
+              const terkiniArticles = sliced.length > 0 ? sliced : articles;
+              return (
+                <PaginatedArticles articles={JSON.parse(JSON.stringify(terkiniArticles))} perPage={6} />
+              );
+            })()}
 
             {articles.length === 0 && (
               <div className="rounded-lg border-2 border-dashed border-border py-16 text-center">

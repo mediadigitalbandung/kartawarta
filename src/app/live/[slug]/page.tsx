@@ -161,6 +161,13 @@ export default async function LiveBlogDetailPage({ params: paramsPromise }: Prop
 
   if (!blog) notFound();
 
+  const linkedArticle = blog.articleId
+    ? await prisma.article.findFirst({
+        where: { id: blog.articleId, status: "PUBLISHED" },
+        select: { slug: true },
+      })
+    : null;
+
   // Increment view count for human visitors
   const reqHeaders = await headers();
   if (!isBotOrPrefetch(reqHeaders.get("user-agent"), reqHeaders)) {
@@ -250,9 +257,9 @@ export default async function LiveBlogDetailPage({ params: paramsPromise }: Prop
               {scheduledDateStr} WIB
             </span>
             <span>{blog.entries.length} update</span>
-            {blog.articleId && (
+            {linkedArticle && (
               <Link
-                href={`/artikel/${blog.articleId}`}
+                href={`/berita/${linkedArticle.slug}`}
                 className="inline-flex items-center gap-1 text-primary hover:underline"
               >
                 <ExternalLink size={12} />

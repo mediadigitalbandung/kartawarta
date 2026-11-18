@@ -860,15 +860,14 @@ export default function DashboardPage() {
         setLoading(true);
         setError(null);
 
-        // Creators fetch only their articles; editors/admins fetch all.
-        // limit=200 is enough for the 6-month chart + ranking widgets, while
-        // cutting payload ~5x vs the legacy limit=1000 (which transferred
-        // every article every dashboard load).
-        const articlesUrl = isCreator
-          ? `/api/articles?limit=200&status=ALL&authorId=${userId}`
-          : `/api/articles?limit=200&status=ALL`;
+        const baseArticlesUrl = isCreator
+          ? `/api/articles?limit=100&status=ALL&authorId=${userId}`
+          : `/api/articles?limit=100&status=ALL`;
 
-        const fetches: Promise<Response>[] = [fetch(articlesUrl)];
+        const fetches: Promise<Response>[] = [
+          fetch(`${baseArticlesUrl}&page=1`),
+          fetch(`${baseArticlesUrl}&page=2`),
+        ];
         // Only admins/editors see reports + aggregated dashboard stats
         if (!isCreator) {
           fetches.push(fetch("/api/reports"));
@@ -882,17 +881,22 @@ export default function DashboardPage() {
         let dashStats: any = null;
 
         if (results[0].ok) {
-          const articlesJson = await results[0].json();
-          fetchedArticles = articlesJson.data?.articles || [];
-        }
-
-        if (!isCreator && results[1]?.ok) {
-          const reportsJson = await results[1].json();
-          reportsPending = reportsJson.data?.pendingCount || 0;
+          const articlesJson1 = await results[0].json();
+          fetchedArticles = articlesJson1.data?.articles || [];
+          const totalPages = articlesJson1.data?.pagination?.totalPages ?? 1;
+          if (totalPages > 1 && results[1]?.ok) {
+            const articlesJson2 = await results[1].json();
+            fetchedArticles = [...fetchedArticles, ...(articlesJson2.data?.articles || [])];
+          }
         }
 
         if (!isCreator && results[2]?.ok) {
-          const statsJson = await results[2].json();
+          const reportsJson = await results[2].json();
+          reportsPending = reportsJson.data?.pendingCount || 0;
+        }
+
+        if (!isCreator && results[3]?.ok) {
+          const statsJson = await results[3].json();
           dashStats = statsJson.data || null;
         }
 
@@ -946,14 +950,14 @@ export default function DashboardPage() {
                 : "Belum ada artikel published";
 
             setExtraStats([
-              { label: "Total Komentar", value: formatNumber(dashStats.comments?.total || 0), icon: MessageSquare, color: "text-blue-500 bg-blue-50", href: "/panel/komentar", accent: "info", hint: "Total semua komentar" },
-              { label: "Komentar Pending", value: formatNumber(dashStats.comments?.pending || 0), icon: MessageSquare, color: "text-yellow-500 bg-yellow-50", href: "/panel/komentar", accent: "warn", hint: "Belum disetujui" },
+              { label: "Total Komentar", value: formatNumber(dashStats.comments?.total || 0), icon: MessageSquare, color: "text-blue-500 bg-blue-50", href: "/panel/komentar?filter=all", accent: "info", hint: "Total semua komentar" },
+              { label: "Komentar Pending", value: formatNumber(dashStats.comments?.pending || 0), icon: MessageSquare, color: "text-yellow-500 bg-yellow-50", href: "/panel/komentar?filter=pending", accent: "warn", hint: "Belum disetujui" },
               { label: "Total Sorotan", value: formatNumber(dashStats.sorotan?.total || 0), icon: Highlighter, color: "text-amber-500 bg-amber-50", href: "/panel/sorotan", accent: "primary", hint: "Variasi SEO artikel" },
               { label: "Topic Cluster", value: formatNumber(dashStats.topics?.total || 0), icon: Layers, color: "text-emerald-600 bg-emerald-50", href: "/panel/topik", accent: "ok", hint: `${dashStats.topics?.published || 0} aktif` },
               { label: "Coverage FAQ", value: `${faqPercent}%`, icon: BookOpen, color: "text-violet-600 bg-violet-50", href: "/panel/artikel", accent: faqPercent >= 50 ? "ok" : "warn", hint: faqHint },
               { label: "Newsletter", value: formatNumber(dashStats.newsletter?.confirmed || 0), icon: Mail, color: "text-indigo-600 bg-indigo-50", href: "/panel/newsletter-subscribers", accent: "primary", hint: `${dashStats.newsletter?.total || 0} pendaftar total` },
               { label: "Total Polling", value: formatNumber(dashStats.polls?.total || 0), icon: Vote, color: "text-purple-500 bg-purple-50", href: "/panel/polling", accent: "info", hint: `${dashStats.polls?.active || 0} aktif` },
-              { label: "Total Glossary", value: formatNumber(dashStats.glossary?.total || 0), icon: BookOpen, color: "text-green-600 bg-green-50", href: "/panel/dokumentasi", accent: "ok", hint: `${dashStats.glossary?.published || 0} dipublikasi` },
+              { label: "Total Glossary", value: formatNumber(dashStats.glossary?.total || 0), icon: BookOpen, color: "text-green-600 bg-green-50", href: "/glossary", accent: "ok", hint: `${dashStats.glossary?.published || 0} dipublikasi` },
               { label: "Posting Sosmed (30hr)", value: formatNumber(dashStats.socialPosts?.thisMonth || 0), icon: Share2, color: "text-pink-500 bg-pink-50", href: "/panel/social", accent: "primary", hint: "Bulan ini" },
               { label: "Token AI (30hr)", value: aiTokensDisplay, icon: Bot, color: "text-indigo-500 bg-indigo-50", href: "/panel/ai-log", accent: "info", hint: "Konsumsi 30 hari" },
               { label: "Total Kategori", value: formatNumber(dashStats.categories?.total || 0), icon: Folder, color: "text-orange-500 bg-orange-50", href: "/panel/kategori", accent: "muted", hint: "Taksonomi utama" },

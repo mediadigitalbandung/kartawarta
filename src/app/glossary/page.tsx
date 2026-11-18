@@ -37,17 +37,24 @@ const RANAH_ICON: Record<string, LucideIcon> = {
 };
 
 export default async function GlossaryPage() {
-  const items = await prisma.glossary.findMany({
-    where: { isPublished: true },
-    orderBy: [{ ranah: "asc" }, { istilah: "asc" }],
-    select: {
-      slug: true,
-      istilah: true,
-      singkatan: true,
-      ranah: true,
-      tags: true,
-    },
-  });
+  const fetchGlossary = () =>
+    prisma.glossary.findMany({
+      where: { isPublished: true },
+      orderBy: [{ ranah: "asc" }, { istilah: "asc" }],
+      select: {
+        slug: true,
+        istilah: true,
+        singkatan: true,
+        ranah: true,
+        tags: true,
+      },
+    });
+  let items: Awaited<ReturnType<typeof fetchGlossary>> = [];
+  try {
+    items = await fetchGlossary();
+  } catch {
+    items = [];
+  }
 
   // Group by ranah
   const grouped = items.reduce<Record<string, typeof items>>((acc, item) => {

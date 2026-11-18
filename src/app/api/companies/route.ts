@@ -5,7 +5,7 @@
 
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { errorResponse, successResponse } from "@/lib/api-utils";
+import { errorResponse, successResponse, parsePagination } from "@/lib/api-utils";
 import { guardPublicRead } from "@/lib/rate-limit";
 
 type CompanySector =
@@ -37,8 +37,7 @@ export async function GET(req: NextRequest) {
   if (blocked) return blocked;
   try {
     const { searchParams } = new URL(req.url);
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "24", 10)));
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
+    const { page, limit } = parsePagination(searchParams, { limit: 24, maxLimit: 100 });
     const sectorParam = searchParams.get("sector");
     const search = searchParams.get("search");
 

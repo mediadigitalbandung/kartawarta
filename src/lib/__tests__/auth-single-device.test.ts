@@ -276,3 +276,26 @@ describe("JWT callback — already-invalid token", () => {
     expect(result.sessionInvalid).toBe(true);
   });
 });
+
+describe("Session & redirect callbacks", () => {
+  it("strips user id/role and marks session invalid when token.sessionInvalid is true", async () => {
+    const session = { user: { name: "User", email: "u@example.com" }, expires: "2099-01-01" };
+    // @ts-expect-error — partial params
+    const out = await authOptions.callbacks!.session!({ session, token: makeToken({ sessionInvalid: true }) });
+    expect((out as unknown as Record<string, unknown>).sessionInvalid).toBe(true);
+    const outUser = out.user as unknown as Record<string, unknown>;
+    expect(outUser.id).toBeUndefined();
+    expect(outUser.role).toBeUndefined();
+    expect(outUser.invalid).toBe(true);
+  });
+
+  it("blocks open redirects (prefix spoofing and protocol-relative //)", async () => {
+    const baseUrl = "https://kartawarta.com";
+    const redir = authOptions.callbacks!.redirect!;
+    expect(await redir({ url: "/panel/artikel", baseUrl })).toBe("https://kartawarta.com/panel/artikel");
+    expect(await redir({ url: "https://kartawarta.com/panel", baseUrl })).toBe("https://kartawarta.com/panel");
+    expect(await redir({ url: "//evil.com", baseUrl })).toBe(baseUrl);
+    expect(await redir({ url: "https://kartawarta.com.evil.com/login", baseUrl })).toBe(baseUrl);
+    expect(await redir({ url: "https://evil.com", baseUrl })).toBe(baseUrl);
+  });
+});

@@ -92,8 +92,8 @@ const nextConfig = {
               "img-src 'self' data: blob: https: http:",
               // Whitelist Google AdSense connections: https://pagead2.googlesyndication.com, https://adservice.google.com, https://*.doubleclick.net
               "connect-src 'self' https://api.deepseek.com https://api.anthropic.com https://trends.google.com https://query1.finance.yahoo.com https://query2.finance.yahoo.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io https://cloudflareinsights.com https://pagead2.googlesyndication.com https://adservice.google.com https://*.doubleclick.net https://*.googlesyndication.com https://fundingchoicesmessages.google.com https://*.google.com",
-              // Whitelist Google AdSense frames: https://challenges.cloudflare.com, https://googleads.g.doubleclick.net, https://tpc.googlesyndication.com, https://*.safeframe.googlesyndication.com, https://pagead2.googlesyndication.com
-              "frame-src 'self' https://challenges.cloudflare.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.safeframe.googlesyndication.com https://pagead2.googlesyndication.com https://fundingchoicesmessages.google.com https://news.google.com https://*.google.com",
+              // Whitelist Google AdSense frames & YouTube embeds
+              "frame-src 'self' https://challenges.cloudflare.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://*.safeframe.googlesyndication.com https://pagead2.googlesyndication.com https://fundingchoicesmessages.google.com https://news.google.com https://*.google.com https://www.youtube.com https://www.youtube-nocookie.com",
               "frame-ancestors 'none'",
               "base-uri 'self'",
               "form-action 'self'",
@@ -101,9 +101,9 @@ const nextConfig = {
           },
           // Prevent DNS prefetch abuse
           { key: "X-DNS-Prefetch-Control", value: "on" },
-          // Cross-Origin policies
-          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+          // Cross-Origin policies (allow OAuth/external popups & public static resource embedding)
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+          { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
         ],
       },
     ];
@@ -135,11 +135,12 @@ if (SENTRY_DSN) {
     org: process.env.SENTRY_ORG,
     project: process.env.SENTRY_PROJECT,
     authToken: process.env.SENTRY_AUTH_TOKEN,
-    // Source map upload — disabled if no auth token
-    sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
+    // Source map upload — disabled if no auth token; delete maps from bundle after upload
+    sourcemaps: {
+      disable: !process.env.SENTRY_AUTH_TOKEN,
+      deleteSourcemapsAfterUpload: true,
+    },
     widenClientFileUpload: true,
-    hideSourceMaps: true,
-    disableLogger: true,
   });
 } else {
   module.exports = nextConfig;

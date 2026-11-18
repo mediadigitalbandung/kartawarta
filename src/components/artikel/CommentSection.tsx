@@ -47,9 +47,14 @@ export default function CommentSection({ articleId }: { articleId: string }) {
       const res = await fetch(`/api/articles/${articleId}/comments`);
       if (res.ok) {
         const json = await res.json();
+        const rawComments = Array.isArray(json.data?.comments)
+          ? json.data.comments
+          : Array.isArray(json.data)
+          ? json.data
+          : [];
         // Only show approved comments for public view
         setComments(
-          (json.data || []).filter((c: Comment) => c.isApproved)
+          rawComments.filter((c: Comment) => c.isApproved)
         );
       }
     } catch {

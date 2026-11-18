@@ -160,9 +160,7 @@ export default function AutoArtikelPage() {
     }
   }
 
-  if (sessionStatus !== "loading" && session && userRole !== "SUPER_ADMIN") {
-    redirect("/panel/dashboard");
-  }
+  const isSuperAdmin = userRole === "SUPER_ADMIN";
 
   const fetchSettings = useCallback(async () => {
     try {
@@ -226,14 +224,19 @@ export default function AutoArtikelPage() {
   const fetchArticles = useCallback(async () => {
     try {
       setLoadingArticles(true);
-      // Server-side filter via ?origin=auto so we don't waste a 500-row
-      // payload on manual articles we'd just discard. Limit raised to 5000
-      // to cover the long tail (~684 today and growing daily via cron).
-      const res = await fetch("/api/articles?origin=auto&status=ALL&limit=5000");
-      if (res.ok) {
+      const all: Article[] = [];
+      let currentPage = 1;
+      let totalPages = 1;
+      do {
+        const res = await fetch(`/api/articles?origin=auto&status=ALL&limit=100&page=${currentPage}`);
+        if (!res.ok) break;
         const json = await res.json();
-        setArticles((json.data?.articles || []) as Article[]);
-      }
+        const batch = (json.data?.articles || []) as Article[];
+        all.push(...batch);
+        totalPages = json.data?.pagination?.totalPages ?? 1;
+        currentPage++;
+      } while (currentPage <= totalPages && currentPage <= 100);
+      setArticles(all);
     } catch {
       /* non-critical */
     } finally {
@@ -274,11 +277,13 @@ export default function AutoArtikelPage() {
   }, []);
 
   useEffect(() => {
-    fetchSettings();
-    fetchArticles();
-    fetchKeywords();
-    fetchCategories();
-  }, [fetchSettings, fetchArticles, fetchKeywords, fetchCategories]);
+    if (sessionStatus === "authenticated" && isSuperAdmin) {
+      fetchSettings();
+      fetchArticles();
+      fetchKeywords();
+      fetchCategories();
+    }
+  }, [sessionStatus, isSuperAdmin, fetchSettings, fetchArticles, fetchKeywords, fetchCategories]);
 
   // Snap pagination back when the keyword count drops (e.g. last item on
   // current page deleted) so we never render an empty page.
@@ -481,8 +486,14 @@ export default function AutoArtikelPage() {
     if (!ok) return;
     try {
       const res = await fetch(`/api/articles/${id}`, { method: "DELETE" });
-      const json = await res.json();
-      if (!json.success) throw new Error(json.error || "Gagal menghapus");
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json.error || "Gagal menghapus");
+      }
+      if (res.status !== 204) {
+        const json = await res.json().catch(() => ({ success: true }));
+        if (json.success === false) throw new Error(json.error || "Gagal menghapus");
+      }
       showSuccess("Draf berhasil dihapus.");
       fetchArticles();
     } catch (err) {
@@ -625,6 +636,10 @@ export default function AutoArtikelPage() {
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
+  }
+
+  if (session && !isSuperAdmin) {
+    redirect("/panel/dashboard");
   }
 
   return (

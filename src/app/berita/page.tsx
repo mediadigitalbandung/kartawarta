@@ -26,7 +26,8 @@ export async function generateMetadata({
   searchParams: searchParamsPromise,
 }: PageProps): Promise<Metadata> {
   const searchParams = await searchParamsPromise;
-  const page = Math.max(1, parseInt(searchParams.page || "1"));
+  const parsedPage = Number.parseInt(searchParams.page || "1", 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const canonical = page > 1 ? `/berita?page=${page}` : "/berita";
   const titleSuffix = page > 1 ? ` — Halaman ${page}` : "";
 
@@ -55,7 +56,8 @@ export async function generateMetadata({
 
 export default async function BeritaPage({ searchParams: searchParamsPromise }: PageProps) {
   const searchParams = await searchParamsPromise;
-  const page = Math.max(1, parseInt(searchParams.page || "1"));
+  const parsedPage = Number.parseInt(searchParams.page || "1", 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const sort = searchParams.sort || "latest";
   const categorySlug = searchParams.category || "all";
   const searchQuery = searchParams.q || "";

@@ -28,11 +28,16 @@ const PPLX_REQUEST: Record<string, { low: number; medium: number; high: number }
   "sonar-reasoning-pro": { low: 6, medium: 10, high: 14 },
 };
 
-// Anthropic + DeepSeek token rates (USD / 1M tokens) — approximate (2026-06).
+// Anthropic + DeepSeek + Qwen token rates (USD / 1M tokens) — approximate (2026-06).
 const OTHER_TOKEN: Record<string, TokenRate> = {
   "claude-haiku-4-5": { input: 1, output: 5 },
   "claude-sonnet-4-6": { input: 3, output: 15 },
   "deepseek-chat": { input: 0.27, output: 1.1 },
+  "qwen-max": { input: 1.6, output: 6.4 },
+  "qwen-plus": { input: 0.4, output: 1.2 },
+  "qwen-turbo": { input: 0.05, output: 0.2 },
+  "qwen3.5-plus": { input: 0.4, output: 1.2 },
+  "qwen-long": { input: 0.07, output: 0.28 },
 };
 
 /** Compute the USD cost of a single AI call. Returns 0 if the model is unknown. */
@@ -45,7 +50,9 @@ export function computeCostUsd(p: {
 }): number {
   const isPplx = p.provider === "perplexity";
   const table = isPplx ? PPLX_TOKEN : OTHER_TOKEN;
-  const rate = table[p.model] || (isPplx ? PPLX_TOKEN.sonar : null);
+  const rate =
+    table[p.model] ||
+    (isPplx ? PPLX_TOKEN.sonar : p.provider === "qwen" ? OTHER_TOKEN["qwen-plus"] : null);
   if (!rate) return 0;
 
   let cost = (p.inputTokens / 1e6) * rate.input + (p.outputTokens / 1e6) * rate.output;

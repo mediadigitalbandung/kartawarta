@@ -99,7 +99,8 @@ export default async function RegulasiPage({ searchParams: searchParamsPromise }
     : undefined;
   const searchParam = sp.search?.trim() || undefined;
   const topicParam = sp.topic?.trim() || undefined;
-  const page = Math.max(1, parseInt(sp.page || "1", 10));
+  const parsedPage = Number.parseInt(sp.page || "1", 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
 
   const where = {
     isPublished: true,

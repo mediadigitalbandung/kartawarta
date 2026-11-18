@@ -16,6 +16,8 @@ import {
   requireRole,
   successResponse,
   ApiError,
+  safeImageUrlSchema,
+  safeUrlSchema,
 } from "@/lib/api-utils";
 import { sanitizeText } from "@/lib/sanitize";
 
@@ -29,10 +31,10 @@ const updateSchema = z.object({
   scheduledAt: z.string().datetime().optional(),
   startedAt: z.string().datetime().optional().nullable(),
   endedAt: z.string().datetime().optional().nullable(),
-  coverImage: z.string().url().optional().nullable(),
+  coverImage: safeImageUrlSchema.optional().nullable(),
   liveStreamUrl: z.preprocess(
     (v) => (typeof v === "string" ? v.trim() || null : v),
-    z.string().url("URL video tidak valid").max(2000).optional().nullable(),
+    safeUrlSchema.pipe(z.string().max(2000)).optional().nullable(),
   ),
   articleId: z.string().optional().nullable(),
   isPublished: z.boolean().optional(),

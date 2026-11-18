@@ -7,12 +7,14 @@ import {
   logAudit,
   requireAuth,
   successResponse,
+  parsePagination,
 } from "@/lib/api-utils";
 import {
   TIKTOK_CAPTION_MAX,
   TIKTOK_TITLE_MAX,
   canManageTiktok,
   normalizeHashtags,
+  ownsTiktok,
 } from "@/lib/tiktok/specs";
 
 export const dynamic = "force-dynamic";
@@ -39,8 +41,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get("status");
     const accountId = searchParams.get("accountId");
     const search = searchParams.get("search")?.trim();
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1"));
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "20")));
+    const { page, limit, skip } = parsePagination(searchParams, { limit: 20, maxLimit: 100 });
 
     const where: Record<string, unknown> = {};
     if (status) where.status = status;
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest) {
           _count: { select: { slots: true } },
         },
         orderBy: { updatedAt: "desc" },
-        skip: (page - 1) * limit,
+        skip,
         take: limit,
       }),
       prisma.tiktokContent.count({ where }),
@@ -91,7 +92,9 @@ export async function POST(request: NextRequest) {
 
     if (data.accountId) {
       const acct = await prisma.tiktokAccount.findUnique({ where: { id: data.accountId } });
-      if (!acct) throw new ApiError("Akun TikTok tidak ditemukan", 404);
+      if (!acct || !ownsTiktok(session.user.role, acct.ownerId, session.user.id)) {
+        throw new ApiError("Akun TikTok tidak ditemukan", 404);
+      }
     }
 
     const created = await prisma.tiktokContent.create({

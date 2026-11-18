@@ -78,12 +78,16 @@ export async function POST(req: NextRequest, { params: p }: { params: Promise<{ 
           400,
         );
       }
-      // Keep original issuedAt on reactivate; reset it on issue/renew.
+      // Keep original issuedAt on reactivate; ensure expiresAt is valid (+5y from now if expired or missing).
       const issuedAt = action === "reactivate" && card.issuedAt ? card.issuedAt : now;
+      const expiresAt =
+        action === "reactivate" && card.expiresAt && card.expiresAt.getTime() > now.getTime()
+          ? card.expiresAt
+          : addValidityYears(now);
       data = {
         status: "ACTIVE",
         issuedAt,
-        expiresAt: addValidityYears(action === "reactivate" && card.issuedAt ? card.issuedAt : now),
+        expiresAt,
         holderName: card.user.name,
         holderPhoto: card.user.avatar,
         suspendedAt: null,

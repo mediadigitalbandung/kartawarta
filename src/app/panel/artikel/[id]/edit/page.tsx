@@ -685,41 +685,63 @@ export default function EditArticlePage() {
       if (!ok) return;
     }
 
-    if (status === "PUBLISHED") {
-      if (schedTime) {
-        const scheduledTime = new Date(schedTime);
-        if (scheduledTime <= new Date()) {
-          return setError("Jadwal publikasi harus di masa depan");
-        }
-        const ok = await confirm({ message: `Jadwalkan publikasi pada ${scheduledTime.toLocaleString("id-ID")}?`, variant: "warning", title: "Konfirmasi" });
-        if (!ok) return;
-      } else {
-        const ok = await confirm({ message: "Publikasi artikel ini sekarang? Artikel akan tampil di halaman publik.", variant: "warning", title: "Konfirmasi" });
-        if (!ok) return;
+    let scheduledIso: string | undefined;
+    if (status === "PUBLISHED" && schedTime) {
+      const scheduledTime = new Date(schedTime);
+      if (Number.isNaN(scheduledTime.getTime())) {
+        return setError("Format jadwal publikasi tidak valid");
       }
+      if (scheduledTime <= new Date()) {
+        return setError("Jadwal publikasi harus di masa depan");
+      }
+      scheduledIso = scheduledTime.toISOString();
+      const ok = await confirm({ message: `Jadwalkan publikasi pada ${scheduledTime.toLocaleString("id-ID")}?`, variant: "warning", title: "Konfirmasi" });
+      if (!ok) return;
+    } else if (status === "PUBLISHED") {
+      const ok = await confirm({ message: "Publikasi artikel ini sekarang? Artikel akan tampil di halaman publik.", variant: "warning", title: "Konfirmasi" });
+      if (!ok) return;
     }
 
     setSaving(true);
     try {
       const validSources = sources.filter((s) => s.name.trim());
       const tagList = tags.split(",").map((t) => t.trim()).filter(Boolean);
+      const basePayload = {
+        title,
+        content,
+        excerpt: excerpt || undefined,
+        categoryId,
+        tags: tagList,
+        featuredImage: featuredImage || undefined,
+        seoTitle: seoTitle || undefined,
+        seoDescription: seoDescription || undefined,
+        sources: validSources.length > 0 ? validSources : undefined,
+        assignedEditorId: selectedEditorId || null,
+      };
+
+      // If publishing a non-published article, persist any unsaved content/metadata
+      // edits as DRAFT first so the publish transition never drops them.
+      if (status === "PUBLISHED" && currentStatus !== "PUBLISHED") {
+        const draftRes = await fetch(`/api/articles/${articleId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...basePayload, status: "DRAFT" }),
+        });
+        const draftData = await draftRes.json();
+        if (!draftData.success) {
+          setError(draftData.error || "Gagal menyimpan perubahan sebelum publikasi");
+          setSaving(false);
+          return;
+        }
+      }
 
       const res = await fetch(`/api/articles/${articleId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title,
-          content,
-          excerpt: excerpt || undefined,
-          categoryId,
-          tags: tagList,
-          featuredImage: featuredImage || undefined,
-          seoTitle: seoTitle || undefined,
-          seoDescription: seoDescription || undefined,
+          ...basePayload,
           status,
-          scheduledAt: schedTime || undefined,
-          sources: validSources.length > 0 ? validSources : undefined,
-          assignedEditorId: selectedEditorId || null,
+          scheduledAt: scheduledIso,
         }),
       });
 
@@ -732,7 +754,7 @@ export default function EditArticlePage() {
 
       clearAutosave();
       if (status === "PUBLISHED") {
-        success(schedTime ? `Publikasi dijadwalkan pada ${new Date(schedTime).toLocaleString("id-ID")}` : "Artikel berhasil dipublikasikan!");
+        success(scheduledIso ? `Publikasi dijadwalkan pada ${new Date(scheduledIso).toLocaleString("id-ID")}` : "Artikel berhasil dipublikasikan!");
       } else {
         success(status === "IN_REVIEW" ? "Artikel dikirim untuk review" : "Artikel disimpan sebagai draf");
       }
@@ -1277,7 +1299,11 @@ export default function EditArticlePage() {
                     type="datetime-local"
                     value={scheduleDate}
                     onChange={(e) => setScheduleDate(e.target.value)}
-                    min={new Date().toISOString().slice(0, 16)}
+                    min={(() => {
+                      const d = new Date();
+                      const pad = (n: number) => String(n).padStart(2, "0");
+                      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                    })()}
                     className="input w-full max-w-xs text-sm"
                   />
                   <div className="mt-3 flex items-center gap-2">
@@ -1353,7 +1379,11 @@ export default function EditArticlePage() {
                     type="datetime-local"
                     value={scheduleDate}
                     onChange={(e) => setScheduleDate(e.target.value)}
-                    min={new Date().toISOString().slice(0, 16)}
+                    min={(() => {
+                      const d = new Date();
+                      const pad = (n: number) => String(n).padStart(2, "0");
+                      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                    })()}
                     className="input w-full max-w-xs text-sm"
                   />
                   <div className="mt-3 flex items-center gap-2">
@@ -2161,7 +2191,11 @@ export default function EditArticlePage() {
             type="datetime-local"
             value={scheduleDate}
             onChange={(e) => setScheduleDate(e.target.value)}
-            min={new Date().toISOString().slice(0, 16)}
+            min={(() => {
+              const d = new Date();
+              const pad = (n: number) => String(n).padStart(2, "0");
+              return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+            })()}
             className="input w-full max-w-xs text-sm"
           />
           <div className="mt-3 flex items-center gap-2">

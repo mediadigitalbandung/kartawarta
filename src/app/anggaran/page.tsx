@@ -241,10 +241,10 @@ export default function AnggaranPage() {
           Kabupaten Bandung. Angka merupakan estimasi editorial berdasarkan dokumen publik.
         </p>
         <Link
-          href="/kategori/pemerintahan"
+          href="/kategori/politik"
           className="btn-primary flex-shrink-0 rounded-md px-5 py-2.5 text-label-md"
         >
-          Berita Pemerintahan →
+          Berita Politik &amp; Pemerintahan →
         </Link>
       </div>
     </div>

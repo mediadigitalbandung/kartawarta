@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
-import { successResponse, errorResponse, requireRole, requireAuth, ApiError } from "@/lib/api-utils";
+import { successResponse, errorResponse, requireRole, requireAuth, ApiError, parsePagination } from "@/lib/api-utils";
 import { reportRateLimit, getClientIp } from "@/lib/rate-limit";
 import { sanitizeText } from "@/lib/sanitize";
 
@@ -25,8 +25,7 @@ export async function GET(request: NextRequest) {
     const isEditor = ["SUPER_ADMIN", "CHIEF_EDITOR", "EDITOR"].includes(role);
 
     const { searchParams } = new URL(request.url);
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
+    const { page, limit, skip } = parsePagination(searchParams, { limit: 20, maxLimit: 100 });
     const status = searchParams.get("status");
 
     const where: Record<string, unknown> = {};
@@ -38,6 +37,11 @@ export async function GET(request: NextRequest) {
       where.article = { authorId: session.user.id };
     }
 
+    const pendingWhere: Record<string, unknown> = { status: "PENDING" };
+    if (!isEditor) {
+      pendingWhere.article = { authorId: session.user.id };
+    }
+
     const [reports, total, pendingCount] = await Promise.all([
       prisma.report.findMany({
         where,
@@ -47,11 +51,11 @@ export async function GET(request: NextRequest) {
           },
         },
         orderBy: { createdAt: "desc" },
-        skip: (page - 1) * limit,
+        skip,
         take: limit,
       }),
       prisma.report.count({ where }),
-      prisma.report.count({ where: { status: "PENDING" } }),
+      prisma.report.count({ where: pendingWhere }),
     ]);
 
     return successResponse({

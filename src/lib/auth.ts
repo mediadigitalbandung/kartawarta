@@ -225,6 +225,7 @@ export const authOptions: NextAuthOptions = {
 
       // Past the cache window — hit the DB for fresh role + session check.
       if (!token.id) {
+        token.sessionInvalid = true;
         return token;
       }
 
@@ -273,9 +274,16 @@ export const authOptions: NextAuthOptions = {
     },
 
     async session({ session, token }) {
-      // Propagate invalid flag — middleware will redirect to login.
-      if (token.sessionInvalid) {
+      // Propagate invalid flag and clear user identity so revoked/deactivated
+      // or incomplete tokens never look authenticated to API routes or RSCs.
+      if (token.sessionInvalid || !token.id || !token.role) {
         (session as unknown as Record<string, unknown>).sessionInvalid = true;
+        if (session.user) {
+          (session.user as unknown as Record<string, unknown>).invalid = true;
+          (session.user as unknown as Record<string, unknown>).id = undefined;
+          (session.user as unknown as Record<string, unknown>).role = undefined;
+          (session.user as unknown as Record<string, unknown>).sessionId = undefined;
+        }
         return session;
       }
 
@@ -294,11 +302,19 @@ export const authOptions: NextAuthOptions = {
     //   /login?callbackUrl=https://evil.com
     // and steal credentials via phishing.  This callback enforces same-origin.
     async redirect({ url, baseUrl }) {
-      // Same-origin absolute URL — allow.
-      if (url.startsWith(baseUrl)) return url;
-      // Relative path — resolve against baseUrl and allow.
-      if (url.startsWith("/")) return new URL(url, baseUrl).toString();
-      // Any other origin — silently fall back to home.
+      try {
+        const base = new URL(baseUrl);
+        // Reject protocol-relative / backslash-prefixed paths ("//evil.com", "/\evil.com")
+        if (url.startsWith("//") || url.startsWith("/\\")) {
+          return baseUrl;
+        }
+        const parsed = new URL(url, base.origin);
+        if (parsed.origin === base.origin) {
+          return parsed.toString();
+        }
+      } catch {
+        // Malformed URL — fall back to baseUrl
+      }
       return baseUrl;
     },
   },

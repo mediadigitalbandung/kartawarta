@@ -118,7 +118,8 @@ export default async function TopikDetailPage({ params: paramsPromise, searchPar
     permanentRedirect(`/kategori/${params.slug}`);
   }
 
-  const page = Math.max(1, parseInt(searchParams.page ?? "1", 10));
+  const parsedPage = Number.parseInt(searchParams.page ?? "1", 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const tagIds = topic.tags.map((t: TopicTag) => t.id);
   const { articles, total, totalPages } = await getArticlesForTopic(tagIds, page);
 

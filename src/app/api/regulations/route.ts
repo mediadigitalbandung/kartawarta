@@ -13,10 +13,10 @@
 
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { errorResponse, successResponse } from "@/lib/api-utils";
+import { errorResponse, successResponse, parsePagination } from "@/lib/api-utils";
 import type { Prisma } from "@prisma/client";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 const VALID_TYPES = new Set([
   "UU",
@@ -47,11 +47,7 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
 
-    const limit = Math.min(
-      100,
-      Math.max(1, parseInt(searchParams.get("limit") || "20", 10))
-    );
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
+    const { page, limit } = parsePagination(searchParams, { limit: 20, maxLimit: 100 });
 
     const typeParam = searchParams.get("type");
     const yearParam = searchParams.get("year");

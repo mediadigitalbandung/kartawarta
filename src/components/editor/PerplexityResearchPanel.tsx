@@ -137,24 +137,47 @@ export default function PerplexityResearchPanel({
       }
 
       // Optional web images (2-3)
-      const imgs: { url: string; origin: string | null; title: string | null }[] = d.images || [];
+      const escapeHtmlAttr = (s: string) =>
+        s
+          .replace(/&/g, "&amp;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      const safeHttpUrl = (raw: string): string | null => {
+        try {
+          const parsed = new URL(raw);
+          return parsed.protocol === "http:" || parsed.protocol === "https:"
+            ? parsed.toString()
+            : null;
+        } catch {
+          return null;
+        }
+      };
+
+      const imgs: { url: string; origin: string | null; title: string | null }[] = (
+        d.images || []
+      ).filter((im: { url: string }) => Boolean(safeHttpUrl(im.url)));
       let imgHtml = "";
       if (imgs.length > 0) {
-        if (!featuredImage.trim()) setFeaturedImage(imgs[0].url);
+        const firstUrl = safeHttpUrl(imgs[0].url);
+        if (!featuredImage.trim() && firstUrl) setFeaturedImage(firstUrl);
         const extra = featuredImage.trim() ? imgs : imgs.slice(1);
         imgHtml = extra
           .map((im) => {
-            const cap = im.title ? im.title.replace(/[<>]/g, "") : "";
+            const safeUrl = safeHttpUrl(im.url);
+            if (!safeUrl) return "";
+            const cap = im.title ? escapeHtmlAttr(im.title) : "";
             let host = "";
             try {
               host = im.origin ? new URL(im.origin).hostname.replace(/^www\./, "") : "";
             } catch {
               /* ignore */
             }
-            const credit = host ? `<em>Sumber: ${host}</em>` : "";
+            const credit = host ? `<em>Sumber: ${escapeHtmlAttr(host)}</em>` : "";
             const sep = cap && credit ? " — " : "";
             const figcap = cap || credit ? `<figcaption>${cap}${sep}${credit}</figcaption>` : "";
-            return `<figure><img src="${im.url}" alt="${cap}" />${figcap}</figure>`;
+            return `<figure><img src="${escapeHtmlAttr(safeUrl)}" alt="${cap}" />${figcap}</figure>`;
           })
           .join("");
       }

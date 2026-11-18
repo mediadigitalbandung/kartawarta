@@ -2,15 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import {
+  ApiError,
   successResponse,
   errorResponse,
   requireAuth,
   logAudit,
+  safeImageUrlSchema,
 } from "@/lib/api-utils";
 
 const updateProfileSchema = z.object({
   name: z.string().min(2, "Nama minimal 2 karakter").max(100).optional(),
-  avatar: z.string().optional().nullable(),
+  avatar: safeImageUrlSchema.optional().nullable(),
   bio: z.string().max(500).optional().nullable(),
   specialization: z.string().max(200).optional().nullable(),
   phone: z.string().max(20).optional().nullable(),
@@ -41,7 +43,7 @@ export async function GET() {
       where: { id: session.user.id },
       select: profileFields,
     });
-    if (!user) return errorResponse(new Error("User tidak ditemukan"));
+    if (!user) throw new ApiError("User tidak ditemukan", 404);
     return successResponse(user);
   } catch (error) {
     return errorResponse(error);
@@ -86,28 +88,46 @@ export async function DELETE(request: NextRequest) {
     const session = await requireAuth();
     const userId = session.user.id;
 
-    await prisma.user.update({
-      where: { id: userId },
-      data: {
-        isActive: false,
-        name: "[Dihapus]",
-        email: `deleted-${userId}@deleted.local`,
-        // PII fields — set to null
-        bio: null,
-        avatar: null,
-        phone: null,
-        nomorKartuPers: null,
-        organisasiPers: null,
-        pendidikan: null,
-        pengalaman: null,
-        keahlian: null,
-        portofolio: null,
-        mediaSosial: null,
-        alamat: null,
-        specialization: null,
-        activeSessionId: null,
-      },
-    });
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: userId },
+        data: {
+          isActive: false,
+          name: "[Dihapus]",
+          email: `deleted-${userId}@deleted.local`,
+          // PII & security secrets — scrub completely
+          bio: null,
+          avatar: null,
+          phone: null,
+          nomorKartuPers: null,
+          organisasiPers: null,
+          pendidikan: null,
+          pengalaman: null,
+          keahlian: null,
+          portofolio: null,
+          mediaSosial: null,
+          alamat: null,
+          specialization: null,
+          activeSessionId: null,
+          twoFactorEnabled: false,
+          twoFactorSecret: null,
+          twoFactorBackupCodes: null,
+          emailVerified: null,
+          emailVerifyToken: null,
+          emailVerifyExpires: null,
+        },
+      }),
+      prisma.membershipCard.updateMany({
+        where: { userId },
+        data: {
+          status: "REVOKED",
+          revokedAt: new Date(),
+          holderName: "[Dihapus]",
+          holderPhoto: null,
+          notes: "Akun dihapus oleh pengguna",
+        },
+      }),
+    ]);
 
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? undefined;
     await logAudit(userId, "ACCOUNT_DELETE", "User", userId, "Self-requested account deletion (soft)", ip);

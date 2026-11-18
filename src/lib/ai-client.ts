@@ -49,6 +49,7 @@ export interface CallAIOptions {
 export interface CallAIResult {
   text: string;
   provider: "anthropic" | "deepseek" | "qwen";
+  model?: string;
   inputTokens: number;
   outputTokens: number;
   totalTokens: number;
@@ -64,7 +65,7 @@ const DEEPSEEK_MODEL = process.env.DEEPSEEK_MODEL || "deepseek-chat";
 const DEEPSEEK_ENDPOINT = "https://api.deepseek.com/chat/completions";
 const QWEN_MODEL = process.env.QWEN_MODEL || "qwen-max";
 const QWEN_DEFAULT_ENDPOINT =
-  "https://ws-0yaoz0jn6a2nc9ah.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions";
+  "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions";
 const DEFAULT_SYSTEM_PROMPT =
   "Kamu adalah asisten AI untuk Kartawarta — media berita digital Bandung dengan fokus bisnis, ekonomi, pemerintahan, dan hukum, plus topik general (olahraga, hiburan, teknologi, pendidikan, kesehatan, lingkungan). Jawab dalam Bahasa Indonesia.";
 
@@ -294,6 +295,7 @@ async function callAnthropic(
     return {
       text: text.trim(),
       provider: "anthropic",
+      model: ANTHROPIC_MODEL,
       inputTokens,
       outputTokens,
       totalTokens: inputTokens + outputTokens,
@@ -359,6 +361,7 @@ async function callDeepSeek(
     return {
       text,
       provider: "deepseek",
+      model: DEEPSEEK_MODEL,
       inputTokens,
       outputTokens,
       totalTokens: inputTokens + outputTokens,
@@ -436,6 +439,9 @@ export async function callQwen(
     };
 
     const text = data.choices?.[0]?.message?.content?.trim() ?? "";
+    if (!text) {
+      throw new Error("Qwen returned an empty response");
+    }
     const inputTokens = data.usage?.prompt_tokens ?? 0;
     const outputTokens = data.usage?.completion_tokens ?? 0;
 
@@ -460,6 +466,7 @@ export async function callQwen(
     return {
       text,
       provider: "qwen",
+      model,
       inputTokens,
       outputTokens,
       totalTokens: inputTokens + outputTokens,
@@ -477,11 +484,12 @@ export async function callQwen(
  */
 function logUsage(opts: CallAIOptions, result: CallAIResult): void {
   const model =
-    result.provider === "anthropic"
+    result.model ||
+    (result.provider === "anthropic"
       ? ANTHROPIC_MODEL
       : result.provider === "deepseek"
       ? DEEPSEEK_MODEL
-      : QWEN_MODEL;
+      : QWEN_MODEL);
   // Route through the shared chokepoint so these rows ALSO get a frozen costIdr +
   // usdIdrRate (previously only Perplexity rows did), keeping the AI stats'
   // historical Rupiah consistent across providers. Fire-and-forget inside.

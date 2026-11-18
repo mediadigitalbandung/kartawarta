@@ -1254,9 +1254,15 @@ function TemplatesTab() {
       if (!res.ok) {
         throw new Error(`Server Error (HTTP ${res.status}). Silakan periksa koneksi database Anda.`);
       }
-      const json = await res.json();
-      if (!json.success) throw new Error(json.error || "Gagal menghapus");
+      if (res.status !== 204) {
+        const json = await res.json().catch(() => ({ success: true }));
+        if (json.success === false) throw new Error(json.error || "Gagal menghapus");
+      }
       showSuccess("Template dihapus.");
+      if (editing?.id === id) {
+        setShowForm(false);
+        setEditing(null);
+      }
       fetchTemplates();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Gagal menghapus");

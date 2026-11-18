@@ -21,12 +21,15 @@ const GA4_SCOPE = "https://www.googleapis.com/auth/analytics.readonly";
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
 function withTimeout<T>(p: Promise<T>, ms = 15000, label = "TIMEOUT"): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     p,
-    new Promise<T>((_, rej) =>
-      setTimeout(() => rej(new Error(`GA_${label}`)), ms),
-    ),
-  ]);
+    new Promise<T>((_, rej) => {
+      timer = setTimeout(() => rej(new Error(`GA_${label}`)), ms);
+    }),
+  ]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
 }
 
 // ---------- Types ----------

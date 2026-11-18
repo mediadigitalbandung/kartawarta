@@ -67,20 +67,23 @@ export default async function LokasiDetailPage({ params: paramsPromise }: PagePr
   const court = getCourtLocationBySlug(params.slug);
   if (!court) notFound();
 
-  // Related articles whose title or content includes the court name
-  const relatedArticles = await prisma.article.findMany({
-    where: {
-      status: "PUBLISHED",
-      OR: [
-        { title: { contains: court.shortName, mode: "insensitive" } },
-        { title: { contains: court.name, mode: "insensitive" } },
-        { content: { contains: court.shortName, mode: "insensitive" } },
-      ],
-    },
-    include: { author: true, category: true },
-    orderBy: { publishedAt: "desc" },
-    take: 6,
-  });
+  // Related articles whose title or content includes the court name.
+  // Guarded with try/catch so build-time static prerendering succeeds when DB is unreachable.
+  const relatedArticles = await prisma.article
+    .findMany({
+      where: {
+        status: "PUBLISHED",
+        OR: [
+          { title: { contains: court.shortName, mode: "insensitive" } },
+          { title: { contains: court.name, mode: "insensitive" } },
+          { content: { contains: court.shortName, mode: "insensitive" } },
+        ],
+      },
+      include: { author: true, category: true },
+      orderBy: { publishedAt: "desc" },
+      take: 6,
+    })
+    .catch(() => []);
 
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://kartawarta.com";
   const jsonLd = {

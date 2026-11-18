@@ -110,10 +110,14 @@ async function loadBackground(featuredImage: string | null | undefined): Promise
             .toBuffer();
         }
       } else {
+        const publicDir = path.resolve(process.cwd(), "public");
         const rel = featuredImage.replace(/^\/+/, "");
         const localPath = rel.startsWith("public/")
-          ? path.join(process.cwd(), rel)
-          : path.join(process.cwd(), "public", rel);
+          ? path.resolve(process.cwd(), rel)
+          : path.resolve(publicDir, rel);
+        if (!localPath.startsWith(publicDir + path.sep)) {
+          throw new Error("Path outside public directory");
+        }
         const buf = await fs.readFile(localPath);
         return await sharp(buf)
           .resize(WIDTH, HEIGHT, { fit: "cover", position: "centre" })

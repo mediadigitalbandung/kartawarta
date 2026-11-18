@@ -184,7 +184,9 @@ function shouldPublishToPlatform(
       ? article.publishToInstagram
       : platform === "FACEBOOK"
         ? article.publishToFacebook
-        : article.publishToTwitter;
+        : platform === "TWITTER"
+          ? article.publishToTwitter
+          : null; // THREADS has no per-article flag on Article; fall through to draftMode / autoPublishThreads
 
   // Explicit false on article → skip, regardless of global.
   if (perArticle === false) {
@@ -495,7 +497,14 @@ export async function publishArticleToSocial(
 
   for (const target of targets) {
     const platform = target.platform;
-    const platformEnabled = platform === "INSTAGRAM" ? ig.enabled : fb.enabled;
+    const platformEnabled =
+      platform === "INSTAGRAM"
+        ? ig.enabled
+        : platform === "FACEBOOK"
+          ? fb.enabled
+          : platform === "THREADS"
+            ? threads.enabled
+            : false;
     const gate = shouldPublishToPlatform(platform, article, global, platformEnabled);
     if (!gate.publish) {
       results.push({ platform, status: "SKIPPED", note: gate.reason, isStory: target.isStory });
@@ -540,27 +549,10 @@ async function loadPostWithArticle(postId: string): Promise<
   return row as unknown as SocialPost & { article: ArticleForPublish };
 }
 
-/**
- * Approve a DRAFT post — runs the actual publisher using the stored imageUrl
- * + caption and updates the row.
- */
-export async function approveDraft(postId: string): Promise<PublishResult> {
-  const post = await loadPostWithArticle(postId);
-  if (!post) return { success: false, error: "SocialPost not found" };
-  // PENDING is allowed because startApproveDraft pre-sets it for async (Reel)
-  // publishes before handing off to this function in the background.
-  if (post.status !== "DRAFT" && post.status !== "REJECTED" && post.status !== "PENDING") {
-    return { success: false, error: `SocialPost is not in DRAFT or REJECTED state (is ${post.status})` };
-  }
+async function publishClaimedPost(
+  post: SocialPost & { article: ArticleForPublish },
+): Promise<PublishResult> {
   const isReel = post.mediaKind === "REELS";
-  if (isReel) {
-    if (!post.videoUrl) {
-      return { success: false, error: "Reel post is missing videoUrl" };
-    }
-  } else if (!post.imageUrl || !post.caption) {
-    return { success: false, error: "SocialPost is missing imageUrl or caption" };
-  }
-
   // Canonicalize every Meta-facing URL (Meta fetches these server-side, so a
   // bare IP / nip.io host would fail; sanitize rewrites them to kartawarta.com).
   const sanitizedImageUrl = post.imageUrl ? sanitizeSocialImageUrl(post.imageUrl) : post.imageUrl;
@@ -572,7 +564,7 @@ export async function approveDraft(postId: string): Promise<PublishResult> {
     sanitizedThumbUrl !== post.thumbnailUrl
   ) {
     await prisma.socialPost.update({
-      where: { id: postId },
+      where: { id: post.id },
       data: {
         imageUrl: sanitizedImageUrl,
         videoUrl: sanitizedVideoUrl,
@@ -585,12 +577,6 @@ export async function approveDraft(postId: string): Promise<PublishResult> {
   }
 
   const { instagram: ig, facebook: fb, threads } = await getAllSocialSettings();
-
-  // Mark pending first so observers see the state transition.
-  await prisma.socialPost.update({
-    where: { id: postId },
-    data: { status: "PENDING", errorMessage: null },
-  });
 
   const isStory =
     !isReel && (post.mediaKind === "STORY" || (post.imageUrl?.includes("/api/og/story") ?? false));
@@ -614,17 +600,17 @@ export async function approveDraft(postId: string): Promise<PublishResult> {
 
   if (result.success && result.externalId) {
     await prisma.socialPost.update({
-      where: { id: postId },
+      where: { id: post.id },
       data: {
         status: "PUBLISHED",
         externalId: result.externalId,
         publishedAt: new Date(),
-        errorMessage: null,
+        errorMessage: result.error ?? null,
       },
     });
   } else {
     await prisma.socialPost.update({
-      where: { id: postId },
+      where: { id: post.id },
       data: {
         status: "REJECTED",
         errorMessage: result.error || "Unknown publisher error",
@@ -636,19 +622,48 @@ export async function approveDraft(postId: string): Promise<PublishResult> {
 }
 
 /**
+ * Approve a DRAFT/REJECTED/PENDING post — atomically claims the row via CAS
+ * (`PROCESSING`) so concurrent requests cannot publish twice, then runs the
+ * publisher and updates the final status.
+ */
+export async function approveDraft(postId: string): Promise<PublishResult> {
+  const post = await loadPostWithArticle(postId);
+  if (!post) return { success: false, error: "SocialPost not found" };
+  if (post.status !== "DRAFT" && post.status !== "REJECTED" && post.status !== "PENDING") {
+    return { success: false, error: `SocialPost is not in DRAFT, PENDING or REJECTED state (is ${post.status})` };
+  }
+  const isReel = post.mediaKind === "REELS";
+  if (isReel) {
+    if (!post.videoUrl) {
+      return { success: false, error: "Reel post is missing videoUrl" };
+    }
+  } else if (!post.imageUrl || !post.caption) {
+    return { success: false, error: "SocialPost is missing imageUrl or caption" };
+  }
+
+  // Atomic CAS claim — prevents concurrent double-publishing
+  const claim = await prisma.socialPost.updateMany({
+    where: { id: postId, status: { in: ["DRAFT", "REJECTED", "PENDING"] } },
+    data: { status: "PROCESSING", errorMessage: null },
+  });
+  if (claim.count === 0) {
+    return { success: false, error: "SocialPost is already being processed or already published" };
+  }
+
+  return publishClaimedPost(post);
+}
+
+/**
  * Entry point for the approve action. Images publish fast, so they run inline
  * and return the real result. Reels publish via Meta's async video container
  * (polling up to ~5 min) which would exceed the HTTP/proxy timeout (504), so
- * they are set PENDING and published in the BACKGROUND — the panel polls the
- * PENDING row until it flips to PUBLISHED/REJECTED.
+ * they are atomically claimed as PROCESSING and published in the BACKGROUND —
+ * the panel polls until it flips to PUBLISHED/REJECTED.
  */
 export async function startApproveDraft(
   postId: string,
 ): Promise<{ success: boolean; async?: boolean; status?: string; externalId?: string; error?: string }> {
-  const post = await prisma.socialPost.findUnique({
-    where: { id: postId },
-    select: { mediaKind: true, status: true, videoUrl: true },
-  });
+  const post = await loadPostWithArticle(postId);
   if (!post) return { success: false, error: "SocialPost not found" };
   if (post.status !== "DRAFT" && post.status !== "REJECTED" && post.status !== "PENDING") {
     return { success: false, error: `SocialPost is not in DRAFT, PENDING or REJECTED state (is ${post.status})` };
@@ -656,16 +671,17 @@ export async function startApproveDraft(
 
   if (post.mediaKind === "REELS") {
     if (!post.videoUrl) return { success: false, error: "Reel post is missing videoUrl" };
-    // Flip to PENDING synchronously so the panel shows it immediately, then
-    // publish detached (Meta video processing can take minutes).
-    await prisma.socialPost.update({
-      where: { id: postId },
-      data: { status: "PENDING", errorMessage: null },
+    const claim = await prisma.socialPost.updateMany({
+      where: { id: postId, status: { in: ["DRAFT", "REJECTED", "PENDING"] } },
+      data: { status: "PROCESSING", errorMessage: null },
     });
-    void approveDraft(postId).catch((err) => {
+    if (claim.count === 0) {
+      return { success: false, error: "SocialPost is already being processed or already published" };
+    }
+    void publishClaimedPost(post).catch((err) => {
       console.error("[reel] background publish failed", err);
     });
-    return { success: true, async: true, status: "PENDING" };
+    return { success: true, async: true, status: "PROCESSING" };
   }
 
   return approveDraft(postId);

@@ -21,8 +21,12 @@ describe("isPrivateHost (SSRF guard)", () => {
     expect(isPrivateHost("169.254.0.1")).toBe(true);
   });
 
-  it("blocks IPv6 loopback ::1 and link-local fe80::", () => {
+  it("blocks IPv6 loopback ::1, bracketed [::1], 0.0.0.0, CGNAT 100.64/10, and link-local fe80::", () => {
     expect(isPrivateHost("::1")).toBe(true);
+    expect(isPrivateHost("[::1]")).toBe(true);
+    expect(isPrivateHost("0.0.0.0")).toBe(true);
+    expect(isPrivateHost("100.64.0.1")).toBe(true);
+    expect(isPrivateHost("100.127.255.254")).toBe(true);
     expect(isPrivateHost("fe80::1")).toBe(true);
     expect(isPrivateHost("FE80::abcd")).toBe(true);
   });

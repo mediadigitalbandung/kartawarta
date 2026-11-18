@@ -26,6 +26,7 @@ import { downloadImageToUploads } from "./download-image";
 import { scrapeRealPhotoFromSourceUrl } from "./fallback-image";
 import { sourceLabelFromUrl } from "./source-label";
 import { onArticlePublished } from "@/lib/seo-auto";
+import { checkArticleQuality } from "@/lib/article-quality";
 import type { ScrapedArticle } from "./types";
 
 interface AiParaphrase {
@@ -234,16 +235,18 @@ Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
     ),
   ).slice(0, 8);
 
-  // Upsert tags + collect IDs
+  // Upsert tags + collect IDs (tolerate P2002 race on concurrent scrapes)
   const tagConnections: { id: string }[] = [];
   if (allTagNames.length > 0) {
     await Promise.all(
       allTagNames.map((name) =>
-        prisma.tag.upsert({
-          where: { slug: slugify(name) },
-          update: {},
-          create: { name, slug: slugify(name) },
-        }),
+        prisma.tag
+          .upsert({
+            where: { slug: slugify(name) },
+            update: {},
+            create: { name, slug: slugify(name) },
+          })
+          .catch(() => null),
       ),
     );
     const tags = await prisma.tag.findMany({
@@ -253,7 +256,13 @@ Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
     tagConnections.push(...tags.map((t) => ({ id: t.id })));
   }
 
-  const isAutoPublish = input.autoPublish === true;
+  let isAutoPublish = input.autoPublish === true;
+  if (isAutoPublish) {
+    const quality = checkArticleQuality(finalContent, featuredImage);
+    if (!quality.ok) {
+      isAutoPublish = false;
+    }
+  }
   const status = isAutoPublish ? "PUBLISHED" : "DRAFT";
   const publishedAt = isAutoPublish ? new Date() : null;
 
@@ -287,7 +296,7 @@ Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
 
   if (isAutoPublish) {
     try {
-      await onArticlePublished(article.id);
+      await onArticlePublished(article.slug, article.id);
     } catch {
       // non-fatal
     }
