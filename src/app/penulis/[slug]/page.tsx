@@ -17,12 +17,39 @@ async function getAuthorBySlug(slug: string) {
       bio: true,
       role: true,
       specialization: true,
+      keahlian: true,
+      portofolio: true,
+      mediaSosial: true,
       avatar: true,
       createdAt: true,
+      updatedAt: true,
     },
   });
   return users.find((u) => slugify(u.name) === slug) || null;
 }
+
+function safeHttpUrls(...rawValues: (string | null | undefined)[]): string[] {
+  const out: string[] = [];
+  for (const raw of rawValues) {
+    if (!raw) continue;
+    for (const token of raw.split(/[\s,;\n]+/)) {
+      const s = token.trim();
+      if (/^https?:\/\//i.test(s) && !out.includes(s)) {
+        out.push(s);
+      }
+    }
+  }
+  return out;
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  SUPER_ADMIN: "Pemimpin Umum / Redaksi",
+  CHIEF_EDITOR: "Pemimpin Redaksi",
+  EDITOR: "Editor",
+  SENIOR_JOURNALIST: "Jurnalis Senior",
+  JOURNALIST: "Jurnalis",
+  CONTRIBUTOR: "Kontributor",
+};
 
 export async function generateMetadata({ params: paramsPromise }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const params = await paramsPromise;
@@ -36,10 +63,24 @@ export async function generateMetadata({ params: paramsPromise }: { params: Prom
     where: { status: "PUBLISHED", authorId: author.id },
   });
   const indexable = publishedCount > 0;
+  const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://kartawarta.com";
+  const avatarUrl = author.avatar
+    ? /^https?:\/\//i.test(author.avatar)
+      ? author.avatar
+      : `${siteUrl}${author.avatar.startsWith("/") ? "" : "/"}${author.avatar}`
+    : undefined;
+  const description = author.bio || `Profil ${ROLE_LABELS[author.role] || "Penulis"} ${author.name} di Kartawarta.`;
 
   return {
     title: `${author.name} - Penulis`,
-    description: author.bio || `Profil penulis ${author.name} di Kartawarta.`,
+    description,
+    openGraph: {
+      title: `${author.name} — Kartawarta`,
+      description,
+      type: "profile",
+      url: `${siteUrl}/penulis/${params.slug}`,
+      ...(avatarUrl ? { images: [{ url: avatarUrl, alt: author.name }] } : {}),
+    },
     robots: indexable
       ? undefined
       : { index: false, follow: true, googleBot: { index: false } },
@@ -74,15 +115,37 @@ export default async function PenulisPage({ params: paramsPromise }: { params: P
   });
 
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://kartawarta.com";
+  const avatarUrl = author.avatar
+    ? /^https?:\/\//i.test(author.avatar)
+      ? author.avatar
+      : `${siteUrl}${author.avatar.startsWith("/") ? "" : "/"}${author.avatar}`
+    : undefined;
+  const knowsAbout = [author.specialization, author.keahlian]
+    .filter(Boolean)
+    .flatMap((v) => v!.split(",").map((s) => s.trim()).filter(Boolean));
+  const sameAs = safeHttpUrls(author.mediaSosial, author.portofolio);
+  const jobTitle = ROLE_LABELS[author.role] || author.role.replace(/_/g, " ");
+
   const authorJsonLd = {
     "@context": "https://schema.org",
     "@type": "ProfilePage",
+    dateCreated: author.createdAt.toISOString(),
+    dateModified: author.updatedAt.toISOString(),
     mainEntity: {
       "@type": "Person",
       name: author.name,
-      description: author.bio || `Penulis di Kartawarta`,
+      alternateName: params.slug,
+      jobTitle,
+      description: author.bio || `${jobTitle} di Kartawarta`,
       url: `${siteUrl}/penulis/${params.slug}`,
-      worksFor: { "@type": "Organization", name: "Kartawarta", url: siteUrl },
+      ...(avatarUrl ? { image: avatarUrl } : {}),
+      ...(knowsAbout.length > 0 ? { knowsAbout } : {}),
+      ...(sameAs.length > 0 ? { sameAs } : {}),
+      worksFor: {
+        "@type": "NewsMediaOrganization",
+        name: "Kartawarta",
+        url: siteUrl,
+      },
     },
     breadcrumb: {
       "@type": "BreadcrumbList",
@@ -100,14 +163,23 @@ export default async function PenulisPage({ params: paramsPromise }: { params: P
         {/* Author profile */}
         <div className="rounded-lg border border-border bg-surface p-6">
           <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start">
-            <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full bg-primary text-4xl font-bold text-white">
-              {author.name.charAt(0)}
-            </div>
+            {author.avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={author.avatar}
+                alt={author.name}
+                className="h-24 w-24 shrink-0 rounded-full object-cover"
+              />
+            ) : (
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full bg-primary text-4xl font-bold text-white">
+                {author.name.charAt(0)}
+              </div>
+            )}
             <div className="flex-1 text-center sm:text-left">
               <h1 className="text-xl font-bold text-txt-primary sm:text-2xl lg:text-3xl">
                 {author.name}
               </h1>
-              <p className="mt-1 text-sm text-primary">{author.role.replace(/_/g, " ")}</p>
+              <p className="mt-1 text-sm text-primary">{jobTitle}</p>
               {author.specialization && (
                 <p className="text-sm text-txt-muted">
                   Spesialisasi: {author.specialization}

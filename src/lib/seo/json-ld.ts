@@ -173,15 +173,18 @@ function articleBody(
   const mainEntityUrl = `${SITE_URL}${mainPath}`;
   const wordCount = article.wordCount ?? countWords(article.content);
 
-  // Always emit at least one ImageObject: real featured image if present,
-  // else the guaranteed 1200x630 OG card. Never an empty array.
+  // Always emit at least one ImageObject; when both featuredImage and the
+  // guaranteed 1200x630 OG card exist, include both so Google News / Discover
+  // always receives a >=1200px image even if the uploaded photo is narrower.
   const featured = absoluteUrl(article.featuredImage);
   const ogFallback = absoluteUrl(article.ogImageUrl);
-  const images: object[] = featured
-    ? [{ "@type": "ImageObject", url: featured }]
-    : ogFallback
-      ? [{ "@type": "ImageObject", url: ogFallback, width: 1200, height: 630 }]
-      : [];
+  const images: object[] = [];
+  if (featured) {
+    images.push({ "@type": "ImageObject", url: featured });
+  }
+  if (ogFallback && ogFallback !== featured) {
+    images.push({ "@type": "ImageObject", url: ogFallback, width: 1200, height: 630 });
+  }
 
   return {
     headline: clampHeadline(article.title),
