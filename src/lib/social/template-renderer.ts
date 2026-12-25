@@ -328,10 +328,15 @@ async function loadBackground(urlOrPath: string): Promise<Buffer> {
   }
 
   // Local path — may be "/uploads/foo.png" or "public/uploads/foo.png"
+  // Guard against path traversal outside public/.
+  const publicDir = path.resolve(process.cwd(), "public");
   const rel = urlOrPath.replace(/^\/+/, "");
   const localPath = rel.startsWith("public/")
-    ? path.join(process.cwd(), rel)
-    : path.join(process.cwd(), "public", rel);
+    ? path.resolve(process.cwd(), rel)
+    : path.resolve(publicDir, rel);
+  if (!localPath.startsWith(publicDir + path.sep)) {
+    throw new Error(`Template background path outside public directory: ${urlOrPath}`);
+  }
   return fs.readFile(localPath);
 }
 

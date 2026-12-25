@@ -138,7 +138,6 @@ Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
         userPrompt,
         maxTokens: 2500,
         temperature: 0.65,
-        forceProvider: "qwen",
       });
 
       const jsonStr = aiRes.text.trim().match(/\{[\s\S]*\}/)?.[0] || aiRes.text;
@@ -218,7 +217,8 @@ Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
   const isAutoPublish = autoPublishStr === "true";
   const status = isAutoPublish ? "PUBLISHED" : "DRAFT";
   const publishedAt = isAutoPublish ? new Date() : null;
-  const verificationLabel = isAutoPublish ? "VERIFIED" : "UNVERIFIED";
+  // AI-generated drafts are never marked VERIFIED automatically without human review.
+  const verificationLabel = "UNVERIFIED";
 
   // Featured image
   const featuredImage = extractFirstImageUrl(gen.content) || null;

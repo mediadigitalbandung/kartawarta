@@ -124,7 +124,7 @@
 - [x] `/panel/statistik` — 4 tab Recharts (Internal/GA4/GSC/Cloudflare) + date range picker + graceful empty states
 - [skip] `/panel/statistik-editor` — sudah existing, tidak diubah (endpoint dedicated belum dibuat)
 - [x] `/panel/seo` — section "Monitor Index" di halaman existing: cards aggregate + Re-index + Test Credentials
-- [x] `/panel/jadwal-sidang` — CRUD CourtSchedule + filter status + `/api/court-schedule` endpoint baru (GET public, POST/PUT JOURNALIST+, DELETE EDITOR+)
+- [x] `/panel/jadwal-sidang` — *(catatan 2026-12-26: halaman panel & route `court-schedule` sudah tidak ada di `src/`; hanya `src/data/court-locations.ts` yang tersisa)*
 - [x] `/panel/dokumentasi` — render `docs/FEATURE_REFERENCE.md` via `marked`+`isomorphic-dompurify`, sidebar ToC + scroll spy + Print button, SUPER_ADMIN only
 - [x] Install: `recharts`, `marked`, `isomorphic-dompurify`
 - [x] `src/app/panel/layout.tsx` — menu items update, role gating per halaman baru
@@ -182,7 +182,7 @@
 - [skip] CSP nonce migration — defer (low priority, butuh dev work substantial)
 - [skip] Rate-limit baru — endpoint baru sudah behind auth atau cache, defer fine-tuning
 - [skip] Session invalidation on password change — defer, edge case
-- [skip] Encrypt credentials at rest (M-2) — defer, butuh keystore design
+- [x] Encrypt credentials at rest (M-2) — sudah diimplementasikan via `src/lib/crypto-secrets.ts` dan dipakai di `/api/settings` *(diperbarui 2026-12-26)*
 
 ## Phase 13 · Build, Test, Commit, Deploy
 *Agents: `build-test-validator` → `git-release-specialist`*

@@ -6,6 +6,7 @@ import { successResponse, errorResponse, verifyCronSecret, logAudit } from "@/li
 import { onArticlePublished, generateSeoTitle, generateSeoDescription } from "@/lib/seo-auto";
 import { checkArticleQuality } from "@/lib/article-quality";
 import { recordCronRun } from "@/lib/cron-tracker";
+import { tryAdvisoryLock, releaseAdvisoryLock } from "@/lib/cron-lock";
 import * as Sentry from "@sentry/nextjs";
 
 export const dynamic = "force-dynamic";
@@ -27,8 +28,21 @@ export const maxDuration = 300;
  */
 async function handler(request: NextRequest) {
   const started = Date.now();
+  let lockAcquired = false;
+  const LOCK_KEY = "cron:publish";
   try {
     verifyCronSecret(request);
+
+    lockAcquired = await tryAdvisoryLock(LOCK_KEY);
+    if (!lockAcquired) {
+      return successResponse({
+        processed: 0,
+        published: 0,
+        skipped: ["ANOTHER_RUN_IN_PROGRESS"],
+        errors: [],
+        durationMs: Date.now() - started,
+      });
+    }
 
     const now = new Date();
     const candidates = await prisma.article.findMany({
@@ -208,6 +222,10 @@ async function handler(request: NextRequest) {
       error: error instanceof Error ? error.message : String(error),
     });
     return errorResponse(error);
+  } finally {
+    if (lockAcquired) {
+      await releaseAdvisoryLock(LOCK_KEY);
+    }
   }
 }
 

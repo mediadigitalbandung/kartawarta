@@ -106,13 +106,17 @@ async function loadFeaturedImage(featuredImage: string | null | undefined): Prom
         .toBuffer();
     }
 
-    // Local public/ path
+    // Local public/ path (guarded against path traversal)
     const { default: fs } = await import("fs/promises");
     const { default: path } = await import("path");
+    const publicDir = path.resolve(process.cwd(), "public");
     const rel = featuredImage.replace(/^\/+/, "");
     const localPath = rel.startsWith("public/")
-      ? path.join(process.cwd(), rel)
-      : path.join(process.cwd(), "public", rel);
+      ? path.resolve(process.cwd(), rel)
+      : path.resolve(publicDir, rel);
+    if (!localPath.startsWith(publicDir + path.sep)) {
+      return null;
+    }
     const buf = await fs.readFile(localPath);
     return await sharp(buf)
       .resize(WIDTH, IMG_H, { fit: "cover", position: "centre" })

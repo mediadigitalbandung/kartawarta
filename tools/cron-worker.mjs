@@ -17,6 +17,11 @@ const CRON_SECRET = process.env.CRON_SECRET || "";
 const POLL_INTERVAL_MS = 60_000; // Ping every 1 minute (route handles its own interval throttling)
 
 console.log(`[cron-worker] Starting Kartawarta Cron Worker for ${APP_URL}`);
+if (!CRON_SECRET) {
+  console.warn("[cron-worker] WARNING: CRON_SECRET is empty — cron endpoints will reject requests with 401.");
+}
+
+let isTickRunning = false;
 
 async function pingCron(endpoint) {
   const controller = new AbortController();
@@ -33,20 +38,34 @@ async function pingCron(endpoint) {
       signal: controller.signal,
     });
     const json = await res.json().catch(() => ({}));
-    if (res.ok && (json.created > 0 || json.published > 0)) {
+    if (!res.ok) {
+      console.error(`[cron-worker] ${endpoint} failed: HTTP ${res.status}`, json?.error || "");
+      return;
+    }
+    if (json.created > 0 || json.published > 0) {
       console.log(`[cron-worker] ${endpoint} processed:`, json.articles || json);
     }
-  } catch {
-    /* Non-critical background ping error */
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[cron-worker] ${endpoint} request error: ${msg}`);
   } finally {
     clearTimeout(timeout);
   }
 }
 
 async function tick() {
-  await pingCron("/api/cron/publish");
-  await pingCron("/api/cron/auto-article");
-  await pingCron("/api/cron/sorotan");
+  if (isTickRunning) {
+    console.warn("[cron-worker] Previous tick still running — skipping overlapping run.");
+    return;
+  }
+  isTickRunning = true;
+  try {
+    await pingCron("/api/cron/publish");
+    await pingCron("/api/cron/auto-article");
+    await pingCron("/api/cron/sorotan");
+  } finally {
+    isTickRunning = false;
+  }
 }
 
 // Run initial tick after 10s warmup, then every 60s

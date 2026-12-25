@@ -2,7 +2,7 @@
 
 ## Project
 - **Nama:** Kartawarta v2.0 — Media Berita Digital Bandung (general news, prioritas bisnis-ekonomi, pemerintahan, hukum + topik general lain: olahraga, hiburan, teknologi, dsb.)
-- **Stack:** Next.js 14 (App Router), TypeScript, Tailwind CSS, Prisma, PostgreSQL, NextAuth
+- **Stack:** Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS, Prisma 5, PostgreSQL, NextAuth v4
 - **Deploy:** VPS Hostinger (Ubuntu 24.04, `145.79.15.99`, PM2 process `kartawarta`)
 - **Repo:** github.com/mediadigitalbandung/kartawarta
 - **URL:** https://kartawarta.com
@@ -78,7 +78,7 @@ Jangan tunggu user minta commit/push — **langsung lakukan** setelah perubahan 
 - **Provider:** PostgreSQL 16 (self-hosted di VPS 145.79.15.99)
 - **Host:** `localhost:5432` (aplikasi jalan di VPS yang sama)
 - **Database:** `kartawarta` (user: `kartawarta`)
-- **Schema:** [prisma/schema.prisma](prisma/schema.prisma) — saat ini 18 model, target 27 (lihat `docs/FEATURE_REFERENCE.md` section 10 untuk model yang perlu ditambah)
+- **Schema:** [prisma/schema.prisma](prisma/schema.prisma) — 51 model, 27 enum
 - **Migrate:** `npx prisma db push` (bukan `migrate dev`)
 - **Env:** `DATABASE_URL="postgresql://kartawarta:<password>@localhost:5432/kartawarta"` (pakai juga `DIRECT_URL` kalau pakai pooler)
 
@@ -102,18 +102,19 @@ src/middleware.ts               — Auth guard untuk /panel/*
 src/lib/auth.ts                 — NextAuth JWT + role helpers
 src/lib/prisma.ts               — Client singleton
 src/lib/api-utils.ts            — requireAuth/requireRole/errorResponse/logAudit
-src/lib/ai-client.ts            — (TARGET) Claude + DeepSeek fallback
-src/lib/seo-auto.ts             — onArticlePublished (expand dengan Indexing + IndexNow + Social + CF)
-src/lib/social/                 — (TARGET) Meta Graph + templates
-src/lib/stats/                  — (TARGET) GA4 + GSC + CF analytics
-src/lib/seo/                    — (TARGET) Google Indexing, IndexNow, Sorotan, JSON-LD
-src/lib/cloudflare/             — (TARGET) cache purge
+src/lib/ai-client.ts            — AI client (Anthropic / DeepSeek / Qwen) dengan fallback & usage log
+src/lib/seo-auto.ts             — onArticlePublished (Indexing + IndexNow + Sorotan + Social + CF + Push)
+src/lib/social/                 — Meta Graph (IG/FB), Threads, Telegram, templates, Reel/TTS
+src/lib/stats/                  — GA4 + GSC + CF analytics + internal stats
+src/lib/seo/                    — Google Indexing, IndexNow, Sorotan, JSON-LD
+src/lib/cloudflare/             — cache purge
+src/lib/crypto-secrets.ts       — enkripsi secret at-rest di SystemSetting
 src/components/layout/          — Header, Footer, Sidebar, NewsTicker, PublicNav/Footer
 src/components/artikel/         — ArticleCard, CommentSection, BookmarkButton, ShareBar
-src/components/editor/          — RichTextEditor (TipTap), ImageUploader, (TARGET) ImageCropModal
+src/components/editor/          — RichTextEditor (TipTap + Table), ImageUploader, ImageCropModal
 src/components/slider/          — HeroCarousel, HeadlineSlider, PollingCarousel, dll
-src/app/api/                    — All API routes (saat ini ~40, target 75+)
-src/app/panel/                  — Admin panel (target: +auto-artikel, +social, +sorotan, +statistik, +jadwal-sidang, +dokumentasi)
+src/app/api/                    — All API routes (176 route)
+src/app/panel/                  — Admin panel (45 halaman: auto-artikel, social, sorotan, statistik, tiktok, dll)
 docs/FEATURE_REFERENCE.md       — Spec fitur target
 docs/MIGRATION_PROGRESS.md      — Progress tracker migrasi
 .claude/agents/                 — Agent system (28 agent: 18 core + 10 migration)

@@ -42,7 +42,8 @@ export async function POST(req: NextRequest) {
     const isAutoPublish = autoPublishRow?.value === "true";
     const status = isAutoPublish ? "PUBLISHED" : "DRAFT";
     const publishedAt = isAutoPublish ? new Date() : null;
-    const verificationLabel = isAutoPublish ? "VERIFIED" : "UNVERIFIED";
+    // AI-generated drafts are never marked VERIFIED automatically without human review.
+    const verificationLabel = "UNVERIFIED";
 
     // Pick active keyword (random from top 10 by priority)
     const keywords = await prisma.targetKeyword.findMany({
