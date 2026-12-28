@@ -1,4 +1,9 @@
 export const revalidate = 60; // ISR: revalidate category page every 60 seconds
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 import Link from "next/link";
 import Image from "next/image";
