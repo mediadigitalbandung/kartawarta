@@ -9,7 +9,7 @@ import {
 export const revalidate = 86400;
 
 export const metadata: Metadata = {
-  title: "Dashboard Ekonomi Bandung | Kartawarta",
+  title: "Dashboard Ekonomi Bandung",
   description:
     "Indikator ekonomi terkini Kota Bandung: inflasi, PDRB, UMK, pengangguran, dan data perekonomian Jawa Barat dari BPS.",
   alternates: { canonical: "/ekonomi-bandung" },

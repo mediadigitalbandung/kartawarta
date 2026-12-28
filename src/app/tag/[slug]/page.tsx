@@ -49,7 +49,15 @@ export async function generateMetadata({ params: paramsPromise, searchParams: se
     robots: indexable
       ? undefined
       : { index: false, follow: true, googleBot: { index: false } },
-    openGraph: { title: `${title} — Kartawarta`, description, type: "website" },
+    openGraph: {
+      title: `${title} — Kartawarta`,
+      description,
+      type: "website",
+      locale: "id_ID",
+      siteName: "Kartawarta",
+      url: canonical,
+      images: [{ url: "/kartawarta-icon.png", width: 512, height: 512, alt: "Kartawarta" }],
+    },
     alternates: { canonical },
   };
 }

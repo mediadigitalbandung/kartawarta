@@ -14,7 +14,7 @@ import { effectiveStatus, STATUS_LABELS } from "@/lib/membership";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Verifikasi Kartu Anggota — Kartawarta",
+  title: "Verifikasi Kartu Anggota",
   robots: { index: false, follow: false },
 };
 

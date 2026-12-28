@@ -6,7 +6,7 @@ import { Radio, Clock, CheckCircle, Calendar } from "lucide-react";
 export const revalidate = 30;
 
 export const metadata: Metadata = {
-  title: "Siaran Langsung | Kartawarta",
+  title: "Siaran Langsung",
   description:
     "Ikuti liputan langsung peristiwa hukum, persidangan, dan konferensi pers terkini dari Kartawarta.",
   openGraph: {

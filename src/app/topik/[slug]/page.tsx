@@ -79,7 +79,7 @@ export async function generateMetadata({ params: paramsPromise }: {
   if (!topic) return {};
 
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://kartawarta.com";
-  const title = topic.metaTitle || `${topic.name} — Kartawarta`;
+  const title = topic.metaTitle || topic.name;
   const description = topic.metaDescription || topic.description.slice(0, 160);
   const canonical = `${siteUrl}/topik/${topic.slug}`;
 

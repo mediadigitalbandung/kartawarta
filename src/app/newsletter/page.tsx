@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import NewsletterForm from "./NewsletterForm";
 
 export const metadata: Metadata = {
-  title: "Newsletter — Kartawarta",
+  title: "Newsletter",
   description:
     "Berlangganan newsletter mingguan Kartawarta — kabar hukum, investigasi, dan analisis pilihan dari Bandung. Gratis, sekali seminggu, mudah berhenti.",
   alternates: { canonical: "/newsletter" },

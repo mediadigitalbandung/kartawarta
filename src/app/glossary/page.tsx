@@ -11,10 +11,20 @@ export const revalidate = 300; // 5 min ISR
 const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || "https://kartawarta.com";
 
 export const metadata: Metadata = {
-  title: "Glossary Hukum | Kartawarta",
+  title: "Glossary Hukum",
   description:
     "Daftar istilah hukum yang sering muncul di pemberitaan Kartawarta. Dari Tipikor hingga Restorative Justice — definisi singkat, dasar hukum, dan konteks.",
   alternates: { canonical: "/glossary" },
+  openGraph: {
+    title: "Glossary Hukum | Kartawarta",
+    description:
+      "Daftar istilah hukum yang sering muncul di pemberitaan Kartawarta. Dari Tipikor hingga Restorative Justice.",
+    type: "website",
+    locale: "id_ID",
+    siteName: "Kartawarta",
+    url: "/glossary",
+    images: [{ url: "/kartawarta-icon.png", width: 512, height: 512, alt: "Kartawarta" }],
+  },
 };
 
 const RANAH_LABEL: Record<string, string> = {

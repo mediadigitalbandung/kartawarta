@@ -28,7 +28,7 @@ export async function generateMetadata({ params: paramsPromise }: { params: Prom
     where: { slug: params.slug },
     select: { istilah: true, singkatan: true, ranah: true, bodyHtml: true },
   });
-  if (!item) return { title: "Istilah tidak ditemukan | Kartawarta" };
+  if (!item) return { title: "Istilah tidak ditemukan" };
 
   // Extract first sentence from HTML for description
   const text = item.bodyHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();

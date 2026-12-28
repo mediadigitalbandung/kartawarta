@@ -107,6 +107,7 @@ export async function generateMetadata({ params: paramsPromise }: { params: Prom
       type: "website",
       locale: "id_ID",
       siteName: "Kartawarta",
+      url: `/kategori/${params.slug}`,
       images: [{ url: "/kartawarta-icon.png", width: 512, height: 512, alt: "Kartawarta" }],
     },
     alternates: {

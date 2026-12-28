@@ -60,6 +60,7 @@ export async function generateMetadata({ params: paramsPromise }: { params: Prom
       title,
       description,
       type: "article",
+      url: `/berita/${params.slug}`,
       publishedTime: article.publishedAt?.toISOString(),
       modifiedTime: article.updatedAt.toISOString(),
       authors: [article.author.name],

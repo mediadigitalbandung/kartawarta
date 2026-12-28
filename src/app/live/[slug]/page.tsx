@@ -24,7 +24,7 @@ export async function generateMetadata({ params: paramsPromise }: Props): Promis
   });
 
   if (!blog) {
-    return { title: "Siaran Langsung | Kartawarta" };
+    return { title: "Siaran Langsung" };
   }
 
   return {

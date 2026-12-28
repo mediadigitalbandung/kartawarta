@@ -1,16 +1,47 @@
 import { Metadata } from "next";
 import { Shield, Eye, Users, Award } from "lucide-react";
+import { breadcrumbJsonLd } from "@/lib/seo/json-ld";
+
+const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || "https://kartawarta.com";
 
 export const metadata: Metadata = {
   title: "Tentang Kami",
   description:
     "Kartawarta — media berita digital terpercaya berbasis di Bandung: bisnis & ekonomi, pemerintahan, hukum, serta topik umum lainnya.",
   alternates: { canonical: "/tentang" },
+  openGraph: {
+    title: "Tentang Kami | Kartawarta",
+    description:
+      "Kartawarta — media berita digital terpercaya berbasis di Bandung: bisnis & ekonomi, pemerintahan, hukum, serta topik umum lainnya.",
+    type: "website",
+    locale: "id_ID",
+    siteName: "Kartawarta",
+    url: "/tentang",
+    images: [{ url: "/kartawarta-icon.png", width: 512, height: 512, alt: "Kartawarta" }],
+  },
 };
 
 export default function TentangPage() {
+  const jsonLd = [
+    {
+      "@context": "https://schema.org",
+      "@type": "AboutPage",
+      name: "Tentang Kami — Kartawarta",
+      url: `${SITE_URL}/tentang`,
+      isPartOf: { "@type": "WebSite", name: "Kartawarta", url: SITE_URL },
+    },
+    breadcrumbJsonLd([
+      { name: "Beranda", url: "/" },
+      { name: "Tentang Kami", url: "/tentang" },
+    ]),
+  ];
+
   return (
     <div className="bg-surface min-h-screen">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       <div className="container-main py-8 sm:py-10 lg:py-12 2xl:py-16">
         <div className="mx-auto max-w-3xl">
           <h1 className="flex items-center gap-3 font-serif text-headline-sm font-bold text-txt-primary sm:text-headline-md lg:text-headline-lg">

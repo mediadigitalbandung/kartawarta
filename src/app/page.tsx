@@ -20,17 +20,20 @@ import { getCached } from "@/lib/cache";
 // query-string variant. OG images/siteName inherit from the root layout.
 export const metadata: Metadata = {
   title: {
-    absolute: "Kartawarta — Berita Terkini Bandung: Ekonomi, Pemerintahan, Hukum & Olahraga",
+    absolute: "Kartawarta — Berita Bandung: Ekonomi, Hukum & Pemerintahan",
   },
   description:
     "Kartawarta — media berita digital Bandung. Berita terkini ekonomi-bisnis, pemerintahan, hukum, olahraga, teknologi, dan hiburan dari Bandung & Jawa Barat.",
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
+    locale: "id_ID",
+    siteName: "Kartawarta",
     url: "/",
     title: "Kartawarta — Berita Terkini Bandung & Jawa Barat",
     description:
       "Berita terkini ekonomi-bisnis, pemerintahan, hukum, olahraga, dan teknologi dari Bandung & Jawa Barat.",
+    images: [{ url: "/kartawarta-icon.png", width: 512, height: 512, alt: "Kartawarta" }],
   },
 };
 

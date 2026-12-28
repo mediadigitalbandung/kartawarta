@@ -10,7 +10,7 @@ export const revalidate = 60;
 // ─── Metadata ────────────────────────────────────────────────────────────────
 
 export const metadata: Metadata = {
-  title: "Pasar & Bursa — IHSG, Forex, Komoditas, Kripto Terkini | Kartawarta",
+  title: "Pasar & Bursa — IHSG, Forex, Komoditas, Kripto Terkini",
   description:
     "Data pasar real-time: IHSG, kurs USD/IDR/EUR/SGD/JPY/CNY, harga emas, minyak, Bitcoin, Ethereum. Update otomatis tiap menit.",
   openGraph: {

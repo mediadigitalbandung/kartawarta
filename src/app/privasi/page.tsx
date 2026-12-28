@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Kebijakan Privasi — Kartawarta",
+  title: "Kebijakan Privasi",
   description:
     "Kebijakan privasi Kartawarta sesuai UU No. 27/2022 tentang Pelindungan Data Pribadi — informasi lengkap mengenai pengumpulan, penggunaan, retensi, dan hak subjek data.",
   alternates: { canonical: "/privasi" },

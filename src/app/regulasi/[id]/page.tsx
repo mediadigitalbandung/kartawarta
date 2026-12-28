@@ -70,10 +70,10 @@ export async function generateMetadata({ params: paramsPromise }: PageProps): Pr
     where: { id, isPublished: true },
     select: { type: true, number: true, year: true, title: true, shortTitle: true, description: true },
   });
-  if (!reg) return { title: "Regulasi tidak ditemukan | Kartawarta" };
+  if (!reg) return { title: "Regulasi tidak ditemukan" };
 
   const typeLabel = TYPE_LABELS[reg.type];
-  const pageTitle = `${reg.shortTitle || typeLabel} No. ${reg.number} Tahun ${reg.year} | Kartawarta`;
+  const pageTitle = `${reg.shortTitle || typeLabel} No. ${reg.number} Tahun ${reg.year}`;
   const description =
     reg.description?.slice(0, 160) ||
     `${typeLabel} Nomor ${reg.number} Tahun ${reg.year} tentang ${reg.title.slice(0, 100)}`;

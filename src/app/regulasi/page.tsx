@@ -7,7 +7,7 @@ import type { RegulationType, RegulationStatus } from "@prisma/client";
 export const revalidate = 600;
 
 export const metadata: Metadata = {
-  title: "Regulasi Hukum Indonesia — UU, PP, Perpres, Perda | Kartawarta",
+  title: "Regulasi Hukum Indonesia — UU, PP, Perpres, Perda",
   description:
     "Direktori peraturan perundang-undangan Indonesia: Undang-Undang, Peraturan Pemerintah, Peraturan Presiden, Peraturan Menteri, Perda, dan Putusan MK/MA.",
   openGraph: {

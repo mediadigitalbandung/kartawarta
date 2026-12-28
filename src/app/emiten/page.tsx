@@ -10,7 +10,7 @@ type CompanySector =
 export const revalidate = 600;
 
 export const metadata: Metadata = {
-  title: "Direktori Emiten Indonesia | Kartawarta",
+  title: "Direktori Emiten Indonesia",
   description:
     "Profil lengkap perusahaan publik Indonesia: sektor, market cap, CEO, dan berita terkait.",
   alternates: { canonical: "/emiten" },

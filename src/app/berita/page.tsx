@@ -53,6 +53,7 @@ export async function generateMetadata({
       type: "website",
       locale: "id_ID",
       siteName: "Kartawarta",
+      url: canonical,
       images: [{ url: "/kartawarta-icon.png", width: 512, height: 512, alt: "Kartawarta" }],
     },
     alternates: { canonical },

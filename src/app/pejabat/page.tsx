@@ -7,7 +7,7 @@ import type { OfficialLevel, OfficialStatus } from "@prisma/client";
 export const revalidate = 600;
 
 export const metadata: Metadata = {
-  title: "Direktori Pejabat Publik — Bandung & Jawa Barat | Kartawarta",
+  title: "Direktori Pejabat Publik — Bandung & Jawa Barat",
   description:
     "Direktori pejabat publik daerah Bandung dan Jawa Barat: Walikota, Bupati, anggota DPRD, Kapolda, Kajati, Gubernur, dan pejabat lainnya. Profil, jabatan, dan berita terkait.",
   alternates: { canonical: "/pejabat" },

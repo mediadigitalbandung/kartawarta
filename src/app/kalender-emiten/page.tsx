@@ -15,7 +15,7 @@ import { prisma } from "@/lib/prisma";
 export const revalidate = 600; // 10-min ISR
 
 export const metadata: Metadata = {
-  title: "Kalender Emiten — Earnings, IPO, RUPS, Dividen | Kartawarta",
+  title: "Kalender Emiten — Earnings, IPO, RUPS, Dividen",
   description:
     "Jadwal lengkap event emiten Indonesia: release laporan keuangan kuartalan, IPO upcoming, RUPS, pengumuman dividen, stock split, rights issue.",
   openGraph: {

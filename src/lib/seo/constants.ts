@@ -14,7 +14,7 @@ export const TAG_META_OVERRIDES: Record<
   "bank-bjb": {
     title: "Bank BJB — Liputan Lengkap RUPST, Direksi & Kinerja",
     description:
-      "Liputan terverifikasi Kartawarta tentang Bank BJB: RUPST 2025, jajaran direksi & komisaris, dividen, kinerja keuangan, dan kerja sama strategis Bank Pembangunan Daerah Jawa Barat dan Banten.",
+      "Liputan terbaru Bank BJB dari Kartawarta: RUPST, susunan direksi & komisaris, dividen, kinerja keuangan, dan berita strategis Jabar.",
   },
 };
 
