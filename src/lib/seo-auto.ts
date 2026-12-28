@@ -11,6 +11,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { submitUrlToGoogle } from "./seo/google-indexing";
 import { pingIndexNow } from "./seo/indexnow";
+import { generateSorotanIfMissing } from "./seo/sorotan-generator";
 import { publishArticleToSocial, autoRenderReelIfEnabled } from "./social/orchestrator";
 import { purgeCache } from "./cloudflare/purge";
 import { invalidateCachePrefix } from "./cache";
@@ -239,11 +240,11 @@ export async function onArticlePublished(
     ),
   ]);
 
-  // Best-effort, non-blocking: auto-generate an Instagram Reel draft when
-  // `autoPublishReels` is enabled. Kept OUT of the awaited Promise.allSettled
-  // above because the ffmpeg render takes ~10-30s and must never delay the
-  // article publish response. The render updates its own SocialPost row.
+  // Best-effort, non-blocking: ensure every published article receives all
+  // 10 Sorotan angles, and auto-generate an Instagram Reel draft when enabled.
+  // Kept OUT of the awaited Promise.allSettled above so publish latency stays low.
   if (resolvedId) {
+    void generateSorotanIfMissing(resolvedId);
     void autoRenderReelIfEnabled(resolvedId);
   }
 
