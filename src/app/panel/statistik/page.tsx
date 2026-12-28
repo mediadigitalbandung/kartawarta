@@ -162,8 +162,8 @@ function ymd(d: Date) {
   return d.toISOString().slice(0, 10);
 }
 
-function formatNumber(n: number) {
-  return n.toLocaleString("id-ID");
+function formatNumber(n: number | null | undefined) {
+  return (typeof n === "number" && Number.isFinite(n) ? n : 0).toLocaleString("id-ID");
 }
 
 function formatBytes(n: number) {
@@ -819,8 +819,17 @@ function GA4Tab({ from, to }: { from: string; to: string }) {
         `/api/stats/google-analytics?from=${from}&to=${to}`,
       );
       const json = await res.json();
-      setData(json.data);
-      if (!json.success) setError(json.error || null);
+      const payload = json.data?.data ?? json.data;
+      const partialErr = json.data?._partialError ?? payload?._error;
+      if (!json.success) {
+        setData(null);
+        setError(json.error || "Gagal memuat data GA4");
+      } else if (partialErr) {
+        setData(null);
+        setError(partialErr);
+      } else {
+        setData(payload ?? null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memuat");
     } finally {
@@ -975,8 +984,17 @@ function GSCTab({ from, to }: { from: string; to: string }) {
         `/api/stats/google-search?from=${from}&to=${to}`,
       );
       const json = await res.json();
-      setData(json.data);
-      if (!json.success) setError(json.error || null);
+      const payload = json.data?.data ?? json.data;
+      const partialErr = json.data?._partialError ?? payload?._error;
+      if (!json.success) {
+        setData(null);
+        setError(json.error || "Gagal memuat data Search Console");
+      } else if (partialErr) {
+        setData(null);
+        setError(partialErr);
+      } else {
+        setData(payload ?? null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memuat");
     } finally {
@@ -1183,8 +1201,17 @@ function CloudflareTab({ from, to }: { from: string; to: string }) {
         `/api/stats/cloudflare?from=${from}&to=${to}`,
       );
       const json = await res.json();
-      setData(json.data);
-      if (!json.success) setError(json.error || null);
+      const payload = json.data?.data ?? json.data;
+      const partialErr = json.data?._partialError ?? payload?._error;
+      if (!json.success) {
+        setData(null);
+        setError(json.error || "Gagal memuat data Cloudflare");
+      } else if (partialErr) {
+        setData(null);
+        setError(partialErr);
+      } else {
+        setData(payload ?? null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memuat");
     } finally {
