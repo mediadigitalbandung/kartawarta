@@ -19,6 +19,7 @@ import { decryptSecret } from "@/lib/crypto-secrets";
 
 const GA4_SCOPE = "https://www.googleapis.com/auth/analytics.readonly";
 const CACHE_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_GA4_PROPERTY_ID = "571795814";
 
 function withTimeout<T>(p: Promise<T>, ms = 15000, label = "TIMEOUT"): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -129,7 +130,7 @@ async function getPropertyId(override?: string): Promise<string | null> {
   }
   const env = process.env.GA4_PROPERTY_ID;
   if (env && env.trim().length > 0) return env.trim();
-  return null;
+  return DEFAULT_GA4_PROPERTY_ID;
 }
 
 // ---------- Fallback ----------
