@@ -121,6 +121,22 @@ describe("generateSocialCaption", () => {
     expect(result).toContain("Judul");
   });
 
+  it("deduplicates hashtags case-insensitively and caps Instagram hashtags at 30", async () => {
+    mockCallAI.mockResolvedValue({
+      text: "[CAPTION]\nRingkasan singkat.\n\n[HASHTAGS]\n#Bandung #Extra1 #Extra2 #Extra3",
+    });
+    const manyTags = Array.from({ length: 35 }, (_, i) => `Tag${i + 1}`);
+    const result = await generateSocialCaption({
+      article: makeArticle(),
+      platform: "INSTAGRAM",
+      hashtags: ["bandung", ...manyTags],
+    });
+    const matches = result.match(/#[A-Za-z0-9_]+/g) || [];
+    expect(matches.length).toBeLessThanOrEqual(30);
+    const lowerSet = new Set(matches.map((m) => m.toLowerCase()));
+    expect(lowerSet.size).toBe(matches.length);
+  });
+
   it("formats Threads captions with only title and link, completely omitting summary and hashtags", async () => {
     const result = await generateSocialCaption({
       article: makeArticle(),

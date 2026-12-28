@@ -217,10 +217,20 @@ Aturan:
     ...aiHashtags,
   ];
 
-  const tagsList = combinedTagsList
-    .map(normalizeHashtag)
-    .filter((t): t is string => Boolean(t));
-  const tags = Array.from(new Set(tagsList)).join(" ");
+  // Deduplicate case-insensitively and enforce Instagram's hard 30-hashtag cap
+  // (exceeding 30 hashtags triggers Meta Graph API error 36004).
+  const seenTags = new Set<string>();
+  const tagsList: string[] = [];
+  for (const raw of combinedTagsList) {
+    const normalized = normalizeHashtag(raw);
+    if (!normalized) continue;
+    const key = normalized.toLowerCase();
+    if (seenTags.has(key)) continue;
+    seenTags.add(key);
+    tagsList.push(normalized);
+  }
+  const maxHashtags = platform === "INSTAGRAM" ? 30 : Infinity;
+  const tags = tagsList.slice(0, maxHashtags).join(" ");
 
   // Resolve placeholders in the custom template
   const resolvedCaption = template

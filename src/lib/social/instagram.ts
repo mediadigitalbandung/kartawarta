@@ -43,6 +43,8 @@ function mapErrorCode(code?: number): string {
       return "Rate limit reached or temporary block (code 9). Meta says: User is performing too many actions. Please stop posting and wait a few hours to 24 hours for Meta to reset the limit.";
     case 4:
       return "Application request limit reached (code 4). Meta is rate-limiting the app. Please wait 15-30 minutes for the limit to reset, or check that your Meta App is set to Live Mode.";
+    case 36004:
+      return "Caption violates Instagram limit (code 36004): max 2,200 chars, max 30 hashtags, max 20 mentions.";
     default:
       return code ? `Meta Graph error code ${code}` : "Unknown Meta Graph error";
   }
@@ -135,16 +137,15 @@ export class InstagramPublisher {
       while (retries > 0 && !statusFinished) {
         await new Promise((resolve) => setTimeout(resolve, delayMs));
 
-        // Workaround for Meta Graph API regression (May 23, 2026): Hitting /{container-id} directly
-        // with a Page Access Token returns an unexpected "Authorization Error" (code 100, subcode 33).
-        // Using the root query with ?ids={container-id} successfully bypasses this permissions bug!
-        const statusUrl = `${GRAPH_BASE}/?ids=${encodeURIComponent(createRes.id)}&fields=status_code&access_token=${encodeURIComponent(accessToken)}`;
+        // Poll container status directly. The legacy /?ids= workaround is
+        // deprecated in Graph API v26.0+ and returns HTTP 400 / code 100.
+        const statusUrl = `${GRAPH_BASE}/${encodeURIComponent(createRes.id)}?fields=status_code&access_token=${encodeURIComponent(accessToken)}`;
         try {
-          const statusRes = await graphRequest<Record<string, { status_code?: string }>>(statusUrl, {
+          const statusRes = await graphRequest<{ status_code?: string }>(statusUrl, {
             method: "GET",
           });
           
-          const code = statusRes?.[createRes.id]?.status_code;
+          const code = statusRes?.status_code;
           console.log(`[instagram] Polled container ${createRes.id} status_code: ${code} (retries left: ${retries - 1})`);
           
           if (code === "FINISHED") {
