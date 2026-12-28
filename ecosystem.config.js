@@ -27,7 +27,7 @@ module.exports = {
       instances: isCluster ? "max" : 1,
       autorestart: true,
       watch: false,
-      max_memory_restart: "800M",
+      max_memory_restart: "1500M",
       env: {
         NODE_ENV: "production",
         PORT: "3000",

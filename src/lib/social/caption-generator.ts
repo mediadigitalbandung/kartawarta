@@ -62,8 +62,12 @@ function targetLengthHint(platform: Platform): string {
   }
 }
 
-function enforceMaxLength(text: string, platform: Platform): string {
-  const max = CAPTION_MAX_LENGTH[platform];
+function enforceMaxLength(text: string, platform: Platform, maxOverride?: number): string {
+  const platformMax = CAPTION_MAX_LENGTH[platform];
+  const max =
+    typeof maxOverride === "number" && Number.isFinite(maxOverride) && maxOverride > 0
+      ? Math.min(Math.floor(maxOverride), platformMax)
+      : platformMax;
   if (text.length <= max) return text;
   // Truncate at a word boundary, leave room for ellipsis.
   const cut = text.slice(0, Math.max(10, max - 3));
@@ -104,6 +108,10 @@ export interface GenerateCaptionOptions {
   hashtags?: string[];
   cta?: string;
   includeLink?: boolean; // default true
+  /** Optional cap on hashtag count (Instagram is always hard-capped at 30). */
+  maxHashtags?: number;
+  /** Optional cap on caption length (always hard-capped at CAPTION_MAX_LENGTH[platform]). */
+  maxLength?: number;
 }
 
 import { prisma } from "@/lib/prisma";
@@ -116,7 +124,7 @@ import { prisma } from "@/lib/prisma";
 export async function generateSocialCaption(
   opts: GenerateCaptionOptions,
 ): Promise<string> {
-  const { article, platform, hashtags = [], cta } = opts;
+  const { article, platform, hashtags = [], cta, maxHashtags, maxLength } = opts;
   const includeLink = opts.includeLink !== false;
   const link = (includeLink && article.slug) ? `${SITE_URL.replace(/\/+$/, "")}/berita/${article.slug}` : "";
 
@@ -229,8 +237,12 @@ Aturan:
     seenTags.add(key);
     tagsList.push(normalized);
   }
-  const maxHashtags = platform === "INSTAGRAM" ? 30 : Infinity;
-  const tags = tagsList.slice(0, maxHashtags).join(" ");
+  const hardCap = platform === "INSTAGRAM" ? 30 : Infinity;
+  const effectiveMaxTags =
+    typeof maxHashtags === "number" && Number.isFinite(maxHashtags) && maxHashtags > 0
+      ? Math.min(Math.floor(maxHashtags), hardCap)
+      : hardCap;
+  const tags = tagsList.slice(0, effectiveMaxTags).join(" ");
 
   // Resolve placeholders in the custom template
   const resolvedCaption = template
@@ -243,5 +255,5 @@ Aturan:
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-  return enforceMaxLength(resolvedCaption, platform);
+  return enforceMaxLength(resolvedCaption, platform, maxLength);
 }

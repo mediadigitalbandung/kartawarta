@@ -137,6 +137,22 @@ describe("generateSocialCaption", () => {
     expect(lowerSet.size).toBe(matches.length);
   });
 
+  it("honors custom maxHashtags and maxLength options", async () => {
+    mockCallAI.mockResolvedValue({
+      text: "[CAPTION]\n" + "Kata ".repeat(80) + "\n\n[HASHTAGS]\n#Satu #Dua #Tiga",
+    });
+    const result = await generateSocialCaption({
+      article: makeArticle(),
+      platform: "INSTAGRAM",
+      hashtags: ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8"],
+      maxHashtags: 5,
+      maxLength: 200,
+    });
+    expect(result.length).toBeLessThanOrEqual(200);
+    const matches = result.match(/#[A-Za-z0-9_]+/g) || [];
+    expect(matches.length).toBeLessThanOrEqual(5);
+  });
+
   it("formats Threads captions with only title and link, completely omitting summary and hashtags", async () => {
     const result = await generateSocialCaption({
       article: makeArticle(),

@@ -28,6 +28,7 @@ import type {
   ThreadsSettings,
 } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { decryptSecret } from "@/lib/crypto-secrets";
 import { generateReelQuotes } from "./ai-caption";
 import { generateSocialCaption } from "./caption-generator";
 import {
@@ -75,7 +76,7 @@ export function sanitizeSocialImageUrl(urlStr: string): string {
 
 const SITE_URL = (() => {
   const raw = process.env.NEXT_PUBLIC_APP_URL || "https://kartawarta.com";
-  return sanitizeSocialImageUrl(raw);
+  return sanitizeSocialImageUrl(raw).replace(/\/+$/, "");
 })();
 
 export interface OrchestratorPlatformResult {
@@ -109,14 +110,14 @@ async function getOrCreateInstagramSettings(): Promise<InstagramSettings> {
   if (!row) {
     row = await prisma.instagramSettings.create({ data: { id: "global" } });
   }
-  return row;
+  return row.accessToken ? { ...row, accessToken: decryptSecret(row.accessToken) } : row;
 }
 async function getOrCreateFacebookSettings(): Promise<FacebookSettings> {
   let row = await prisma.facebookSettings.findUnique({ where: { id: "global" } });
   if (!row) {
     row = await prisma.facebookSettings.create({ data: { id: "global" } });
   }
-  return row;
+  return row.accessToken ? { ...row, accessToken: decryptSecret(row.accessToken) } : row;
 }
 
 async function getOrCreateThreadsSettings(): Promise<ThreadsSettings> {
@@ -124,7 +125,7 @@ async function getOrCreateThreadsSettings(): Promise<ThreadsSettings> {
   if (!row) {
     row = await prisma.threadsSettings.create({ data: { id: "global" } });
   }
-  return row;
+  return row.accessToken ? { ...row, accessToken: decryptSecret(row.accessToken) } : row;
 }
 
 export async function getAllSocialSettings(): Promise<{
@@ -274,13 +275,21 @@ async function runPlatform(
     try {
       const defaultTags = parseHashtags(global.defaultHashtags);
       const articleTags = article.tags ? article.tags.map((t) => t.name) : [];
-      const combinedTags = Array.from(new Set([...defaultTags, ...articleTags]));
+      // Prioritize article-specific tags before broad defaults so hashtag caps
+      // keep the most relevant tags for each story.
+      const combinedTags = Array.from(new Set([...articleTags, ...defaultTags]));
 
       caption = await generateSocialCaption({
         article,
         platform,
         hashtags: combinedTags,
         cta: global.defaultCTA || undefined,
+        ...(platform === "INSTAGRAM"
+          ? {
+              maxHashtags: Math.min(Math.max(1, ig.hashtagCount || 15), 30),
+              maxLength: Math.min(Math.max(100, ig.captionMaxLen || 2200), 2200),
+            }
+          : {}),
       });
     } catch (err) {
       caption = `${article.title}. ${article.excerpt || ""}`.trim();
@@ -508,6 +517,31 @@ export async function publishArticleToSocial(
     const gate = shouldPublishToPlatform(platform, article, global, platformEnabled);
     if (!gate.publish) {
       results.push({ platform, status: "SKIPPED", note: gate.reason, isStory: target.isStory });
+      continue;
+    }
+
+    // Idempotency guard: avoid double-publishing the same article + platform + slot
+    // when an article is edited or re-triggered.
+    const existingPublished = await prisma.socialPost.findFirst({
+      where: {
+        articleId: article.id,
+        platform,
+        mediaKind: "IMAGE",
+        status: "PUBLISHED",
+        ...(target.isStory
+          ? { imageUrl: { contains: "/api/og/story" } }
+          : { NOT: { imageUrl: { contains: "/api/og/story" } } }),
+      },
+      select: { id: true, externalId: true },
+    });
+    if (existingPublished) {
+      results.push({
+        platform,
+        postId: existingPublished.id,
+        status: "SKIPPED",
+        note: `already published (${existingPublished.externalId || existingPublished.id})`,
+        isStory: target.isStory,
+      });
       continue;
     }
 
@@ -854,7 +888,7 @@ export async function renderReelForArticle(
   // so the HTTP caller returns immediately — otherwise nginx/Cloudflare time the
   // request out with a 504. The panel polls the PROCESSING row until it flips to
   // DRAFT/PUBLISHED/REJECTED.
-  void executeReelRender(post.id, article, global, input).catch((err) => {
+  void executeReelRender(post.id, article, global, ig, input).catch((err) => {
     console.error("[reel] background render failed", err);
   });
 
@@ -865,16 +899,19 @@ export async function renderReelForArticle(
 async function buildReelCaption(
   article: ArticleForPublish,
   global: SocialMediaSettings,
+  ig: InstagramSettings,
 ): Promise<string> {
   const defaultTags = parseHashtags(global.defaultHashtags);
   const articleTags = article.tags ? article.tags.map((t) => t.name) : [];
-  const combinedTags = Array.from(new Set([...defaultTags, ...articleTags]));
+  const combinedTags = Array.from(new Set([...articleTags, ...defaultTags]));
   try {
     return await generateSocialCaption({
       article,
       platform: "INSTAGRAM",
       hashtags: combinedTags,
       cta: global.defaultCTA || undefined,
+      maxHashtags: Math.min(Math.max(1, ig.hashtagCount || 15), 30),
+      maxLength: Math.min(Math.max(100, ig.captionMaxLen || 2200), 2200),
     });
   } catch {
     return `${article.title}. ${article.excerpt || ""}`.trim();
@@ -890,6 +927,7 @@ async function executeReelRender(
   postId: string,
   article: ArticleForPublish,
   global: SocialMediaSettings,
+  ig: InstagramSettings,
   input: RenderReelInput,
 ): Promise<void> {
   try {
@@ -897,7 +935,7 @@ async function executeReelRender(
     // under-post caption, generated in parallel.
     const [{ quotes }, caption] = await Promise.all([
       generateReelQuotes(article, 5),
-      buildReelCaption(article, global),
+      buildReelCaption(article, global, ig),
     ]);
 
     // Optional Indonesian voiceover (Gemini TTS). Synthesize each part in turn

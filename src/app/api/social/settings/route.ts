@@ -20,6 +20,7 @@ import {
   successResponse,
 } from "@/lib/api-utils";
 import { getAllSocialSettings } from "@/lib/social/orchestrator";
+import { encryptSecret } from "@/lib/crypto-secrets";
 
 export const dynamic = "force-dynamic";
 
@@ -169,7 +170,7 @@ async function prepareMetaUpdate<
     prepared.accessToken = null;
     prepared.tokenExpiresAt = tokenExpiresAt ? new Date(tokenExpiresAt) : null;
   } else if (isNewTokenValue(accessToken)) {
-    prepared.accessToken = accessToken;
+    prepared.accessToken = encryptSecret(accessToken);
     prepared.tokenExpiresAt = tokenExpiresAt
       ? new Date(tokenExpiresAt)
       : await getMetaTokenExpiry(accessToken);
@@ -241,7 +242,7 @@ export async function PUT(req: NextRequest) {
       if (data.botToken === null) {
         prepared.botToken = null;
       } else if (isNewTokenValue(data.botToken)) {
-        prepared.botToken = data.botToken;
+        prepared.botToken = encryptSecret(data.botToken);
       }
       const row = await prisma.telegramSettings.upsert({
         where: { id: "global" },

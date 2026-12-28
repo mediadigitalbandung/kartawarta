@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireRole, successResponse, errorResponse } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
+import { decryptSecret } from "@/lib/crypto-secrets";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export async function POST(req: NextRequest) {
       const igSettings = await prisma.instagramSettings.findUnique({
         where: { id: "global" },
       });
-      token = igSettings?.accessToken;
+      token = igSettings?.accessToken ? decryptSecret(igSettings.accessToken) : null;
     }
 
     if (!token) {

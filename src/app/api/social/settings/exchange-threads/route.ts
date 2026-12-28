@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { encryptSecret } from "@/lib/crypto-secrets";
 import {
   ApiError,
   errorResponse,
@@ -84,14 +85,14 @@ export async function POST(req: NextRequest) {
     const updatedSettings = await prisma.threadsSettings.upsert({
       where: { id: "global" },
       update: {
-        accessToken: longLivedToken,
+        accessToken: encryptSecret(longLivedToken),
         threadsUserId: String(threadsUserId),
         enabled: true,
         tokenExpiresAt: expiresAt,
       },
       create: {
         id: "global",
-        accessToken: longLivedToken,
+        accessToken: encryptSecret(longLivedToken),
         threadsUserId: String(threadsUserId),
         enabled: true,
         tokenExpiresAt: expiresAt,
