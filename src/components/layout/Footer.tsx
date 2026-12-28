@@ -17,6 +17,15 @@ const footerLinks = {
     { name: "Kode Etik", href: "/kode-etik" },
     { name: "Pedoman Media", href: "/pedoman-media" },
   ],
+  topik: [
+    { name: "Bank BJB", href: "/topik/bank-bjb" },
+    { name: "Persib Bandung", href: "/topik/persib-bandung" },
+    { name: "Bandung & Jawa Barat", href: "/topik/bandung-jawa-barat" },
+    { name: "Piala Dunia 2026", href: "/topik/piala-dunia-2026" },
+    { name: "Sepak Bola", href: "/topik/sepak-bola" },
+    { name: "Balap Motor & MotoGP", href: "/topik/balap-motor-motogp" },
+    { name: "Semua Topik →", href: "/topik" },
+  ],
   kontak: [
     { name: "Kontak Redaksi", href: "/kontak" },
     { name: "Siaran Langsung", href: "/live" },
@@ -101,13 +110,29 @@ export default function Footer({ dewanPersNumber }: { dewanPersNumber?: string }
             </div>
           </div>
 
-          {/* Tentang — shifted right */}
+          {/* Tentang + Topik Utama — shifted right */}
           <div className="md:col-span-3 md:col-start-7">
             <h4 id="footer-tentang-heading" className="mb-4 text-label-md font-semibold uppercase tracking-wider text-txt-muted">
               Tentang
             </h4>
             <ul className="space-y-3">
               {footerLinks.tentang.map((link) => (
+                <li key={link.href}>
+                  <Link
+                    href={link.href}
+                    className="text-body-md text-txt-secondary transition-colors duration-200 hover:text-primary"
+                  >
+                    {link.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+
+            <h4 id="footer-topik-heading" className="mb-4 mt-8 text-label-md font-semibold uppercase tracking-wider text-txt-muted">
+              Topik Utama
+            </h4>
+            <ul className="space-y-3">
+              {footerLinks.topik.map((link) => (
                 <li key={link.href}>
                   <Link
                     href={link.href}
