@@ -15,6 +15,7 @@ import PrintButton from "@/components/artikel/PrintButton";
 import ShareBar from "@/components/artikel/ShareBar";
 import { FeaturedImage } from "@/components/artikel/FeaturedImage";
 import { ArticleImageFallback } from "@/components/artikel/ArticleImageFallback";
+import ArticlePaginatedContent from "@/components/artikel/ArticlePaginatedContent";
 import Sidebar from "@/components/layout/Sidebar";
 import ArticleCard from "@/components/artikel/ArticleCard";
 import BannerAd, { SidebarAd, MultiplexAd } from "@/components/ads/BannerAd";
@@ -271,9 +272,8 @@ function splitContentIntoPages(html: string): string[] {
   return pages.length > 0 ? pages : [html];
 }
 
-export default async function ArticlePage({ params: paramsPromise, searchParams: searchParamsPromise }: { params: Promise<{ slug: string }>; searchParams: Promise<{ page?: string }> }) {
+export default async function ArticlePage({ params: paramsPromise }: { params: Promise<{ slug: string }> }) {
   const params = await paramsPromise;
-  const searchParams = await searchParamsPromise;
   const article = await getArticle(params.slug);
   if (!article) notFound();
 
@@ -429,11 +429,9 @@ export default async function ArticlePage({ params: paramsPromise, searchParams:
   // is checked against the full article length, not the per-page slice.
   // Pagination then naturally splits the article around the injected asides.
   const contentWithBacaJuga = injectBacaJuga(dedupedContent, inlineBacaJuga);
-  const contentPages = splitContentIntoPages(contentWithBacaJuga);
-  const totalPages = contentPages.length;
-  const currentPage = Math.min(Math.max(1, parseInt(searchParams.page || "1") || 1), totalPages);
-  // Inject ads per page (after pagination) so every page gets an ad in the middle
-  const sanitizedContent = injectInlineAds(contentPages[currentPage - 1] || contentWithBacaJuga);
+  const contentPages = splitContentIntoPages(contentWithBacaJuga).map((pageHtml) =>
+    injectInlineAds(pageHtml),
+  );
 
   // Use shared NewsArticle builder so publisher renders as NewsMediaOrganization
   // (Google News eligibility) and stays in sync with homepage organization JSON-LD.
@@ -645,70 +643,9 @@ export default async function ArticlePage({ params: paramsPromise, searchParams:
                 </div>
               )}
 
-              {/* Article content with inline ads */}
+              {/* Article content with inline ads and client-side pagination */}
               <ArticleImageFallback />
-              <div data-article-body className="mt-8 max-w-full overflow-hidden">
-                {sanitizedContent.includes(AD_PLACEHOLDER) ? (
-                  sanitizedContent.split(AD_PLACEHOLDER).map((chunk, i, arr) => (
-                    <div key={i}>
-                      <div
-                        className="article-content text-base sm:text-[17px] leading-[1.8] break-words text-justify"
-                        dangerouslySetInnerHTML={{ __html: chunk }}
-                      />
-                      {i < arr.length - 1 && (
-                        <div className="my-6 overflow-hidden">
-                          <BannerAd slot="IN_ARTICLE" noWrapper />
-                        </div>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <div
-                    className="article-content text-base sm:text-[17px] leading-[1.8] break-words text-justify"
-                    dangerouslySetInnerHTML={{ __html: sanitizedContent }}
-                  />
-                )}
-              </div>
-
-              {/* Page navigation */}
-              {totalPages > 1 && (
-                <div className="mt-8 flex flex-col gap-3 rounded-sm border border-border bg-surface-secondary p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="text-xs sm:text-sm text-txt-secondary">
-                    Halaman <span className="font-bold text-txt-primary">{currentPage}</span> dari <span className="font-bold text-txt-primary">{totalPages}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                    {currentPage > 1 && (
-                      <Link
-                        href={`/berita/${params.slug}?page=${currentPage - 1}`}
-                        className="btn-secondary px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm"
-                      >
-                        ← <span className="hidden sm:inline">Sebelumnya</span>
-                      </Link>
-                    )}
-                    {Array.from({ length: totalPages }, (_, i) => (
-                      <Link
-                        key={i + 1}
-                        href={`/berita/${params.slug}${i === 0 ? "" : `?page=${i + 1}`}`}
-                        className={`flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full text-xs sm:text-sm font-semibold transition-colors ${
-                          currentPage === i + 1
-                            ? "bg-primary text-white"
-                            : "hover:bg-surface-tertiary text-txt-secondary"
-                        }`}
-                      >
-                        {i + 1}
-                      </Link>
-                    ))}
-                    {currentPage < totalPages && (
-                      <Link
-                        href={`/berita/${params.slug}?page=${currentPage + 1}`}
-                        className="btn-primary px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm"
-                      >
-                        <span className="hidden sm:inline">Selanjutnya</span> →
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              )}
+              <ArticlePaginatedContent pages={contentPages} slug={params.slug} />
 
               {/* Ad — after content */}
               <div className="mt-8">
