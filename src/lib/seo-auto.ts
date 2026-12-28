@@ -16,7 +16,6 @@ import { purgeCache } from "./cloudflare/purge";
 import { invalidateCachePrefix } from "./cache";
 import { invalidateInternalStatsCache } from "./stats/internal";
 import { sendPushToSubscribers } from "./push/send";
-import { generateSorotanIfMissing } from "./seo/sorotan-generator";
 
 const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || "https://kartawarta.com";
 
@@ -223,10 +222,9 @@ export async function onArticlePublished(
     ...(categorySlug ? [`${SITE_URL}/kategori/${categorySlug}`] : []),
   ];
 
-  const [googleRes, indexNowRes, sorotanRes, socialRes, cloudflareRes, pushRes] = await Promise.allSettled([
+  const [googleRes, indexNowRes, socialRes, cloudflareRes, pushRes] = await Promise.allSettled([
     submitUrlToGoogle(url, "URL_UPDATED"),
     pingIndexNow(indexNowUrls),
-    resolvedId ? generateSorotanIfMissing(resolvedId) : Promise.resolve(),
     resolvedId ? publishArticleToSocial(resolvedId) : Promise.resolve({ results: [] }),
     purgeCache(purgeUrls),
     sendPushToSubscribers(
@@ -259,10 +257,7 @@ export async function onArticlePublished(
       indexNowRes.status === "fulfilled"
         ? { ok: indexNowRes.value.success, error: indexNowRes.value.error }
         : { ok: false, error: String(indexNowRes.reason) },
-    sorotan:
-      sorotanRes.status === "fulfilled"
-        ? { ok: true }
-        : { ok: false, error: String(sorotanRes.reason) },
+    sorotan: { ok: true },
     social:
       socialRes.status === "fulfilled"
         ? {

@@ -5,16 +5,15 @@ export default function robots(): MetadataRoute.Robots {
     process.env.NEXT_PUBLIC_APP_URL ||
     "https://kartawarta.com";
 
-  // Known AI-training / scraper crawlers we opt OUT of entirely. These are
-  // SEPARATE from search-engine indexing: Googlebot, Bingbot, and social
-  // link-preview fetchers (facebookexternalhit, Twitterbot, WhatsApp) are NOT
-  // listed, so Search + Google News + share previews are unaffected.
+  // Known AI-training / bulk scraper crawlers we opt OUT of entirely.
+  // Search/citation crawlers (OAI-SearchBot, ChatGPT-User, PerplexityBot),
+  // traditional search engines (Googlebot, Bingbot), and social link-preview
+  // fetchers (facebookexternalhit, Twitterbot, WhatsApp) are NOT listed here
+  // so Search, Google News, AI search citations, and share previews stay open.
   // Note: robots.txt is advisory — well-behaved bots obey it; the honeypot
   // (/api/trap) + rate limiting + Cloudflare handle the ones that don't.
   const aiScrapers = [
     "GPTBot",
-    "ChatGPT-User",
-    "OAI-SearchBot",
     "CCBot",
     "ClaudeBot",
     "anthropic-ai",
@@ -22,7 +21,6 @@ export default function robots(): MetadataRoute.Robots {
     "Google-Extended", // Google's AI-training crawler — NOT Googlebot/Search.
     "Bytespider",
     "Amazonbot",
-    "PerplexityBot",
     "Omgilibot",
     "Omgili",
     "Diffbot",
