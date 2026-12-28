@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { requireRole, successResponse, errorResponse, logAudit } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
@@ -185,6 +186,14 @@ export async function PUT(req: NextRequest) {
       update: { value: storedValue },
       create: { key: data.key, value: storedValue },
     });
+
+    if (data.key === "ga4_measurement_id") {
+      try {
+        revalidateTag("ga4-measurement-id", "max");
+      } catch {
+        /* non-fatal */
+      }
+    }
 
     // Never return the plaintext back to the client.
     const responseValue = isSensitiveKey(data.key)
