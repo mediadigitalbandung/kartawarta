@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   title: "Susunan Redaksi",
   description:
     "Susunan redaksi, legalitas, dan verifikasi Dewan Pers Kartawarta — media berita digital Bandung.",
+  alternates: { canonical: "/redaksi" },
 };
 
 export default async function RedaksiPage() {

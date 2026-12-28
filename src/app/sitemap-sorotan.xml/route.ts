@@ -8,7 +8,6 @@
  */
 
 export const dynamic = "force-dynamic";
-export const revalidate = 600;
 
 export async function GET() {
   const xml =
@@ -19,7 +18,7 @@ export async function GET() {
   return new Response(xml, {
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
-      "Cache-Control": "s-maxage=600, stale-while-revalidate=86400",
+      "Cache-Control": "public, s-maxage=600, stale-while-revalidate=86400",
     },
   });
 }

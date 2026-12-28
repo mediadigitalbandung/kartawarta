@@ -476,16 +476,16 @@ export default function SeoDashboardPage() {
             { name: "Twitter Cards", ok: true },
             { name: "Canonical URLs", ok: true },
             { name: "Google News Sitemap", ok: true },
-            { name: "IndexNow Auto-Ping", ok: true },
+            { name: "Google Indexing API", ok: indexing.googleIndexingEnabled },
+            { name: "IndexNow Auto-Ping", ok: indexing.indexNowEnabled },
             { name: "Auto SEO Title", ok: true },
             { name: "Auto Meta Description", ok: true },
             { name: "Breadcrumb Schema", ok: true },
             { name: "Search Console Verified", ok: true },
-            { name: "Publisher Center", ok: true },
             { name: "Cloudflare CDN", ok: true },
           ].map((f) => (
             <div key={f.name} className="flex items-center gap-2 rounded-lg bg-surface-secondary px-3 py-2.5 text-xs">
-              <CheckCircle size={12} className="text-green-500 shrink-0" />
+              <CheckCircle size={12} className={f.ok ? "text-green-500 shrink-0" : "text-txt-muted shrink-0 opacity-40"} />
               <span className="text-txt-primary font-medium">{f.name}</span>
             </div>
           ))}

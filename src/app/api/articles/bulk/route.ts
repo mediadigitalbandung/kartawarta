@@ -217,17 +217,23 @@ export async function POST(request: NextRequest) {
       // A non-superadmin (EDITOR/CHIEF_EDITOR reach this route) may bulk-delete
       // ONLY their own articles; other authors' ids are silently skipped.
       const isSuper = session.user.role === "SUPER_ADMIN";
-      const count = await prisma.$transaction(async (tx) => {
-        const deletable = isSuper
-          ? ids
-          : (
-              await tx.article.findMany({
-                where: { id: { in: ids }, authorId: session.user.id },
-                select: { id: true },
-              })
-            ).map((a) => a.id);
+      const { count, deletedPublished } = await prisma.$transaction(async (tx) => {
+        const deletableRows = await tx.article.findMany({
+          where: isSuper
+            ? { id: { in: ids } }
+            : { id: { in: ids }, authorId: session.user.id },
+          select: {
+            id: true,
+            slug: true,
+            status: true,
+            category: { select: { slug: true } },
+          },
+        });
+        const deletable = deletableRows.map((a) => a.id);
 
-        if (deletable.length === 0) return 0;
+        if (deletable.length === 0) return { count: 0, deletedPublished: [] };
+
+        const published = deletableRows.filter((a) => a.status === "PUBLISHED");
 
         // Delete related records first, then the articles themselves.
         await tx.source.deleteMany({ where: { articleId: { in: deletable } } });
@@ -236,8 +242,19 @@ export async function POST(request: NextRequest) {
         await tx.comment.deleteMany({ where: { articleId: { in: deletable } } });
         await tx.report.deleteMany({ where: { articleId: { in: deletable } } });
         const res = await tx.article.deleteMany({ where: { id: { in: deletable } } });
-        return res.count;
+        return { count: res.count, deletedPublished: published };
       });
+
+      // Notify search engines (Google URL_DELETED + IndexNow), purge Cloudflare
+      // cache, and drop in-process caches for every deleted published article.
+      for (const a of deletedPublished) {
+        onArticleUnpublished({
+          articleId: a.id,
+          slug: a.slug,
+          categorySlug: a.category?.slug ?? "",
+          permanent: true,
+        }).catch(() => {});
+      }
 
       await logAudit(
         session.user.id,

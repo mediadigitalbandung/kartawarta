@@ -17,7 +17,10 @@ Verifikasi sudah ada di kode (`<meta name="google-site-verification" content="aO
 4. Klik Verify
 5. Setelah verified, **submit sitemaps:**
    - `https://kartawarta.com/sitemap.xml`
-   - `https://kartawarta.com/news-sitemap.xml`
+   - `https://kartawarta.com/sitemap-news.xml` *(URL lama `/news-sitemap.xml` otomatis 301 ke sini)*
+   - `https://kartawarta.com/sitemap-glossary.xml`
+   - `https://kartawarta.com/sitemap-lokasi.xml`
+   *(Catatan: `/sorotan/*` sengaja di-`noindex` dan `sitemap-sorotan.xml` sengaja kosong — jangan disubmit.)*
 
 ---
 

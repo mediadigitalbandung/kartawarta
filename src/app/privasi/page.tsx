@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: "Kebijakan Privasi — Kartawarta",
   description:
     "Kebijakan privasi Kartawarta sesuai UU No. 27/2022 tentang Pelindungan Data Pribadi — informasi lengkap mengenai pengumpulan, penggunaan, retensi, dan hak subjek data.",
+  alternates: { canonical: "/privasi" },
 };
 
 const SECTION_HEADING =

@@ -13,6 +13,7 @@ export const metadata: Metadata = {
     title: "Siaran Langsung | Kartawarta",
     description: "Liputan langsung peristiwa terkini.",
   },
+  alternates: { canonical: "/live" },
 };
 
 type LiveBlogStatus = "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED";

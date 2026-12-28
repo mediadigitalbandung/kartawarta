@@ -31,36 +31,36 @@ function escapeXml(input: string): string {
 export async function GET() {
   const since = new Date(Date.now() - TWO_DAYS_MS);
 
-  // Google News rejects entries without an associated image. Filter at the
-  // query level so a flooding of publish-without-image articles doesn't
-  // contaminate the news sitemap with entries Google will silently drop
-  // (and that drag down our news submission credibility ratio).
+  // Google News sitemap: include only published articles from the last 48h
+  // that have a non-empty featuredImage.
   const articles = await prisma.article.findMany({
     where: {
       status: "PUBLISHED",
       publishedAt: { gte: since },
-      featuredImage: { not: null },
+      AND: [
+        { featuredImage: { not: null } },
+        { featuredImage: { not: "" } },
+      ],
     },
     select: {
       slug: true,
       title: true,
       publishedAt: true,
       featuredImage: true,
-      tags: { select: { name: true } },
     },
     orderBy: { publishedAt: "desc" },
     take: 1000,
   });
 
   const urls = articles
-    .filter((a) => a.publishedAt)
+    .filter((a) => a.publishedAt && a.featuredImage && a.featuredImage.trim().length > 0)
     .map((a) => {
       const loc = `${SITE_URL}/berita/${a.slug}`;
-      const keywords = a.tags.map((t) => t.name).join(", ");
       // featuredImage may be relative (/uploads/...) or absolute. Normalize.
-      const img = a.featuredImage!.startsWith("http")
-        ? a.featuredImage!
-        : `${SITE_URL}${a.featuredImage!.startsWith("/") ? "" : "/"}${a.featuredImage}`;
+      const imgRaw = a.featuredImage!.trim();
+      const img = imgRaw.startsWith("http")
+        ? imgRaw
+        : `${SITE_URL}${imgRaw.startsWith("/") ? "" : "/"}${imgRaw}`;
       return `  <url>
     <loc>${escapeXml(loc)}</loc>
     <news:news>
@@ -69,8 +69,7 @@ export async function GET() {
         <news:language>id</news:language>
       </news:publication>
       <news:publication_date>${a.publishedAt!.toISOString()}</news:publication_date>
-      <news:title>${escapeXml(a.title)}</news:title>${keywords ? `
-      <news:keywords>${escapeXml(keywords)}</news:keywords>` : ""}
+      <news:title>${escapeXml(a.title)}</news:title>
     </news:news>
     <image:image>
       <image:loc>${escapeXml(img)}</image:loc>

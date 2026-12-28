@@ -222,12 +222,12 @@ async function renderFallbackImage(): Promise<Buffer> {
 export async function GET(req: NextRequest) {
   try {
     const slug = req.nextUrl.searchParams.get("slug");
+    const customTitle = req.nextUrl.searchParams.get("title")?.trim();
+    const customType = req.nextUrl.searchParams.get("type")?.trim();
 
     let buffer: Buffer;
 
-    if (!slug) {
-      buffer = await renderFallbackImage();
-    } else {
+    if (slug) {
       const article = await prisma.article.findUnique({
         where: { slug },
         include: { category: true },
@@ -247,6 +247,24 @@ export async function GET(req: NextRequest) {
           .jpeg({ quality: 85 })
           .toBuffer();
       }
+    } else if (customTitle) {
+      const TYPE_BADGE: Record<string, string> = {
+        rangkuman: "RANGKUMAN",
+        lokasi: "LOKASI PENGADILAN",
+      };
+      const badge = (customType && TYPE_BADGE[customType.toLowerCase()]) || "KARTAWARTA";
+      const bg = await loadBackground(null);
+      const svg = buildSvgOverlay({
+        title: customTitle.slice(0, 140),
+        category: badge,
+        hasImage: false,
+      });
+      buffer = await sharp(bg)
+        .composite([{ input: Buffer.from(svg), top: 0, left: 0 }])
+        .jpeg({ quality: 85 })
+        .toBuffer();
+    } else {
+      buffer = await renderFallbackImage();
     }
 
     return new Response(new Uint8Array(buffer), {

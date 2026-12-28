@@ -6,7 +6,6 @@
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
-export const revalidate = 600; // 10 min
 
 const SITE_URL =
   process.env.NEXT_PUBLIC_APP_URL || "https://kartawarta.com";
@@ -51,7 +50,7 @@ export async function GET() {
   return new Response(xml, {
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
-      "Cache-Control": "s-maxage=600, stale-while-revalidate=86400",
+      "Cache-Control": "public, s-maxage=600, stale-while-revalidate=86400",
     },
   });
 }

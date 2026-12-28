@@ -22,10 +22,12 @@ if (!CRON_SECRET) {
 }
 
 let isTickRunning = false;
+let lastSeoSubmitAt = 0;
+const SEO_SUBMIT_INTERVAL_MS = 12 * 60 * 60 * 1000; // Every 12 hours
 
-async function pingCron(endpoint) {
+async function pingCron(endpoint, timeoutMs = 55_000) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 55_000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const url = `${APP_URL}${endpoint}`;
     const headers = { "Content-Type": "application/json" };
@@ -42,7 +44,7 @@ async function pingCron(endpoint) {
       console.error(`[cron-worker] ${endpoint} failed: HTTP ${res.status}`, json?.error || "");
       return;
     }
-    if (json.created > 0 || json.published > 0) {
+    if (json.created > 0 || json.published > 0 || json.articles?.processed > 0) {
       console.log(`[cron-worker] ${endpoint} processed:`, json.articles || json);
     }
   } catch (err) {
@@ -63,6 +65,10 @@ async function tick() {
     await pingCron("/api/cron/publish");
     await pingCron("/api/cron/auto-article");
     await pingCron("/api/cron/sorotan");
+    if (Date.now() - lastSeoSubmitAt >= SEO_SUBMIT_INTERVAL_MS) {
+      lastSeoSubmitAt = Date.now();
+      await pingCron("/api/cron/seo-submit", 120_000);
+    }
   } finally {
     isTickRunning = false;
   }

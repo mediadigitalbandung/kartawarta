@@ -7,6 +7,10 @@ import ArticleCard from "@/components/artikel/ArticleCard";
 import BannerAd from "@/components/ads/BannerAd";
 import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
+import {
+  MIN_INDEXABLE_TAG_ARTICLES,
+  TAG_META_OVERRIDES,
+} from "@/lib/seo/constants";
 
 const PER_PAGE = 12;
 
@@ -14,16 +18,6 @@ interface PageProps {
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ page?: string }>;
 }
-
-// High-priority tag overrides — hand-tuned meta for hub pages we want to push.
-// Keeps generic fallback for all other tags.
-const TAG_META_OVERRIDES: Record<string, { title: string; description: string }> = {
-  "bank-bjb": {
-    title: "Bank BJB — Liputan Lengkap RUPST, Direksi & Kinerja",
-    description:
-      "Liputan terverifikasi Kartawarta tentang Bank BJB: RUPST 2025, jajaran direksi & komisaris, dividen, kinerja keuangan, dan kerja sama strategis Bank Pembangunan Daerah Jawa Barat dan Banten.",
-  },
-};
 
 export async function generateMetadata({ params: paramsPromise, searchParams: searchParamsPromise }: PageProps): Promise<Metadata> {
   const params = await paramsPromise;
@@ -45,7 +39,6 @@ export async function generateMetadata({ params: paramsPromise, searchParams: se
   // (>= MIN_INDEXABLE_TAG_ARTICLES on page 1). Sparse/empty tags and every
   // paginated view (page > 1) are noindexed but still crawlable (follow) so
   // article links keep flowing. Hand-tuned override hubs stay indexable.
-  const MIN_INDEXABLE_TAG_ARTICLES = 5;
   const indexable = !!override || (page === 1 && articleCount >= MIN_INDEXABLE_TAG_ARTICLES);
   // Paginated views collapse onto the base tag canonical (no per-page canonical)
   // since they are no longer independently indexed.

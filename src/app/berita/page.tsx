@@ -28,6 +28,10 @@ export async function generateMetadata({
   const searchParams = await searchParamsPromise;
   const parsedPage = Number.parseInt(searchParams.page || "1", 10);
   const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+  const hasFilter =
+    Boolean(searchParams.q && searchParams.q.trim().length > 0) ||
+    Boolean(searchParams.category && searchParams.category !== "all") ||
+    Boolean(searchParams.sort && searchParams.sort !== "latest");
   const canonical = page > 1 ? `/berita?page=${page}` : "/berita";
   const titleSuffix = page > 1 ? ` — Halaman ${page}` : "";
 
@@ -35,10 +39,11 @@ export async function generateMetadata({
     title: `Semua Berita${titleSuffix}`,
     description:
       "Daftar berita terbaru dari Kartawarta — bisnis, ekonomi, pemerintahan, hukum, olahraga, hiburan, teknologi, dan peristiwa lokal di Bandung, Jawa Barat & Indonesia.",
-    // AdSense thin-content: index only page 1 of the archive. Paginated views
-    // (page > 1) are noindexed but crawlable so article links stay reachable.
+    // AdSense thin-content: index only the clean page-1 archive. Paginated
+    // views (page > 1) and filtered/search variants (?q=, ?category=, ?sort=)
+    // are noindexed but crawlable so article links stay reachable.
     robots:
-      page > 1
+      page > 1 || hasFilter
         ? { index: false, follow: true, googleBot: { index: false } }
         : undefined,
     openGraph: {

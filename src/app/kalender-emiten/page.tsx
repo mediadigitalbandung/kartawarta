@@ -23,6 +23,7 @@ export const metadata: Metadata = {
     description:
       "Jadwal lengkap event emiten: earnings, IPO, RUPS, dividen.",
   },
+  alternates: { canonical: "/kalender-emiten" },
 };
 
 const TYPE_META: Record<

@@ -376,9 +376,10 @@ export async function onArticleUnpublished(params: {
     ...(categorySlug ? [`${SITE_URL}/kategori/${categorySlug}`] : []),
   ];
 
-  // 3 + 4. Cloudflare purge + conditional Google URL_DELETED
-  const [cloudflareRes, googleRes] = await Promise.allSettled([
+  // 3 + 4 + 5. Cloudflare purge + IndexNow ping + conditional Google URL_DELETED
+  const [cloudflareRes, indexNowRes, googleRes] = await Promise.allSettled([
     purgeCache(purgeUrls),
+    pingIndexNow([url]),
     permanent
       ? submitUrlToGoogle(url, "URL_DELETED")
       : Promise.resolve(null),
@@ -399,6 +400,10 @@ export async function onArticleUnpublished(params: {
             cloudflareRes.status === "fulfilled"
               ? { ok: cloudflareRes.value.success, purgedCount: cloudflareRes.value.purgedCount }
               : { ok: false, error: String(cloudflareRes.reason) },
+          indexNow:
+            indexNowRes.status === "fulfilled"
+              ? { ok: indexNowRes.value.success, error: indexNowRes.value.error }
+              : { ok: false, error: String(indexNowRes.reason) },
           googleIndexing: permanent
             ? googleRes.status === "fulfilled"
               ? googleRes.value !== null

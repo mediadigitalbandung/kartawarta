@@ -1,6 +1,12 @@
 import { successResponse, errorResponse, requireRole } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
 import { getQuotaLimit } from "@/lib/seo/google-indexing";
+import {
+  INDEXABLE_TAG_OVERRIDE_SLUGS,
+  MAIN_SITEMAP_ARTICLE_LIMIT,
+  MIN_INDEXABLE_TAG_ARTICLES,
+  STATIC_SITEMAP_PATHS,
+} from "@/lib/seo/constants";
 
 export const dynamic = "force-dynamic";
 
@@ -63,10 +69,16 @@ export async function GET() {
       prisma.article.count({ where: { status: "PUBLISHED", seoTitle: { not: null }, seoDescription: { not: null } } }),
       prisma.article.count({ where: { status: "PUBLISHED", featuredImage: { not: null } } }),
       prisma.article.count({ where: { status: "PUBLISHED", excerpt: { not: null } } }),
-      prisma.category.count(),
-      prisma.tag.count(),
-      prisma.user.count({ where: { isActive: true } }),
-      prisma.glossary.count(),
+      prisma.category.count({ where: { articles: { some: { status: "PUBLISHED" } } } }),
+      prisma.tag.findMany({
+        where: { articles: { some: { status: "PUBLISHED" } } },
+        select: {
+          slug: true,
+          _count: { select: { articles: { where: { status: "PUBLISHED" } } } },
+        },
+      }),
+      prisma.user.count({ where: { isActive: true, articles: { some: { status: "PUBLISHED" } } } }),
+      prisma.glossary.count({ where: { isPublished: true } }),
       prisma.topic.count(),
       prisma.sorotan.count(),
       prisma.sorotan.count({ where: { indexStatus: "indexed" } }),
@@ -198,40 +210,41 @@ export async function GET() {
       };
     });
 
+    const overrideTagSet = new Set(INDEXABLE_TAG_OVERRIDE_SLUGS);
+    const indexableTags = tags.filter(
+      (t) =>
+        overrideTagSet.has(t.slug) ||
+        t._count.articles >= MIN_INDEXABLE_TAG_ARTICLES,
+    ).length;
+
     // ─────────────────── Sitemap counts ───────────────────
     // Mirrors what each route emits (see src/app/sitemap*.xml/route.ts).
-    // - sitemap.xml: published articles + categories + tags + topics + ~10 static
-    // - sitemap-news.xml: PUBLISHED articles in last 2 days only (Google News)
-    // - sitemap-glossary.xml: all Glossary
-    // - sitemap-sorotan.xml: all Sorotan
-    // - sitemap-lokasi.xml: ~30 location pages
+    // - sitemap.xml: static/hubs + non-empty categories + indexable tags +
+    //   active authors with published articles + published topics + articles
+    //   (up to MAIN_SITEMAP_ARTICLE_LIMIT).
+    // - sitemap-news.xml: PUBLISHED articles in last 2 days with non-empty image.
+    // - sitemap-glossary.xml: published Glossary items.
+    // - sitemap-sorotan.xml: intentionally empty (Sorotan is noindexed).
     const newsSitemapCutoff = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
-    // sitemap-news.xml (the canonical Google News sitemap) rejects entries
-    // without an image and filters `featuredImage: { not: null }`, so the
-    // panel count must apply the same filter — otherwise it overstates the
-    // real number of entries Google actually receives.
     const newsSitemapMatching = await prisma.article.count({
       where: {
         status: "PUBLISHED",
         publishedAt: { gte: newsSitemapCutoff },
-        featuredImage: { not: null },
+        AND: [
+          { featuredImage: { not: null } },
+          { featuredImage: { not: "" } },
+        ],
       },
     });
-    // sitemap-news.xml also caps emitted entries at take:1000, so apply the
-    // same ceiling — otherwise this would overstate on the (rare) day that
-    // >1000 image-bearing articles publish inside the 48h window.
     const newsSitemapCount = Math.min(newsSitemapMatching, 1000);
 
-    // Mirror sitemap.xml exactly: 11 static URLs, articles capped at take:1000,
-    // all categories + tags + active authors, and ONLY published topics.
-    const STATIC_SITEMAP_URLS = 11;
     const sitemapPages =
-      Math.min(publishedArticles, 1000) +
+      Math.min(publishedArticles, MAIN_SITEMAP_ARTICLE_LIMIT) +
       categories +
-      tags +
+      indexableTags +
       authors +
       publishedTopicCount +
-      STATIC_SITEMAP_URLS;
+      STATIC_SITEMAP_PATHS.length;
 
     return successResponse({
       overview: {
@@ -246,7 +259,7 @@ export async function GET() {
         sorotanTotal,
         sorotanIndexed,
         categories,
-        tags,
+        tags: indexableTags,
         topicCount,
         glossaryCount,
         sitemapPages,

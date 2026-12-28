@@ -38,6 +38,9 @@ export async function generateMetadata({ params: paramsPromise }: Props): Promis
       images: blog.coverImage ? [blog.coverImage] : undefined,
       type: "article",
     },
+    alternates: {
+      canonical: `/live/${params.slug}`,
+    },
     robots:
       blog.status === "SCHEDULED"
         ? { index: true, follow: true }
@@ -87,7 +90,7 @@ function buildJsonLd(blog: {
   author: { name: string };
   entries: Array<{ id: string; content: string; postedAt: Date }>;
 }) {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://kartawarta.com";
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://kartawarta.com";
   const liveEntry = blog.entries.map((e) => ({
     "@type": "BlogPosting",
     "@id": `${baseUrl}/live/${blog.slug}#${e.id}`,

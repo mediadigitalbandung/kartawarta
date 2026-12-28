@@ -10,6 +10,7 @@
  * Docs: https://developers.google.com/search/apis/indexing-api/v3/using-api
  */
 
+import { randomUUID } from "node:crypto";
 import { google } from "googleapis";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret } from "@/lib/crypto-secrets";
@@ -64,11 +65,29 @@ async function getDailyCount(): Promise<number> {
 }
 
 async function incrementDailyCount(): Promise<void> {
-  const current = await getDailyCount();
-  await prisma.systemSetting.upsert({
-    where: { key: QUOTA_KEY },
-    create: { key: QUOTA_KEY, value: String(current + 1) },
-    update: { value: String(current + 1) },
+  const today = new Date().toISOString().slice(0, 10);
+  await prisma.$transaction(async (tx) => {
+    const dateRow = await tx.systemSetting.findUnique({ where: { key: QUOTA_DATE_KEY } });
+    if (dateRow?.value !== today) {
+      await tx.systemSetting.upsert({
+        where: { key: QUOTA_DATE_KEY },
+        create: { key: QUOTA_DATE_KEY, value: today },
+        update: { value: today },
+      });
+      await tx.systemSetting.upsert({
+        where: { key: QUOTA_KEY },
+        create: { key: QUOTA_KEY, value: "1" },
+        update: { value: "1" },
+      });
+      return;
+    }
+    const newId = randomUUID();
+    await tx.$executeRaw`
+      INSERT INTO "system_settings" ("id", "key", "value")
+      VALUES (${newId}, ${QUOTA_KEY}, '1')
+      ON CONFLICT ("key") DO UPDATE
+      SET "value" = ((CASE WHEN "system_settings"."value" ~ '^[0-9]+$' THEN "system_settings"."value"::int ELSE 0 END) + 1)::text
+    `;
   });
 }
 

@@ -5,15 +5,23 @@
  * route handler so we can set deterministic Cache-Control headers for
  * Cloudflare (s-maxage=600 stale-while-revalidate=86400).
  *
- * Covers: static pages, categories, articles (latest 1000), tags,
- * authors, and topic cluster pages.
+ * Covers: static pages, evergreen hubs, non-empty categories, published
+ * articles (up to MAIN_SITEMAP_ARTICLE_LIMIT), indexable tags (>= 5 published
+ * articles or override), active authors with published articles, and published
+ * topic cluster pages.
  *
- * Next.js revalidates the RSC data every 600 s (10 min) matching
- * the s-maxage so Cloudflare and Next ISR stay in sync.
+ * Filtering rules are shared with page-level `robots` metadata via
+ * `src/lib/seo/constants.ts` so the sitemap never advertises noindexed URLs.
  */
 
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/utils";
+import {
+  INDEXABLE_TAG_OVERRIDE_SLUGS,
+  MAIN_SITEMAP_ARTICLE_LIMIT,
+  MIN_INDEXABLE_TAG_ARTICLES,
+  STATIC_SITEMAP_PATHS,
+} from "@/lib/seo/constants";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -55,48 +63,53 @@ function url(
 export async function GET() {
   const now = new Date();
 
-  // Static pages
-  const staticUrls = [
-    url(SITE_URL, now, "hourly", 1.0),
-    url(`${SITE_URL}/berita`, now, "hourly", 0.9),
-    url(`${SITE_URL}/tentang`, now, "monthly", 0.3),
-    url(`${SITE_URL}/redaksi`, now, "monthly", 0.3),
-    url(`${SITE_URL}/kontak`, now, "monthly", 0.3),
-    url(`${SITE_URL}/unduh`, now, "monthly", 0.6),
-    url(`${SITE_URL}/newsletter`, now, "monthly", 0.5),
-    url(`${SITE_URL}/privasi`, now, "yearly", 0.2),
-    url(`${SITE_URL}/syarat-ketentuan`, now, "yearly", 0.2),
-    url(`${SITE_URL}/kode-etik`, now, "yearly", 0.2),
-    url(`${SITE_URL}/pedoman-media`, now, "yearly", 0.2),
-  ];
+  // Static & evergreen hub pages
+  const staticUrls = STATIC_SITEMAP_PATHS.map((p) =>
+    url(`${SITE_URL}${p.path}`, now, p.changefreq, p.priority),
+  );
 
-  // Category pages
-  const categories = await prisma.category.findMany({ select: { slug: true } });
+  // Category pages — exclude empty categories (noindexed at page level)
+  const categories = await prisma.category.findMany({
+    where: { articles: { some: { status: "PUBLISHED" } } },
+    select: { slug: true },
+  });
   const categoryUrls = categories.map((c) =>
     url(`${SITE_URL}/kategori/${c.slug}`, now, "hourly", 0.8),
   );
 
-  // Published articles (latest 1000)
+  // Published articles (up to MAIN_SITEMAP_ARTICLE_LIMIT)
   const articles = await prisma.article.findMany({
     where: { status: "PUBLISHED" },
     select: { slug: true, updatedAt: true },
     orderBy: { publishedAt: "desc" },
-    take: 1000,
+    take: MAIN_SITEMAP_ARTICLE_LIMIT,
   });
   const articleUrls = articles.map((a) =>
     url(`${SITE_URL}/berita/${a.slug}`, a.updatedAt, "weekly", 0.6),
   );
 
-  // Tag pages — only tags that actually have published articles. Empty/sparse
-  // tags are thin content (AdSense) and are noindexed at the page level, so we
-  // must not advertise them in the sitemap either.
-  const tags = await prisma.tag.findMany({
+  // Tag pages — only tags that meet the page-level indexability threshold
+  // (>= MIN_INDEXABLE_TAG_ARTICLES published articles, or hand-tuned override).
+  // Prevents advertising thousands of noindexed thin tag hubs in the sitemap.
+  const tagsWithCount = await prisma.tag.findMany({
     where: { articles: { some: { status: "PUBLISHED" } } },
-    select: { slug: true },
+    select: {
+      slug: true,
+      _count: {
+        select: {
+          articles: { where: { status: "PUBLISHED" } },
+        },
+      },
+    },
   });
-  const tagUrls = tags.map((t) =>
-    url(`${SITE_URL}/tag/${t.slug}`, now, "daily", 0.5),
-  );
+  const overrideSet = new Set(INDEXABLE_TAG_OVERRIDE_SLUGS);
+  const tagUrls = tagsWithCount
+    .filter(
+      (t) =>
+        overrideSet.has(t.slug) ||
+        t._count.articles >= MIN_INDEXABLE_TAG_ARTICLES,
+    )
+    .map((t) => url(`${SITE_URL}/tag/${t.slug}`, now, "daily", 0.5));
 
   // Author pages — only real bylines (>= 1 published article). Excludes
   // system/auto-content accounts with empty profiles (thin content).
