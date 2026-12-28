@@ -120,6 +120,26 @@ const nextConfig = {
         destination: "/login",
         permanent: false,
       },
+      // Permanent 301 redirects for consolidated duplicate articles (SEO
+      // cannibalization cleanup). Archived in DB after redirects went live.
+      ...[
+        ["rupst-bank-bjb-2026-setujui-dividen-rp900-miliar-dan-perombakan-jajaran-direksi", "rupst-bank-bjb-2026-setujui-dividen-rp900-miliar-dan-susunan-direksi-baru"],
+        ["dua-tahun-berturut-turut-bank-bjb-jadi-bank-teraktif-bank-goes-to-school-ojk-edukasi-digelar-di-81-sekolah-05505b7c", "dua-tahun-berturut-turut-bank-bjb-jadi-bank-teraktif-bank-goes-to-school-ojk-edukasi-digelar-di-81-sekolah"],
+        ["igor-tolic-siapkan-evaluasi-persib-70-kali-tembus-area-pertahanan-psim-tetapi-gagal-cetak-gol-fef6eb3a", "igor-tolic-siapkan-evaluasi-persib-70-kali-tembus-area-pertahanan-psim-tetapi-gagal-cetak-gol"],
+        ["liverpool-imbang-1-1-kontra-hull-city-di-mkm-stadium-pada-hari-natal", "liverpool-imbang-1-1-kontra-hull-city-di-mkm-stadium-iraola-ungkap-evaluasi-pertandingan"],
+        ["belanda-vs-uzbekistan-2-1-dua-penalti-gakpo-dan-drama-kartu-merah-di-new-york", "belanda-vs-uzbekistan-2-1-dua-penalti-gakpo-dan-kartu-merah-warnai-laga-uji-coba"],
+        ["spmb-jabar-tahap-2-dibuka-kesempatan-terakhir-masuk-sekolah-negeri-9bf0507e", "spmb-jabar-tahap-2-dibuka-kesempatan-terakhir-masuk-sekolah-negeri"],
+        ["david-chau-pimpin-program-keuangan-mingguan-di-abc-news-australia-a25w3l", "david-chau-pimpin-program-keuangan-mingguan-di-abc-news-australia"],
+        ["david-chau-pimpin-diskusi-keuangan-rutin-di-abc-news-australia-c5acok", "david-chau-pimpin-diskusi-keuangan-rutin-di-abc-news-australia"],
+        ["kur-bank-bjb-2026-syarat-plafon-bunga-dan-cara-daftarnya-ec1491fd", "kur-bank-bjb-2026-syarat-plafon-bunga-dan-cara-daftarnya"],
+        ["harga-emas-antam-hari-ini-anjlok-rp24000-momen-beli-atau-tahan-dulu-5f3c3be0", "harga-emas-antam-hari-ini-anjlok-rp24000-momen-beli-atau-tahan-dulu"],
+        ["status-darurat-sampah-mengancam-bandung-2026-ini-strategi-pemkot-dan-tni-ad-hadapi-krisis-909cbf44", "status-darurat-sampah-mengancam-bandung-2026-ini-strategi-pemkot-dan-tni-ad-hadapi-krisis"],
+        ["dan-ziffer-pimpin-program-keuangan-mingguan-di-abc-news-australia-1tb0iv", "dan-ziffer-pimpin-program-keuangan-mingguan-di-abc-news-australia"],
+      ].map(([from, to]) => ({
+        source: `/berita/${from}`,
+        destination: `/berita/${to}`,
+        statusCode: 301,
+      })),
     ];
   },
 };
