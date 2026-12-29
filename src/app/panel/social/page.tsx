@@ -29,6 +29,7 @@ import {
   Play,
   Music,
   AlertTriangle,
+  ShieldCheck,
 } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -73,6 +74,111 @@ interface Category {
   slug: string;
 }
 
+interface AntiBanConfig {
+  enabled: boolean;
+  igMaxPerHour: number;
+  igMaxPerDay: number;
+  igMinGapMinutes: number;
+  fbMaxPerHour: number;
+  fbMaxPerDay: number;
+  fbMinGapMinutes: number;
+  threadsMaxPerHour: number;
+  threadsMaxPerDay: number;
+  threadsMinGapMinutes: number;
+  quietHoursEnabled: boolean;
+  quietStartHour: number;
+  quietEndHour: number;
+  actionOnLimit: "DRAFT" | "SKIP";
+}
+
+interface PlatformUsageInfo {
+  lastHour: number;
+  last24h: number;
+  lastPublishedAt: string | null;
+}
+
+const DEFAULT_ANTI_BAN_UI: AntiBanConfig = {
+  enabled: true,
+  igMaxPerHour: 5,
+  igMaxPerDay: 40,
+  igMinGapMinutes: 10,
+  fbMaxPerHour: 6,
+  fbMaxPerDay: 45,
+  fbMinGapMinutes: 10,
+  threadsMaxPerHour: 5,
+  threadsMaxPerDay: 30,
+  threadsMinGapMinutes: 10,
+  quietHoursEnabled: true,
+  quietStartHour: 23,
+  quietEndHour: 6,
+  actionOnLimit: "DRAFT",
+};
+
+const ANTI_BAN_PRESETS: Array<{
+  label: string;
+  desc: string;
+  values: Partial<AntiBanConfig>;
+}> = [
+  {
+    label: "Sangat Aman",
+    desc: "Akun baru / pemulihan",
+    values: {
+      enabled: true,
+      igMaxPerHour: 2,
+      igMaxPerDay: 15,
+      igMinGapMinutes: 25,
+      fbMaxPerHour: 3,
+      fbMaxPerDay: 20,
+      fbMinGapMinutes: 20,
+      threadsMaxPerHour: 2,
+      threadsMaxPerDay: 10,
+      threadsMinGapMinutes: 25,
+      quietHoursEnabled: true,
+      quietStartHour: 22,
+      quietEndHour: 6,
+      actionOnLimit: "DRAFT",
+    },
+  },
+  {
+    label: "Rekomendasi",
+    desc: "Aman untuk portal harian",
+    values: {
+      enabled: true,
+      igMaxPerHour: 5,
+      igMaxPerDay: 40,
+      igMinGapMinutes: 10,
+      fbMaxPerHour: 6,
+      fbMaxPerDay: 45,
+      fbMinGapMinutes: 10,
+      threadsMaxPerHour: 5,
+      threadsMaxPerDay: 30,
+      threadsMinGapMinutes: 10,
+      quietHoursEnabled: true,
+      quietStartHour: 23,
+      quietEndHour: 6,
+      actionOnLimit: "DRAFT",
+    },
+  },
+  {
+    label: "Agresif",
+    desc: "Hati-hati batas Meta",
+    values: {
+      enabled: true,
+      igMaxPerHour: 8,
+      igMaxPerDay: 48,
+      igMinGapMinutes: 5,
+      fbMaxPerHour: 10,
+      fbMaxPerDay: 60,
+      fbMinGapMinutes: 5,
+      threadsMaxPerHour: 8,
+      threadsMaxPerDay: 40,
+      threadsMinGapMinutes: 5,
+      quietHoursEnabled: false,
+      actionOnLimit: "DRAFT",
+    },
+  },
+];
+
 interface SocialSettings {
   global: {
     draftMode: boolean;
@@ -111,6 +217,8 @@ interface SocialSettings {
     enabled: boolean;
     tokenExpiresAt?: string | null;
   };
+  antiBan?: AntiBanConfig;
+  usage?: Record<"INSTAGRAM" | "FACEBOOK" | "THREADS", PlatformUsageInfo>;
 }
 
 const PLATFORM_ICONS: Record<Platform, React.ElementType> = {
@@ -2263,6 +2371,7 @@ function SettingsTab() {
   const [showThreadsToken, setShowThreadsToken] = useState(false);
   const [threadsAuthCode, setThreadsAuthCode] = useState("");
   const [exchangingThreadsCode, setExchangingThreadsCode] = useState(false);
+  const [antiBan, setAntiBan] = useState<AntiBanConfig>(DEFAULT_ANTI_BAN_UI);
 
 
   const [scanningAccounts, setScanningAccounts] = useState(false);
@@ -2357,6 +2466,7 @@ function SettingsTab() {
           threadsUserId: s.threads?.threadsUserId || "",
           enabled: s.threads?.enabled || false,
         });
+        setAntiBan({ ...DEFAULT_ANTI_BAN_UI, ...(s.antiBan || {}) });
       } else {
         setError(json.error || `HTTP error ${res.status}: Gagal memuat pengaturan.`);
         showError(json.error || "Gagal memuat pengaturan sosial media.");
@@ -2375,7 +2485,7 @@ function SettingsTab() {
   }, []);
 
   async function saveScope(
-    scope: "global" | "instagram" | "facebook" | "threads",
+    scope: "global" | "instagram" | "facebook" | "threads" | "antiBan",
     data: Record<string, unknown>,
   ) {
     try {
@@ -2727,6 +2837,297 @@ function SettingsTab() {
               <Save size={14} />
             )}
             Simpan Global
+          </button>
+        </div>
+      </div>
+
+      {/* Proteksi Anti-Ban & Batas Posting */}
+      <div className="rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] p-5 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+          <div>
+            <h3 className="text-base font-bold text-txt-primary flex items-center gap-2">
+              <ShieldCheck size={17} className="text-emerald-600" />
+              Proteksi Anti-Ban &amp; Batas Posting
+            </h3>
+            <p className="text-xs text-txt-muted mt-1 leading-relaxed">
+              Batasi frekuensi posting otomatis, beri jeda antar artikel, dan aktifkan jam tenang agar akun Instagram, Facebook, dan Threads aman dari pembatasan (Meta code 9 / spam filter).
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-2 rounded-md border border-stone-200 bg-stone-50/70 px-3 py-1.5 text-xs font-semibold text-txt-primary shrink-0 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={antiBan.enabled}
+              onChange={(e) => setAntiBan({ ...antiBan, enabled: e.target.checked })}
+              className="h-4 w-4 rounded border-border"
+            />
+            {antiBan.enabled ? "Proteksi Aktif" : "Proteksi Nonaktif"}
+          </label>
+        </div>
+
+        {/* Live usage strip */}
+        {settings.usage && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {(
+              [
+                {
+                  key: "INSTAGRAM" as const,
+                  label: "Instagram",
+                  dot: "bg-pink-500",
+                  maxH: antiBan.igMaxPerHour,
+                  maxD: antiBan.igMaxPerDay,
+                },
+                {
+                  key: "FACEBOOK" as const,
+                  label: "Facebook",
+                  dot: "bg-blue-600",
+                  maxH: antiBan.fbMaxPerHour,
+                  maxD: antiBan.fbMaxPerDay,
+                },
+                {
+                  key: "THREADS" as const,
+                  label: "Threads",
+                  dot: "bg-emerald-600",
+                  maxH: antiBan.threadsMaxPerHour,
+                  maxD: antiBan.threadsMaxPerDay,
+                },
+              ] as const
+            ).map((p) => {
+              const u = settings.usage?.[p.key] ?? { lastHour: 0, last24h: 0, lastPublishedAt: null };
+              const nearHour = u.lastHour >= p.maxH;
+              const nearDay = u.last24h >= p.maxD;
+              const warn = nearHour || nearDay;
+              return (
+                <div
+                  key={p.key}
+                  className={`rounded-md border px-3 py-2 text-xs ${
+                    warn
+                      ? "border-amber-200 bg-amber-50/70 text-amber-900"
+                      : "border-stone-200/80 bg-[#faf9f6] text-txt-secondary"
+                  }`}
+                >
+                  <div className="flex items-center justify-between font-semibold text-txt-primary mb-1">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className={`h-2 w-2 rounded-full ${p.dot}`} />
+                      {p.label}
+                    </span>
+                    {warn && (
+                      <span className="text-[10px] font-bold text-amber-700">Batas penuh</span>
+                    )}
+                  </div>
+                  <div className="tabular-nums text-[11px] text-txt-muted">
+                    {u.lastHour}/{p.maxH} per jam · {u.last24h}/{p.maxD} per 24 jam
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Presets */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-txt-secondary mr-1">Preset cepat:</span>
+          {ANTI_BAN_PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => setAntiBan({ ...antiBan, ...preset.values })}
+              className="rounded-md border border-stone-200 bg-white hover:bg-stone-50 px-3 py-1.5 text-left transition-colors"
+            >
+              <span className="block text-xs font-semibold text-txt-primary">{preset.label}</span>
+              <span className="block text-[10px] text-txt-muted">{preset.desc}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Per-platform limits */}
+        <div className={`grid grid-cols-1 md:grid-cols-3 gap-3.5 ${antiBan.enabled ? "" : "opacity-55"}`}>
+          {(
+            [
+              {
+                title: "Instagram",
+                badge: "bg-pink-50 text-pink-600",
+                hKey: "igMaxPerHour" as const,
+                dKey: "igMaxPerDay" as const,
+                gKey: "igMinGapMinutes" as const,
+              },
+              {
+                title: "Facebook",
+                badge: "bg-blue-50 text-blue-600",
+                hKey: "fbMaxPerHour" as const,
+                dKey: "fbMaxPerDay" as const,
+                gKey: "fbMinGapMinutes" as const,
+              },
+              {
+                title: "Threads",
+                badge: "bg-emerald-50 text-emerald-600",
+                hKey: "threadsMaxPerHour" as const,
+                dKey: "threadsMaxPerDay" as const,
+                gKey: "threadsMinGapMinutes" as const,
+              },
+            ] as const
+          ).map((item) => (
+            <div
+              key={item.title}
+              className="rounded-lg border border-stone-200/80 bg-[#faf9f6]/60 p-3.5 space-y-3"
+            >
+              <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold ${item.badge}`}>
+                {item.title}
+              </span>
+              <div className="space-y-2.5">
+                <div>
+                  <label className="block text-[11px] font-medium text-txt-secondary mb-1">
+                    Maksimal / jam
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    className="input w-full py-1.5 text-sm tabular-nums"
+                    value={antiBan[item.hKey]}
+                    onChange={(e) =>
+                      setAntiBan({
+                        ...antiBan,
+                        [item.hKey]: Math.max(1, Math.min(30, Number(e.target.value) || 1)),
+                      })
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-txt-secondary mb-1">
+                    Maksimal / 24 jam
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    className="input w-full py-1.5 text-sm tabular-nums"
+                    value={antiBan[item.dKey]}
+                    onChange={(e) =>
+                      setAntiBan({
+                        ...antiBan,
+                        [item.dKey]: Math.max(1, Math.min(100, Number(e.target.value) || 1)),
+                      })
+                    }
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-txt-secondary mb-1">
+                    Jeda minimum (menit)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={180}
+                    className="input w-full py-1.5 text-sm tabular-nums"
+                    value={antiBan[item.gKey]}
+                    onChange={(e) =>
+                      setAntiBan({
+                        ...antiBan,
+                        [item.gKey]: Math.max(0, Math.min(180, Number(e.target.value) || 0)),
+                      })
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Quiet hours & action on limit */}
+        <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 ${antiBan.enabled ? "" : "opacity-55"}`}>
+          <div className="rounded-lg border border-stone-200/80 bg-[#faf9f6]/60 p-3.5 space-y-2.5">
+            <label className="flex items-center gap-2 text-xs font-semibold text-txt-primary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={antiBan.quietHoursEnabled}
+                onChange={(e) =>
+                  setAntiBan({ ...antiBan, quietHoursEnabled: e.target.checked })
+                }
+                className="h-4 w-4 rounded border-border"
+              />
+              Aktifkan Jam Tenang (WIB)
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-medium text-txt-secondary mb-1">
+                  Mulai (jam 0–23)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  disabled={!antiBan.quietHoursEnabled}
+                  className="input w-full py-1.5 text-sm tabular-nums disabled:opacity-50"
+                  value={antiBan.quietStartHour}
+                  onChange={(e) =>
+                    setAntiBan({
+                      ...antiBan,
+                      quietStartHour: Math.max(0, Math.min(23, Number(e.target.value) || 0)),
+                    })
+                  }
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-txt-secondary mb-1">
+                  Selesai (jam 0–23)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  disabled={!antiBan.quietHoursEnabled}
+                  className="input w-full py-1.5 text-sm tabular-nums disabled:opacity-50"
+                  value={antiBan.quietEndHour}
+                  onChange={(e) =>
+                    setAntiBan({
+                      ...antiBan,
+                      quietEndHour: Math.max(0, Math.min(23, Number(e.target.value) || 0)),
+                    })
+                  }
+                />
+              </div>
+            </div>
+            <p className="text-[10px] text-txt-muted">
+              Contoh: 23 s/d 6 artinya tidak auto-post pukul 23:00–05:59 WIB.
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-stone-200/80 bg-[#faf9f6]/60 p-3.5 space-y-2.5">
+            <label className="block text-xs font-semibold text-txt-primary">
+              Saat batas tercapai / jam tenang
+            </label>
+            <select
+              value={antiBan.actionOnLimit}
+              onChange={(e) =>
+                setAntiBan({
+                  ...antiBan,
+                  actionOnLimit: e.target.value === "SKIP" ? "SKIP" : "DRAFT",
+                })
+              }
+              className="input w-full py-2 text-sm"
+            >
+              <option value="DRAFT">Simpan sebagai DRAFT (disarankan — bisa dikirim manual nanti)</option>
+              <option value="SKIP">Lewati (tidak membuat post)</option>
+            </select>
+            <p className="text-[10px] text-txt-muted leading-relaxed">
+              Dengan opsi DRAFT, artikel tetap tersimpan di antrean sosial media beserta alasan penahanan sehingga Anda bisa approve saat jam aman.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => saveScope("antiBan", { ...antiBan })}
+            disabled={saving === "antiBan"}
+            className="btn-primary flex items-center gap-2 rounded-md px-4 py-2 text-sm font-semibold disabled:opacity-50"
+          >
+            {saving === "antiBan" ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <Save size={14} />
+            )}
+            Simpan Anti-Ban
           </button>
         </div>
       </div>

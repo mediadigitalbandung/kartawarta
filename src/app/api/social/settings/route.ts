@@ -20,6 +20,12 @@ import {
   successResponse,
 } from "@/lib/api-utils";
 import { getAllSocialSettings } from "@/lib/social/orchestrator";
+import {
+  ANTI_BAN_SETTING_KEY,
+  getAntiBanSettings,
+  getSocialRateUsage,
+  type AntiBanSettings,
+} from "@/lib/social/anti-ban";
 import { encryptSecret } from "@/lib/crypto-secrets";
 
 export const dynamic = "force-dynamic";
@@ -62,7 +68,11 @@ async function getMetaTokenExpiry(token: string): Promise<Date | null> {
 export async function GET() {
   try {
     await requireRole(["SUPER_ADMIN"]);
-    const settings = await getAllSocialSettings();
+    const [settings, antiBan, usage] = await Promise.all([
+      getAllSocialSettings(),
+      getAntiBanSettings(),
+      getSocialRateUsage(),
+    ]);
 
     // Telegram lives in its own table; fetch separately and tolerate the table
     // not existing yet (pre-migration) by falling back to defaults.
@@ -96,6 +106,8 @@ export async function GET() {
         botToken: maskToken(telegram?.botToken),
         hasBotToken: Boolean(telegram?.botToken),
       },
+      antiBan,
+      usage,
     });
   } catch (err) {
     return errorResponse(err);
@@ -152,8 +164,25 @@ const threadsSchema = z.object({
   tokenExpiresAt: z.string().datetime().nullable().optional(),
 });
 
+const antiBanSchema = z.object({
+  enabled: z.boolean().optional(),
+  igMaxPerHour: z.number().int().min(1).max(30).optional(),
+  igMaxPerDay: z.number().int().min(1).max(100).optional(),
+  igMinGapMinutes: z.number().int().min(0).max(180).optional(),
+  fbMaxPerHour: z.number().int().min(1).max(30).optional(),
+  fbMaxPerDay: z.number().int().min(1).max(100).optional(),
+  fbMinGapMinutes: z.number().int().min(0).max(180).optional(),
+  threadsMaxPerHour: z.number().int().min(1).max(30).optional(),
+  threadsMaxPerDay: z.number().int().min(1).max(100).optional(),
+  threadsMinGapMinutes: z.number().int().min(0).max(180).optional(),
+  quietHoursEnabled: z.boolean().optional(),
+  quietStartHour: z.number().int().min(0).max(23).optional(),
+  quietEndHour: z.number().int().min(0).max(23).optional(),
+  actionOnLimit: z.enum(["DRAFT", "SKIP"]).optional(),
+});
+
 const putSchema = z.object({
-  scope: z.enum(["global", "instagram", "facebook", "threads", "telegram"]),
+  scope: z.enum(["global", "instagram", "facebook", "threads", "telegram", "antiBan"]),
   data: z.record(z.unknown()),
 });
 
@@ -255,6 +284,16 @@ export async function PUT(req: NextRequest) {
         botToken: maskToken(row.botToken),
         hasBotToken: Boolean(row.botToken),
       };
+    } else if (parsed.scope === "antiBan") {
+      const data = antiBanSchema.parse(parsed.data);
+      const current = await getAntiBanSettings();
+      const merged: AntiBanSettings = { ...current, ...data };
+      await prisma.systemSetting.upsert({
+        where: { key: ANTI_BAN_SETTING_KEY },
+        update: { value: JSON.stringify(merged) },
+        create: { key: ANTI_BAN_SETTING_KEY, value: JSON.stringify(merged) },
+      });
+      responseData = merged;
     } else {
       throw new ApiError("Unknown scope", 400);
     }
