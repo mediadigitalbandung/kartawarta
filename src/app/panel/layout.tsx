@@ -68,7 +68,7 @@ const menuGroups: MenuGroup[] = [
       { name: "Auto Artikel", href: "/panel/auto-artikel", icon: Bot, adminOnly: true },
       { name: "Material Artikel", href: "/panel/material-artikel", icon: Sparkles, editorOnly: true },
       { name: "Sumber Berita", href: "/panel/sumber-berita", icon: Globe },
-      { name: "Riwayat Review", href: "/panel/riwayat-review", icon: ClipboardCheck, adminOnly: true },
+      { name: "Riwayat Review", href: "/panel/riwayat-review", icon: ClipboardCheck, editorOnly: true },
     ],
   },
   {

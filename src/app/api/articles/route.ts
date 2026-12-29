@@ -83,21 +83,21 @@ export async function GET(request: NextRequest) {
     }
 
     let targetUserId: string | null = null;
-    // Only SUPER_ADMIN may list other users' articles in the CMS. Any other
-    // authenticated role calling non-PUBLISHED statuses (or mine=1) is
-    // strictly hard-scoped to their own authored articles (authorId === uid).
     let scopedViewerId: string | null = null;
+    let scopedViewerRole: string | null = null;
 
     if (status === "ALL") {
       const session = await requireAuth();
       if (!canViewAllArticles(session.user.role)) {
         scopedViewerId = session.user.id;
+        scopedViewerRole = session.user.role;
       }
     } else if (status === "PUBLISHED") {
       if (mine) {
         const session = await requireAuth();
         if (!canViewAllArticles(session.user.role)) {
           scopedViewerId = session.user.id;
+          scopedViewerRole = session.user.role;
         }
       }
       where.status = "PUBLISHED";
@@ -105,6 +105,7 @@ export async function GET(request: NextRequest) {
       const session = await requireAuth();
       if (!canViewAllArticles(session.user.role)) {
         scopedViewerId = session.user.id;
+        scopedViewerRole = session.user.role;
       }
       where.status = status;
     }
@@ -114,8 +115,17 @@ export async function GET(request: NextRequest) {
     }
 
     if (scopedViewerId) {
-      // Strict per-account isolation: ignore authorId & reviewedBy query params.
-      where.authorId = scopedViewerId;
+      // EDITOR sees own articles PLUS articles specifically assigned/designated to them.
+      // JOURNALIST (and any other non-editor) strictly sees only their own articles.
+      if (scopedViewerRole === "EDITOR" || scopedViewerRole === "CHIEF_EDITOR") {
+        where.OR = [
+          { authorId: scopedViewerId },
+          { assignedEditorId: scopedViewerId },
+          { reviewedBy: scopedViewerId },
+        ];
+      } else {
+        where.authorId = scopedViewerId;
+      }
     } else {
       if (authorId) {
         targetUserId = authorId;

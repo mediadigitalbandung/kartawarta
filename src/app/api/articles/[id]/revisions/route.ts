@@ -27,10 +27,15 @@ export async function GET(
       throw new ApiError("Artikel tidak ditemukan", 404);
     }
 
-    // Strictly scoped: only SUPER_ADMIN or the article's own author may view revisions.
+    // SUPER_ADMIN, the article's author, or an EDITOR assigned/reviewing this article may view revisions.
     const uid = session.user.id;
+    const isAssignedEditor =
+      (session.user.role === "EDITOR" || session.user.role === "CHIEF_EDITOR") &&
+      (article.assignedEditorId === uid || article.reviewedBy === uid);
     const canSee =
-      canViewAllArticles(session.user.role) || article.authorId === uid;
+      canViewAllArticles(session.user.role) ||
+      article.authorId === uid ||
+      isAssignedEditor;
     if (!canSee) {
       throw new ApiError("Artikel tidak ditemukan", 404);
     }

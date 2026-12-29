@@ -25,16 +25,28 @@ export async function POST(request: NextRequest) {
     const { action, ids } = bulkActionSchema.parse(body);
 
     const isSuper = session.user.role === "SUPER_ADMIN";
-    const ownerScope = isSuper ? {} : { authorId: session.user.id };
+    const isEditor = session.user.role === "EDITOR" || session.user.role === "CHIEF_EDITOR";
+    const editScope = isSuper
+      ? {}
+      : isEditor
+        ? {
+            OR: [
+              { authorId: session.user.id },
+              { assignedEditorId: session.user.id },
+              { reviewedBy: session.user.id },
+            ],
+          }
+        : { authorId: session.user.id };
+    const deleteScope = isSuper ? {} : { authorId: session.user.id };
 
     if (action === "archive") {
       const previouslyPublished = await prisma.article.findMany({
-        where: { id: { in: ids }, status: "PUBLISHED", ...ownerScope },
+        where: { id: { in: ids }, status: "PUBLISHED", ...editScope },
         select: { id: true, slug: true, category: { select: { slug: true } } },
       });
 
       const archRes = await prisma.article.updateMany({
-        where: { id: { in: ids }, ...ownerScope },
+        where: { id: { in: ids }, ...editScope },
         data: {
           status: "ARCHIVED",
           publishedAt: null,
@@ -75,7 +87,7 @@ export async function POST(request: NextRequest) {
         where: {
           id: { in: ids },
           status: { in: ["APPROVED", "DRAFT", "IN_REVIEW", "REJECTED"] },
-          ...ownerScope,
+          ...editScope,
         },
         select: {
           id: true,
@@ -220,7 +232,7 @@ export async function POST(request: NextRequest) {
       // Ownership scope: owner OR SUPER_ADMIN across all bulk actions.
       const { count, deletedPublished } = await prisma.$transaction(async (tx) => {
         const deletableRows = await tx.article.findMany({
-          where: { id: { in: ids }, ...ownerScope },
+          where: { id: { in: ids }, ...deleteScope },
           select: {
             id: true,
             slug: true,

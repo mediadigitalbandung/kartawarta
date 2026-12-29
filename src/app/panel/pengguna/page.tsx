@@ -41,12 +41,9 @@ interface User {
 }
 
 const roleLabels: Record<string, { label: string; color: string }> = {
-  SUPER_ADMIN: { label: "Super Admin", color: "bg-red-50 text-red-600" },
-  CHIEF_EDITOR: { label: "Editor Kepala", color: "bg-purple-50 text-purple-600" },
-  EDITOR: { label: "Editor", color: "bg-blue-50 text-blue-600" },
-  SENIOR_JOURNALIST: { label: "Jurnalis Senior", color: "bg-primary-light text-primary" },
-  JOURNALIST: { label: "Jurnalis", color: "bg-blue-50 text-blue-600" },
-  CONTRIBUTOR: { label: "Kontributor", color: "bg-surface-tertiary text-txt-secondary" },
+  SUPER_ADMIN: { label: "Super Admin", color: "bg-red-50 text-secondary" },
+  EDITOR: { label: "Editor", color: "bg-primary-light text-primary" },
+  JOURNALIST: { label: "Jurnalis", color: "bg-stone-100 text-stone-700" },
 };
 
 function formatDate(dateStr: string): string {

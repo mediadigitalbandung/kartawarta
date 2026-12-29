@@ -71,7 +71,7 @@ const createUserSchema = z.object({
   email: z.string().email("Email tidak valid"),
   password: z.string().min(8, "Password minimal 8 karakter"),
   name: z.string().min(2).max(100),
-  role: z.enum(["SUPER_ADMIN", "CHIEF_EDITOR", "EDITOR", "SENIOR_JOURNALIST", "JOURNALIST", "CONTRIBUTOR"]),
+  role: z.enum(["SUPER_ADMIN", "EDITOR", "JOURNALIST"]),
   specialization: z.string().optional(),
   bio: z.string().optional(),
   phone: z.string().optional(),

@@ -16,7 +16,7 @@ const updateUserSchema = z.object({
   name: z.string().min(2).max(100).optional(),
   email: z.string().email().transform((v) => v.toLowerCase().trim()).optional(),
   password: z.string().min(8).optional(),
-  role: z.enum(["SUPER_ADMIN", "CHIEF_EDITOR", "EDITOR", "SENIOR_JOURNALIST", "JOURNALIST", "CONTRIBUTOR"]).optional(),
+  role: z.enum(["SUPER_ADMIN", "EDITOR", "JOURNALIST"]).optional(),
   specialization: z.string().max(100).optional(),
   avatar: safeImageUrlSchema.nullable().optional(),
   isActive: z.boolean().optional(),

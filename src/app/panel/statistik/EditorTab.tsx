@@ -103,11 +103,13 @@ export default function EditorTab() {
       setLoading(true);
       setError(null);
 
-      // SUPER_ADMIN sees all articles; other roles strictly see only their own.
+      // SUPER_ADMIN sees all articles; EDITOR sees own + assigned/reviewed; JOURNALIST own only.
       const baseReviewUrl =
         userRole === "SUPER_ADMIN"
           ? `/api/articles?limit=100&status=ALL`
-          : `/api/articles?limit=100&status=ALL&authorId=${userId}&mine=1`;
+          : userRole === "EDITOR"
+            ? `/api/articles?limit=100&status=ALL&reviewedBy=${userId}`
+            : `/api/articles?limit=100&status=ALL&authorId=${userId}&mine=1`;
 
       const [firstReviewRes, sorotanRes] = await Promise.all([
         fetch(`${baseReviewUrl}&page=1`),

@@ -71,8 +71,13 @@ export async function GET(
     }
 
     const uid = session.user.id;
+    const isAssignedEditor =
+      (session.user.role === "EDITOR" || session.user.role === "CHIEF_EDITOR") &&
+      (article.assignedEditorId === uid || article.reviewedBy === uid);
     const canSee =
-      canViewAllArticles(session.user.role) || article.authorId === uid;
+      canViewAllArticles(session.user.role) ||
+      article.authorId === uid ||
+      isAssignedEditor;
     if (!canSee) {
       // 404 (not 403) so we don't reveal that the article exists.
       throw new ApiError("Artikel tidak ditemukan", 404);
@@ -133,11 +138,11 @@ export async function PUT(
     const isOwner = article.authorId === session.user.id;
     const isSuperAdmin = session.user.role === "SUPER_ADMIN";
     const isEditor = canApproveArticles(session.user.role);
-    const isAdmin =
-      session.user.role === "SUPER_ADMIN" ||
-      session.user.role === "CHIEF_EDITOR" ||
-      session.user.role === "EDITOR";
-    if (!isOwner && !isSuperAdmin) {
+    const isAssignedEditor =
+      (session.user.role === "EDITOR" || session.user.role === "CHIEF_EDITOR") &&
+      (article.assignedEditorId === session.user.id || article.reviewedBy === session.user.id);
+    const isAdmin = isSuperAdmin || isAssignedEditor || (isOwner && isEditor);
+    if (!isOwner && !isSuperAdmin && !isAssignedEditor) {
       throw new ApiError("Tidak memiliki akses untuk mengedit artikel ini", 403);
     }
 
@@ -900,13 +905,6 @@ export async function PATCH(
     const session = await requireAuth();
     const isSuperAdmin = session.user.role === "SUPER_ADMIN";
 
-    if (!isSuperAdmin) {
-      throw new ApiError("Hanya Super Admin yang dapat menugaskan editor", 403);
-    }
-
-    const body = await request.json();
-    const { assignedEditorId } = body;
-
     const article = await prisma.article.findUnique({
       where: { id: params.id },
     });
@@ -914,6 +912,14 @@ export async function PATCH(
     if (!article) {
       throw new ApiError("Artikel tidak ditemukan", 404);
     }
+
+    const isOwner = article.authorId === session.user.id;
+    if (!isSuperAdmin && !isOwner) {
+      throw new ApiError("Hanya Super Admin atau penulis artikel yang dapat menunjuk editor", 403);
+    }
+
+    const body = await request.json();
+    const { assignedEditorId } = body;
 
     // Validate that the assigned user exists and has editor role
     if (assignedEditorId) {
@@ -926,8 +932,8 @@ export async function PATCH(
         throw new ApiError("User tidak ditemukan", 404);
       }
 
-      if (!["EDITOR", "CHIEF_EDITOR"].includes(editor.role)) {
-        throw new ApiError("User yang ditugaskan harus memiliki role Editor atau Chief Editor", 400);
+      if (editor.role !== "EDITOR" && editor.role !== "SUPER_ADMIN") {
+        throw new ApiError("User yang ditugaskan harus memiliki role Editor", 400);
       }
 
       const updated = await prisma.article.update({

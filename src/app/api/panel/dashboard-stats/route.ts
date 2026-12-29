@@ -38,8 +38,21 @@ export async function GET() {
     const monthAgo = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
 
     const isSuperAdmin = role === "SUPER_ADMIN";
-    const articleScope = isSuperAdmin ? {} : { authorId: session.user.id };
-    const commentScope = isSuperAdmin ? {} : { article: { authorId: session.user.id } };
+    const isEditor = role === "EDITOR" || role === "CHIEF_EDITOR";
+    const articleScope = isSuperAdmin
+      ? {}
+      : isEditor
+        ? {
+            OR: [
+              { authorId: session.user.id },
+              { assignedEditorId: session.user.id },
+              { reviewedBy: session.user.id },
+            ],
+          }
+        : { authorId: session.user.id };
+    const commentScope = isSuperAdmin
+      ? {}
+      : { article: articleScope };
 
     // ─── Article + comment stats — scoped to own articles unless SUPER_ADMIN ───
     const [

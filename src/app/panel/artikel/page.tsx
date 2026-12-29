@@ -204,10 +204,13 @@ function ArtikelContent() {
       setLoading(true);
       setError(null);
 
-      // Non-SUPER_ADMIN accounts strictly see only their own articles.
+      // SUPER_ADMIN sees all; EDITOR sees own + assigned review tasks (enforced by API);
+      // JOURNALIST strictly sees only their own articles.
       let url = `/api/articles?page=${page}&limit=20&status=${filterStatus}`;
-      if (!isSuperAdmin) {
+      if (!isSuperAdmin && !isEditor) {
         url += `&authorId=${userId}&mine=1`;
+      } else if (!isSuperAdmin && isEditor && filterStatus === "PUBLISHED") {
+        url += `&mine=1`;
       }
       if (filterOrigin !== "all") {
         url += `&origin=${filterOrigin}`;
@@ -231,7 +234,7 @@ function ArtikelContent() {
     } finally {
       setLoading(false);
     }
-  }, [session?.user, isSuperAdmin, userId, page, filterStatus, filterOrigin, debouncedSearch]);
+  }, [session?.user, isSuperAdmin, isEditor, userId, page, filterStatus, filterOrigin, debouncedSearch]);
 
   useEffect(() => {
     fetchArticles();
@@ -590,7 +593,7 @@ function ArtikelContent() {
         <div>
           <h1 className="text-xl sm:text-3xl font-bold text-txt-primary">Artikel</h1>
           <p className="text-base text-txt-secondary">
-            {isSuperAdmin ? "Kelola semua artikel" : "Kelola artikel Anda"}
+            {isSuperAdmin ? "Kelola semua artikel" : isEditor ? "Artikel Anda & tugas review yang ditugaskan" : "Kelola artikel Anda"}
           </p>
         </div>
         <Link
