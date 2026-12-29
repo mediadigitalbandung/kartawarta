@@ -10,6 +10,7 @@ import Image from "next/image";
 import HeroCarousel from "@/components/slider/HeroCarousel";
 import PollingCarousel from "@/components/slider/PollingCarousel";
 import BannerAd, { SidebarAd, InlineAd, NativeAd } from "@/components/ads/BannerAd";
+import ProductShowcase from "@/components/products/ProductShowcase";
 import { Scale, Briefcase, Trophy, Film, Heart, Wheat, Cpu, Vote as VoteIcon, GraduationCap, Leaf, Compass, BookOpen, LucideIcon, ArrowRight, Clock, Eye, ChevronRight } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getCached } from "@/lib/cache";
@@ -678,6 +679,9 @@ export default async function HomePage() {
           </div>
         );
       })}
+
+      {/* UMKM & Business Support Showcase */}
+      <ProductShowcase />
 
       {/* AD: Footer */}
       <BannerAd size="leaderboard" slot="FOOTER" className="bg-surface" />

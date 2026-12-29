@@ -41,6 +41,7 @@ const footerLinks = {
     { name: "Pejabat", href: "/pejabat" },
     { name: "Kebijakan Privasi", href: "/privasi" },
     { name: "Syarat & Ketentuan", href: "/syarat-ketentuan" },
+    { name: "Produk & UMKM", href: "/produk" },
     { name: "Pasang Iklan", href: "/pasang-iklan" },
   ],
 };

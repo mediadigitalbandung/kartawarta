@@ -41,6 +41,7 @@ import {
   RadioTower,
   Layers,
   ExternalLink,
+  Store,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { roleLabelsMap, EDITOR_ROLES } from "@/lib/roles";
@@ -109,6 +110,7 @@ const menuGroups: MenuGroup[] = [
     items: [
       { name: "Redaksi", href: "/panel/redaksi", icon: Users, managementOnly: true },
       { name: "Pengguna", href: "/panel/pengguna", icon: Users, adminOnly: true },
+      { name: "Produk & UMKM", href: "/panel/produk", icon: Store, adminOnly: true },
       { name: "Iklan", href: "/panel/iklan", icon: Megaphone, managementOnly: true },
       { name: "Pengaturan", href: "/panel/pengaturan", icon: Settings, adminOnly: true },
       { name: "Dokumentasi", href: "/panel/dokumentasi", icon: BookOpen, adminOnly: true },
