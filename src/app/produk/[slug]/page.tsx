@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ExternalLink, MapPin, MessageCircle, Store } from "lucide-react";
+import { ArrowLeft, ExternalLink, MapPin, MessageCircle } from "lucide-react";
 import {
   buildWhatsappUrl,
   formatRupiah,
@@ -9,6 +9,7 @@ import {
   getProductByIdOrSlug,
 } from "@/lib/products";
 import ProductTrackLink from "@/components/products/ProductTrackLink";
+import ProductImageFrame from "@/components/products/ProductImageFrame";
 
 export const revalidate = 60;
 
@@ -62,23 +63,12 @@ export default async function ProdukDetailPage({
 
         <div className="grid gap-8 lg:grid-cols-12 border border-border bg-surface p-5 sm:p-8">
           <div className="lg:col-span-6">
-            <div className="relative aspect-[4/3] overflow-hidden bg-surface-secondary border border-border">
-              {product.imageUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={product.imageUrl}
-                  alt={product.name}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-on-surface-variant/30">
-                  <Store size={52} />
-                </div>
-              )}
-              <span className="absolute left-0 top-0 bg-primary px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white">
-                {product.category}
-              </span>
-            </div>
+            <ProductImageFrame
+              src={product.imageUrl}
+              alt={product.name}
+              category={product.category}
+              size="lg"
+            />
           </div>
 
           <div className="lg:col-span-6 flex flex-col">
@@ -146,15 +136,13 @@ export default async function ProdukDetailPage({
                   href={`/produk/${p.slug}`}
                   className="group border border-border bg-surface p-3 hover:border-primary/50 transition-colors"
                 >
-                  <div className="aspect-[4/3] overflow-hidden bg-surface-secondary mb-3">
-                    {p.imageUrl ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img src={p.imageUrl} alt={p.name} className="h-full w-full object-cover" />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-on-surface-variant/30">
-                        <Store size={28} />
-                      </div>
-                    )}
+                  <div className="mb-3">
+                    <ProductImageFrame
+                      src={p.imageUrl}
+                      alt={p.name}
+                      size="sm"
+                      showStamp={false}
+                    />
                   </div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-secondary truncate">
                     {p.businessName}

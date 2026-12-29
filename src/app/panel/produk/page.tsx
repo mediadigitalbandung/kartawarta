@@ -22,6 +22,7 @@ import {
   FileText,
 } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
+import ProductImageFrame from "@/components/products/ProductImageFrame";
 
 interface ProductItem {
   id: string;
@@ -413,30 +414,13 @@ export default function PanelProdukPage() {
               key={p.id}
               className="flex flex-col overflow-hidden rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)]"
             >
-              <div className="relative aspect-[4/3] bg-stone-100 overflow-hidden">
-                {p.imageUrl ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img src={p.imageUrl} alt={p.name} className="h-full w-full object-cover" />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-stone-300">
-                    <Store size={36} />
-                  </div>
-                )}
-                <div className="absolute left-2.5 top-2.5 flex gap-1.5">
-                  <span className="rounded-md bg-white/95 px-2 py-0.5 text-[10px] font-bold text-txt-primary shadow-sm">
-                    {p.category}
-                  </span>
-                  {p.isFeatured && (
-                    <span className="rounded-md bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
-                      Beranda
-                    </span>
-                  )}
-                </div>
-                {!p.isActive && (
-                  <span className="absolute right-2.5 top-2.5 rounded-md bg-stone-800/85 px-2 py-0.5 text-[10px] font-semibold text-white">
-                    Nonaktif
-                  </span>
-                )}
+              <div className="relative">
+                <ProductImageFrame
+                  src={p.imageUrl}
+                  alt={p.name}
+                  category={p.category}
+                  badgeRight={!p.isActive ? "Nonaktif" : p.isFeatured ? "Beranda" : undefined}
+                />
               </div>
 
               <div className="flex flex-1 flex-col p-4 space-y-2">
@@ -578,13 +562,14 @@ export default function PanelProdukPage() {
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-txt-secondary">Foto Produk</label>
                 <div className="flex items-center gap-3">
-                  <div className="h-20 w-24 shrink-0 overflow-hidden rounded-md border border-stone-200 bg-stone-100 flex items-center justify-center">
-                    {form.imageUrl ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img src={form.imageUrl} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      <Store size={22} className="text-stone-300" />
-                    )}
+                  <div className="w-32 shrink-0">
+                    <ProductImageFrame
+                      src={form.imageUrl}
+                      alt={form.name || "Preview"}
+                      category={form.category}
+                      size="sm"
+                      showStamp={false}
+                    />
                   </div>
                   <div className="flex-1 space-y-2">
                     <label className="btn-secondary inline-flex cursor-pointer items-center gap-1.5 text-xs">

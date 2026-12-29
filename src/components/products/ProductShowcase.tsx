@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ArrowRight, ExternalLink, MapPin, MessageCircle, Store } from "lucide-react";
+import { ArrowRight, ExternalLink, MapPin, MessageCircle } from "lucide-react";
 import {
   buildWhatsappUrl,
   formatRupiah,
   getActiveProducts,
 } from "@/lib/products";
 import ProductTrackLink from "./ProductTrackLink";
+import ProductImageFrame from "./ProductImageFrame";
 
 /**
  * Classic editorial homepage strip showcasing SUPER_ADMIN-curated UMKM &
@@ -48,25 +49,12 @@ export default async function ProductShowcase() {
                 key={p.id}
                 className="group flex flex-col border border-border bg-surface transition-colors hover:border-primary/50"
               >
-                <Link
-                  href={`/produk/${p.slug}`}
-                  className="relative block aspect-[4/3] overflow-hidden bg-surface-secondary"
-                >
-                  {p.imageUrl ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={p.imageUrl}
-                      alt={p.name}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-on-surface-variant/30">
-                      <Store size={36} />
-                    </div>
-                  )}
-                  <span className="absolute left-0 top-0 bg-primary px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
-                    {p.category}
-                  </span>
+                <Link href={`/produk/${p.slug}`} className="block">
+                  <ProductImageFrame
+                    src={p.imageUrl}
+                    alt={p.name}
+                    category={p.category}
+                  />
                 </Link>
 
                 <div className="flex flex-1 flex-col p-4">
