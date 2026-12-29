@@ -236,7 +236,38 @@ export async function POST(req: NextRequest) {
       // best-effort — never fail the cron on filesystem cleanup
     }
 
-    const summary = { auditLogPurged, pollVoteAnonymized, contactPurged, reportPurged, subscriberIpAnonymized, clipJobsPurged, orphanMediaDeleted, reelFilesDeleted, perplexityImagesDeleted, tiktokVideosDeleted };
+    // 11. Delete orphaned framed product hero images (public/uploads/product-heroes)
+    //     older than 30 days no longer referenced by any Article.featuredImage.
+    let productHeroesDeleted = 0;
+    try {
+      const dir = path.join(process.cwd(), "public", "uploads", "product-heroes");
+      const files = await readdir(dir).catch(() => [] as string[]);
+      if (files.length) {
+        const rows = await prisma.article.findMany({
+          where: { featuredImage: { contains: "/uploads/product-heroes/" } },
+          select: { featuredImage: true },
+        });
+        const referenced = new Set(
+          rows
+            .map((r) => r.featuredImage?.split("/").pop())
+            .filter((v): v is string => Boolean(v)),
+        );
+        const cutoff = subDays(now, 30).getTime();
+        for (const f of files) {
+          if (referenced.has(f)) continue;
+          const full = path.join(dir, f);
+          const st = await stat(full).catch(() => null);
+          if (st && st.isFile() && st.mtimeMs < cutoff) {
+            await unlink(full).catch(() => {});
+            productHeroesDeleted++;
+          }
+        }
+      }
+    } catch {
+      // best-effort — never fail the cron on filesystem cleanup
+    }
+
+    const summary = { auditLogPurged, pollVoteAnonymized, contactPurged, reportPurged, subscriberIpAnonymized, clipJobsPurged, orphanMediaDeleted, reelFilesDeleted, perplexityImagesDeleted, tiktokVideosDeleted, productHeroesDeleted };
 
     // Audit the purge itself using a system sentinel. The logAudit helper requires
     // a valid userId FK — find the first SUPER_ADMIN to attach it to. If none
