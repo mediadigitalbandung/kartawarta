@@ -354,14 +354,11 @@ export function canApproveArticles(role: Role): boolean {
   return EDITOR_ROLES.includes(role);
 }
 
-// Editors+ (SUPER_ADMIN, CHIEF_EDITOR, EDITOR) may VIEW every article — the
-// panel list, a single article, and its revisions — for newsroom oversight.
-// Creators (journalist/contributor) stay scoped to their own articles plus the
-// ones assigned/directed to them (authorId | reviewedBy | assignedEditorId).
-// VIEW-only: edit/publish/delete rights are still enforced separately by the
-// article workflow, so widening visibility does not grant mutation.
+// Only SUPER_ADMIN may VIEW every article across all accounts in the CMS.
+// Every other role (including CHIEF_EDITOR and EDITOR) is strictly scoped to
+// their own authored articles (authorId === session.user.id).
 export function canViewAllArticles(role: Role): boolean {
-  return EDITOR_ROLES.includes(role);
+  return role === "SUPER_ADMIN";
 }
 
 export function canWriteArticles(role: Role): boolean {

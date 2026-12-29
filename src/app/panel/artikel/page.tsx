@@ -159,6 +159,7 @@ function ArtikelContent() {
   const userId = session?.user?.id || "";
   const isEditor = EDITOR_ROLES.includes(userRole);
   const isCreator = CREATOR_ROLES.includes(userRole);
+  const isSuperAdmin = userRole === "SUPER_ADMIN";
 
   const [articles, setArticles] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
@@ -203,10 +204,10 @@ function ArtikelContent() {
       setLoading(true);
       setError(null);
 
-      // Creators only see their own articles
+      // Non-SUPER_ADMIN accounts strictly see only their own articles.
       let url = `/api/articles?page=${page}&limit=20&status=${filterStatus}`;
-      if (isCreator) {
-        url += `&authorId=${userId}`;
+      if (!isSuperAdmin) {
+        url += `&authorId=${userId}&mine=1`;
       }
       if (filterOrigin !== "all") {
         url += `&origin=${filterOrigin}`;
@@ -230,7 +231,7 @@ function ArtikelContent() {
     } finally {
       setLoading(false);
     }
-  }, [session?.user, isCreator, userId, page, filterStatus, filterOrigin, debouncedSearch]);
+  }, [session?.user, isSuperAdmin, userId, page, filterStatus, filterOrigin, debouncedSearch]);
 
   useEffect(() => {
     fetchArticles();
@@ -589,7 +590,7 @@ function ArtikelContent() {
         <div>
           <h1 className="text-xl sm:text-3xl font-bold text-txt-primary">Artikel</h1>
           <p className="text-base text-txt-secondary">
-            {isCreator ? "Kelola artikel Anda" : "Kelola semua artikel"}
+            {isSuperAdmin ? "Kelola semua artikel" : "Kelola artikel Anda"}
           </p>
         </div>
         <Link
@@ -667,7 +668,7 @@ function ArtikelContent() {
               Sumber foto
             </button>
           )}
-          {(userRole === "SUPER_ADMIN" || userRole === "CHIEF_EDITOR") && (
+          {userRole === "SUPER_ADMIN" && (
             <button
               onClick={handleFixMissingImages}
               disabled={generatingMissingImages}
@@ -688,7 +689,7 @@ function ArtikelContent() {
             <Download size={13} />
             Export CSV
           </button>
-          {(userRole === "SUPER_ADMIN" || userRole === "CHIEF_EDITOR") && (
+          {userRole === "SUPER_ADMIN" && (
             <Link
               href="/panel/artikel/duplikat"
               className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700 whitespace-nowrap hover:bg-stone-50 transition-colors"

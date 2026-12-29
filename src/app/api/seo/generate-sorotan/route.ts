@@ -35,10 +35,14 @@ const bodySchema = z.object({
 
 export async function GET() {
   try {
-    await requireRole(["SUPER_ADMIN", "CHIEF_EDITOR", "EDITOR"]);
+    const session = await requireRole(["SUPER_ADMIN", "CHIEF_EDITOR", "EDITOR"]);
+    const ownerScope =
+      session.user.role === "SUPER_ADMIN" ? {} : { authorId: session.user.id };
     const [totalPublished, missingCount] = await Promise.all([
-      prisma.article.count({ where: { status: "PUBLISHED" } }),
-      prisma.article.count({ where: { status: "PUBLISHED", sorotan: { none: {} } } }),
+      prisma.article.count({ where: { status: "PUBLISHED", ...ownerScope } }),
+      prisma.article.count({
+        where: { status: "PUBLISHED", sorotan: { none: {} }, ...ownerScope },
+      }),
     ]);
     return successResponse({
       totalPublished,
@@ -53,16 +57,27 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const session = await requireRole(["SUPER_ADMIN", "CHIEF_EDITOR", "EDITOR"]);
+    const isSuperAdmin = session.user.role === "SUPER_ADMIN";
+    const ownerScope = isSuperAdmin ? {} : { authorId: session.user.id };
     const body = await req.json().catch(() => ({}));
     const { articleIds, limit, mode = "missing" } = bodySchema.parse(body ?? {});
 
     let targets: string[] = articleIds ?? [];
 
-    if (targets.length === 0) {
+    if (targets.length > 0 && !isSuperAdmin) {
+      // Prevent generating Sorotan for another user's articles.
+      const owned = await prisma.article.findMany({
+        where: { id: { in: targets }, authorId: session.user.id },
+        select: { id: true },
+      });
+      targets = owned.map((o) => o.id);
+    }
+
+    if (targets.length === 0 && !articleIds?.length) {
       const cap = limit ?? 5;
       if (mode === "missing") {
         const missing = await prisma.article.findMany({
-          where: { status: "PUBLISHED", sorotan: { none: {} } },
+          where: { status: "PUBLISHED", sorotan: { none: {} }, ...ownerScope },
           select: { id: true },
           orderBy: { publishedAt: "desc" },
           take: cap,
@@ -70,7 +85,7 @@ export async function POST(req: NextRequest) {
         targets = missing.map((c) => c.id);
       } else {
         const candidates = await prisma.article.findMany({
-          where: { status: "PUBLISHED" },
+          where: { status: "PUBLISHED", ...ownerScope },
           select: {
             id: true,
             _count: { select: { sorotan: true } },

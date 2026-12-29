@@ -68,7 +68,7 @@ const menuGroups: MenuGroup[] = [
       { name: "Auto Artikel", href: "/panel/auto-artikel", icon: Bot, adminOnly: true },
       { name: "Material Artikel", href: "/panel/material-artikel", icon: Sparkles, editorOnly: true },
       { name: "Sumber Berita", href: "/panel/sumber-berita", icon: Globe },
-      { name: "Riwayat Review", href: "/panel/riwayat-review", icon: ClipboardCheck, editorOnly: true },
+      { name: "Riwayat Review", href: "/panel/riwayat-review", icon: ClipboardCheck, adminOnly: true },
     ],
   },
   {
@@ -97,9 +97,9 @@ const menuGroups: MenuGroup[] = [
   {
     label: "Analitik & Audit",
     items: [
-      { name: "Analytics", href: "/panel/analytics", icon: BarChart3, managementOnly: true },
+      { name: "Analytics", href: "/panel/analytics", icon: BarChart3, adminOnly: true },
       { name: "Statistik", href: "/panel/statistik", icon: TrendingUp },
-      { name: "SEO", href: "/panel/seo", icon: Search, managementOnly: true },
+      { name: "SEO", href: "/panel/seo", icon: Search, adminOnly: true },
       { name: "Laporan", href: "/panel/laporan", icon: Flag, editorOnly: true },
       { name: "Aktivitas", href: "/panel/aktivitas", icon: History, adminOnly: true },
     ],

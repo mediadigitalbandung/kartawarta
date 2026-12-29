@@ -37,10 +37,11 @@ export async function GET() {
     const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
     const monthAgo = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
 
-    // ─── Article + comment stats — for EVERY editor (accurate DB counts) ─────
-    // Previously editors derived these from `fetchedArticles.length`
-    // (/api/articles?limit=200, capped at 200 → wrong once the DB has >200
-    // articles). Now counted straight from prisma and shared with all editors.
+    const isSuperAdmin = role === "SUPER_ADMIN";
+    const articleScope = isSuperAdmin ? {} : { authorId: session.user.id };
+    const commentScope = isSuperAdmin ? {} : { article: { authorId: session.user.id } };
+
+    // ─── Article + comment stats — scoped to own articles unless SUPER_ADMIN ───
     const [
       articleTotalAll,
       articleDraft,
@@ -56,37 +57,35 @@ export async function GET() {
       totalComments,
       pendingComments,
     ] = await Promise.all([
-      prisma.article.count(),
-      prisma.article.count({ where: { status: "DRAFT" } }),
-      prisma.article.count({ where: { status: "IN_REVIEW" } }),
-      prisma.article.count({ where: { status: "APPROVED" } }),
-      prisma.article.count({ where: { status: "PUBLISHED" } }),
-      prisma.article.count({ where: { status: "REJECTED" } }),
+      prisma.article.count({ where: articleScope }),
+      prisma.article.count({ where: { status: "DRAFT", ...articleScope } }),
+      prisma.article.count({ where: { status: "IN_REVIEW", ...articleScope } }),
+      prisma.article.count({ where: { status: "APPROVED", ...articleScope } }),
+      prisma.article.count({ where: { status: "PUBLISHED", ...articleScope } }),
+      prisma.article.count({ where: { status: "REJECTED", ...articleScope } }),
       prisma.article.count({
-        where: { status: "APPROVED", scheduledAt: { not: null, gte: now } },
+        where: { status: "APPROVED", scheduledAt: { not: null, gte: now }, ...articleScope },
       }),
       prisma.article.aggregate({
-        where: { status: "PUBLISHED" },
+        where: { status: "PUBLISHED", ...articleScope },
         _sum: { viewCount: true },
       }),
       prisma.article.count({
-        where: { status: "PUBLISHED", publishedAt: { gte: today, lt: tomorrow } },
+        where: { status: "PUBLISHED", publishedAt: { gte: today, lt: tomorrow }, ...articleScope },
       }),
       prisma.article.aggregate({
-        where: { status: "PUBLISHED", publishedAt: { gte: today, lt: tomorrow } },
+        where: { status: "PUBLISHED", publishedAt: { gte: today, lt: tomorrow }, ...articleScope },
         _sum: { viewCount: true },
       }),
-      // Truly "approved today": reviewed (approved, not rejected) within today.
-      // reviewedAt is stamped on approve/reject; an approval lands the article
-      // in APPROVED then later PUBLISHED, so count those two statuses.
       prisma.article.count({
         where: {
           reviewedAt: { gte: today, lt: tomorrow },
           status: { in: ["APPROVED", "PUBLISHED"] },
+          ...articleScope,
         },
       }),
-      prisma.comment.count(),
-      prisma.comment.count({ where: { isApproved: false } }),
+      prisma.comment.count({ where: commentScope }),
+      prisma.comment.count({ where: { isApproved: false, ...commentScope } }),
     ]);
 
     const editorPayload = {

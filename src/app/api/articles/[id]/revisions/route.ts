@@ -27,14 +27,10 @@ export async function GET(
       throw new ApiError("Artikel tidak ditemukan", 404);
     }
 
-    // Same scope as the article itself: editors+ (canViewAllArticles), the
-    // author, the assigned editor or the reviewer may read its revision history.
+    // Strictly scoped: only SUPER_ADMIN or the article's own author may view revisions.
     const uid = session.user.id;
     const canSee =
-      canViewAllArticles(session.user.role) ||
-      article.authorId === uid ||
-      article.reviewedBy === uid ||
-      article.assignedEditorId === uid;
+      canViewAllArticles(session.user.role) || article.authorId === uid;
     if (!canSee) {
       throw new ApiError("Artikel tidak ditemukan", 404);
     }

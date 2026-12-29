@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   try {
-    await requireRole(["SUPER_ADMIN", "CHIEF_EDITOR"]);
+    await requireRole(["SUPER_ADMIN"]);
 
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());

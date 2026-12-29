@@ -26,10 +26,13 @@ export async function GET(req: NextRequest) {
     const search = (searchParams.get("search") || "").trim();
     const sorotanStatus = searchParams.get("sorotanStatus");
     const onlyWithSorotan = searchParams.get("onlyWithSorotan") !== "false";
+    const isSuperAdmin = session.user.role === "SUPER_ADMIN";
     const scope = searchParams.get("scope");
+    // Only SUPER_ADMIN may view other authors' Sorotan; everyone else is hard-scoped.
+    const filterByMe = !isSuperAdmin || scope === "me";
 
     const where: Record<string, unknown> = { status: "PUBLISHED" };
-    if (scope === "me") where.authorId = session.user.id;
+    if (filterByMe) where.authorId = session.user.id;
     if (search) where.title = { contains: search, mode: "insensitive" };
 
     if (sorotanStatus === "none") {
@@ -37,7 +40,7 @@ export async function GET(req: NextRequest) {
     } else if (sorotanStatus === "complete" || sorotanStatus === "partial") {
       where.sorotan = { some: {} };
     } else if (sorotanStatus === "all") {
-      // all published articles
+      // all published articles within scope
     } else if (onlyWithSorotan) {
       where.sorotan = { some: {} };
     }
@@ -66,7 +69,7 @@ export async function GET(req: NextRequest) {
       const total = filtered.length;
       const paginated = filtered.slice((page - 1) * limit, page * limit);
       const totalSorotan = await prisma.sorotan.count(
-        scope === "me"
+        filterByMe
           ? { where: { article: { authorId: session.user.id } } }
           : undefined,
       );
@@ -97,7 +100,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.article.count({ where }),
       prisma.sorotan.count(
-        scope === "me"
+        filterByMe
           ? { where: { article: { authorId: session.user.id } } }
           : undefined,
       ),

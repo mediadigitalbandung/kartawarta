@@ -829,9 +829,10 @@ export default function DashboardPage() {
         setLoading(true);
         setError(null);
 
-        const baseArticlesUrl = isCreator
-          ? `/api/articles?limit=100&status=ALL&authorId=${userId}`
-          : `/api/articles?limit=100&status=ALL`;
+        // Non-SUPER_ADMIN accounts strictly load only their own articles.
+        const baseArticlesUrl = isAdmin
+          ? `/api/articles?limit=100&status=ALL`
+          : `/api/articles?limit=100&status=ALL&authorId=${userId}&mine=1`;
 
         const fetches: Promise<Response>[] = [
           fetch(`${baseArticlesUrl}&page=1`),
@@ -1294,7 +1295,7 @@ export default function DashboardPage() {
         <div className="border-b border-stone-100 px-5 py-3.5 flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-stone-900">
             <FileText size={15} className="text-stone-400" />
-            {isCreator ? "Artikel Saya Terbaru" : isEditorRole ? "Antrean Review" : "Artikel Terbaru"}
+            {!isAdmin ? "Artikel Saya Terbaru" : "Artikel Terbaru"}
           </h2>
           <Link href="/panel/artikel" className="text-xs font-medium text-primary hover:underline">
             Lihat semua &rarr;
@@ -1361,15 +1362,15 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* Cron health — admin/editor only */}
-      {!isCreator && (
+      {/* Cron health — SUPER_ADMIN only */}
+      {isAdmin && (
         <div className="mt-6">
           <CronHealthWidget />
         </div>
       )}
 
-      {/* Power Widgets — pipeline, pending, AI, top authors, backup */}
-      {!isCreator && (
+      {/* Power Widgets — pipeline, pending, AI, top authors, backup (SUPER_ADMIN only) */}
+      {isAdmin && (
         <div className="mt-6">
           <SectionHeader
             icon={Activity}
@@ -1382,7 +1383,7 @@ export default function DashboardPage() {
 
       {/* Analytics Section */}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {isCreator ? (
+        {!isAdmin ? (
           <MyArticleStats articles={allArticles} />
         ) : (
           <ViewsRanking articles={allArticles} />

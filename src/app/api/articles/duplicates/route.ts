@@ -33,7 +33,7 @@ function keepScore(a: {
 // can review and remove the extras created by the publish-retry bug.
 export async function GET() {
   try {
-    await requireRole(["SUPER_ADMIN", "CHIEF_EDITOR"]);
+    await requireRole(["SUPER_ADMIN"]);
 
     const articles = await prisma.article.findMany({
       select: {

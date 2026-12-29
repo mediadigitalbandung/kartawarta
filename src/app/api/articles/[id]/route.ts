@@ -72,10 +72,7 @@ export async function GET(
 
     const uid = session.user.id;
     const canSee =
-      canViewAllArticles(session.user.role) ||
-      article.authorId === uid ||
-      article.reviewedBy === uid ||
-      article.assignedEditorId === uid;
+      canViewAllArticles(session.user.role) || article.authorId === uid;
     if (!canSee) {
       // 404 (not 403) so we don't reveal that the article exists.
       throw new ApiError("Artikel tidak ditemukan", 404);
@@ -134,12 +131,13 @@ export async function PUT(
     }
 
     const isOwner = article.authorId === session.user.id;
+    const isSuperAdmin = session.user.role === "SUPER_ADMIN";
     const isEditor = canApproveArticles(session.user.role);
     const isAdmin =
       session.user.role === "SUPER_ADMIN" ||
       session.user.role === "CHIEF_EDITOR" ||
       session.user.role === "EDITOR";
-    if (!isOwner && !isEditor) {
+    if (!isOwner && !isSuperAdmin) {
       throw new ApiError("Tidak memiliki akses untuk mengedit artikel ini", 403);
     }
 
@@ -900,10 +898,10 @@ export async function PATCH(
   const params = await paramsPromise;
   try {
     const session = await requireAuth();
-    const isAdmin = session.user.role === "SUPER_ADMIN" || session.user.role === "CHIEF_EDITOR";
+    const isSuperAdmin = session.user.role === "SUPER_ADMIN";
 
-    if (!isAdmin) {
-      throw new ApiError("Hanya admin/chief editor yang dapat menugaskan editor", 403);
+    if (!isSuperAdmin) {
+      throw new ApiError("Hanya Super Admin yang dapat menugaskan editor", 403);
     }
 
     const body = await request.json();

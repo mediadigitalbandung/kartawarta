@@ -24,14 +24,17 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { action, ids } = bulkActionSchema.parse(body);
 
+    const isSuper = session.user.role === "SUPER_ADMIN";
+    const ownerScope = isSuper ? {} : { authorId: session.user.id };
+
     if (action === "archive") {
       const previouslyPublished = await prisma.article.findMany({
-        where: { id: { in: ids }, status: "PUBLISHED" },
+        where: { id: { in: ids }, status: "PUBLISHED", ...ownerScope },
         select: { id: true, slug: true, category: { select: { slug: true } } },
       });
 
-      await prisma.article.updateMany({
-        where: { id: { in: ids } },
+      const archRes = await prisma.article.updateMany({
+        where: { id: { in: ids }, ...ownerScope },
         data: {
           status: "ARCHIVED",
           publishedAt: null,
@@ -63,7 +66,7 @@ export async function POST(request: NextRequest) {
         /* harmless */
       }
 
-      return successResponse({ count: ids.length, action: "archive" });
+      return successResponse({ count: archRes.count, requested: ids.length, action: "archive" });
     }
 
     if (action === "publish") {
@@ -72,6 +75,7 @@ export async function POST(request: NextRequest) {
         where: {
           id: { in: ids },
           status: { in: ["APPROVED", "DRAFT", "IN_REVIEW", "REJECTED"] },
+          ...ownerScope,
         },
         select: {
           id: true,
@@ -213,15 +217,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "delete") {
-      // Ownership scope: mirror the single-article DELETE (owner OR SUPER_ADMIN).
-      // A non-superadmin (EDITOR/CHIEF_EDITOR reach this route) may bulk-delete
-      // ONLY their own articles; other authors' ids are silently skipped.
-      const isSuper = session.user.role === "SUPER_ADMIN";
+      // Ownership scope: owner OR SUPER_ADMIN across all bulk actions.
       const { count, deletedPublished } = await prisma.$transaction(async (tx) => {
         const deletableRows = await tx.article.findMany({
-          where: isSuper
-            ? { id: { in: ids } }
-            : { id: { in: ids }, authorId: session.user.id },
+          where: { id: { in: ids }, ...ownerScope },
           select: {
             id: true,
             slug: true,
