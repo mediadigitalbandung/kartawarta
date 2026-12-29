@@ -539,6 +539,15 @@ export default function EditArticlePage() {
       setSeoTitle(clamp(article.seoTitle || "", 70));
       setSeoDescription(clamp(article.seoDescription || "", 160));
       setCurrentStatus(article.status || "DRAFT");
+      if (article.scheduledAt) {
+        const d = new Date(article.scheduledAt);
+        if (!Number.isNaN(d.getTime())) {
+          const pad = (n: number) => String(n).padStart(2, "0");
+          setScheduleDate(
+            `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+          );
+        }
+      }
       setArticleSlug(article.slug || "");
       setExistingReviewNote(article.reviewNote || "");
       setExistingReviewedBy(article.reviewedBy || "");
@@ -1036,12 +1045,24 @@ export default function EditArticlePage() {
   };
 
   const handleAdminSchedule = async () => {
+    if (!title.trim()) {
+      setError("Judul wajib diisi");
+      return;
+    }
+    if (!content.trim()) {
+      setError("Konten tidak boleh kosong");
+      return;
+    }
+    if (!categoryId) {
+      setError("Kategori harus dipilih");
+      return;
+    }
     if (!scheduleDate) {
       setError("Pilih tanggal dan waktu publikasi terlebih dahulu");
       return;
     }
     const scheduledTime = new Date(scheduleDate);
-    if (scheduledTime <= new Date()) {
+    if (Number.isNaN(scheduledTime.getTime()) || scheduledTime <= new Date()) {
       setError("Jadwal publikasi harus di masa depan");
       return;
     }
@@ -1049,10 +1070,25 @@ export default function EditArticlePage() {
     if (!ok) return;
     setSaving(true);
     try {
+      const validSources = sources.filter((s) => s.name.trim());
+      const tagList = tags.split(",").map((t) => t.trim()).filter(Boolean);
       const res = await fetch(`/api/articles/${articleId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "PUBLISHED", scheduledAt: scheduledTime.toISOString() }),
+        body: JSON.stringify({
+          title,
+          content,
+          excerpt: excerpt || undefined,
+          categoryId,
+          tags: tagList,
+          featuredImage: featuredImage || undefined,
+          seoTitle: seoTitle || undefined,
+          seoDescription: seoDescription || undefined,
+          sources: validSources.length > 0 ? validSources : undefined,
+          assignedEditorId: selectedEditorId || null,
+          status: "PUBLISHED",
+          scheduledAt: scheduledTime.toISOString(),
+        }),
       });
       const data = await res.json();
       if (!data.success) {
@@ -1060,6 +1096,7 @@ export default function EditArticlePage() {
         setSaving(false);
         return;
       }
+      clearAutosave();
       success(`Publikasi dijadwalkan pada ${scheduledTime.toLocaleString("id-ID")}`);
       router.push("/panel/artikel");
       router.refresh();

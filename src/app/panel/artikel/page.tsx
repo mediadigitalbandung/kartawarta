@@ -30,6 +30,7 @@ import {
   Facebook,
   Copy,
   Sparkles,
+  CalendarClock,
 } from "lucide-react";
 import { exportToCsv } from "@/lib/csv-utils";
 
@@ -42,6 +43,7 @@ interface Article {
   verificationLabel: string;
   createdAt: string;
   publishedAt: string | null;
+  scheduledAt?: string | null;
   reviewedBy?: string | null;
   reviewerName?: string | null;
   author?: { id: string; name: string; avatar?: string };
@@ -881,10 +883,20 @@ function ArtikelContent() {
                         )}
                         <td className="px-3 sm:px-5 py-4">
                           <div className="flex flex-col items-start">
-                            <span className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-sm font-medium ${config.color}`}>
-                              <StatusIcon size={12} />
-                              {config.label}
-                            </span>
+                            {article.status === "APPROVED" && article.scheduledAt ? (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-0.5 text-sm font-medium text-blue-700"
+                                title={`Dijadwalkan terbit pada ${new Date(article.scheduledAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB`}
+                              >
+                                <CalendarClock size={12} />
+                                Terjadwal
+                              </span>
+                            ) : (
+                              <span className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-sm font-medium ${config.color}`}>
+                                <StatusIcon size={12} />
+                                {config.label}
+                              </span>
+                            )}
                             {article.status === "PUBLISHED" && (() => {
                               const hasInstagram = article.socialPosts?.some(
                                 (p) => p.platform === "INSTAGRAM" && p.status === "PUBLISHED"
@@ -928,7 +940,21 @@ function ArtikelContent() {
                           {article.viewCount > 0 ? article.viewCount.toLocaleString("id-ID") : "\u2014"}
                         </td>
                         <td className="px-5 py-4 text-sm text-txt-secondary">
-                          {formatDate(article.publishedAt || article.createdAt)}
+                          {article.status === "APPROVED" && article.scheduledAt ? (
+                            <span className="inline-flex items-center gap-1 text-blue-700 font-medium whitespace-nowrap">
+                              <CalendarClock size={12} />
+                              {new Date(article.scheduledAt).toLocaleString("id-ID", {
+                                day: "numeric",
+                                month: "short",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                                timeZone: "Asia/Jakarta",
+                              })}{" "}
+                              WIB
+                            </span>
+                          ) : (
+                            formatDate(article.publishedAt || article.createdAt)
+                          )}
                         </td>
                         <td className="px-5 py-4 text-right">
                           <div className="flex items-center justify-end gap-1">
