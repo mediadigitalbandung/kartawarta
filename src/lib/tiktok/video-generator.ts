@@ -17,13 +17,13 @@ import sharp from "sharp";
 import { prisma } from "@/lib/prisma";
 import { generateReelQuotes } from "@/lib/social/ai-caption";
 import {
-  renderReelKineticFrames,
-  INTRO_SEC,
-  VOICED_HOLD_SEC,
-  TEXT_LEAD_SEC,
-  OPENING_SEC,
-  CLOSING_SEC,
-} from "@/lib/social/reel-frame";
+  buildTiktokFrames,
+  TIKTOK_OPENING_SEC,
+  TIKTOK_CLOSING_SEC,
+  TIKTOK_INTRO_SEC,
+  TIKTOK_TEXT_LEAD_SEC,
+  TIKTOK_VOICED_HOLD_SEC,
+} from "./frame-builder";
 import { renderReelVideo } from "@/lib/social/video-renderer";
 import { isTtsConfigured, synthesizeIndonesianSpeech, silencePcm, pcmToWav } from "@/lib/social/tts";
 import type { ArticleForPublish } from "@/lib/social/types";
@@ -136,8 +136,17 @@ export async function draftTiktokFromArticle(articleId: string): Promise<{
     // Fallback below if AI unavailable
   }
 
-  if (slides.length === 0) {
-    slides = splitFallbackSegments(article.excerpt || article.content, 4);
+  if (slides.length < 3) {
+    const extra = splitFallbackSegments(article.content || article.excerpt || "", 4);
+    const seen = new Set(slides.map((s) => s.toLowerCase().slice(0, 32)));
+    for (const part of extra) {
+      if (slides.length >= 4) break;
+      const key = part.toLowerCase().slice(0, 32);
+      if (!seen.has(key)) {
+        seen.add(key);
+        slides.push(part);
+      }
+    }
   }
   if (slides.length === 0) {
     slides = [article.title];
@@ -200,7 +209,7 @@ async function tryBuildTtsNarration(
     const segmentDurations: number[] = [];
 
     // Lead-in silence matching opening + intro + text lead (seconds)
-    const leadSec = OPENING_SEC + INTRO_SEC + TEXT_LEAD_SEC;
+    const leadSec = TIKTOK_OPENING_SEC + TIKTOK_INTRO_SEC + TIKTOK_TEXT_LEAD_SEC;
     chunks.push(silencePcm(leadSec));
 
     for (const seg of segments) {
@@ -210,11 +219,11 @@ async function tryBuildTtsNarration(
       }
       segmentDurations.push(ttsRes.durationSec);
       chunks.push(ttsRes.pcm);
-      chunks.push(silencePcm(VOICED_HOLD_SEC));
+      chunks.push(silencePcm(TIKTOK_VOICED_HOLD_SEC));
     }
 
     // Trailing silence for closing clip (seconds)
-    chunks.push(silencePcm(CLOSING_SEC));
+    chunks.push(silencePcm(TIKTOK_CLOSING_SEC));
 
     return {
       voiceWav: pcmToWav(Buffer.concat(chunks)),
@@ -367,17 +376,16 @@ export async function renderTiktokContent(contentId: string): Promise<{
       voiceWav = tts.voiceWav;
       usedTts = Boolean(voiceWav);
 
-      frames = await renderReelKineticFrames({
+      frames = await buildTiktokFrames({
         title: articleTitle,
         category,
         segments,
         featuredImage,
-        wpm: overlay.wpm ?? 230,
+        wpm: overlay.wpm ?? 235,
         segmentDurations: tts.segmentDurations,
-        safeZone: "tiktok",
       });
-      openingSec = OPENING_SEC;
-      closingSec = CLOSING_SEC;
+      openingSec = TIKTOK_OPENING_SEC;
+      closingSec = TIKTOK_CLOSING_SEC;
     } else if (content.slots.length > 0) {
       // Mode 2: Manual image slots slideshow
       frames = await buildSlotImageFrames(content.slots, content.title);
