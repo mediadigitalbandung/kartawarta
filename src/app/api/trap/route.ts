@@ -19,10 +19,18 @@ export const dynamic = "force-dynamic";
  * We log the hit (visible in PM2 logs) and return an innocuous 200 so the bot
  * doesn't realise it tripped a trap.
  */
+const SAFE_CRAWLERS = /facebookexternalhit|facebot|meta-externalhit|meta-webindexer|googlebot|bingbot/i;
+
 function handler(req: NextRequest) {
   const ip = getClientIp(req);
-  banIp(ip);
   const ua = req.headers.get("user-agent") || "unknown";
+  if (SAFE_CRAWLERS.test(ua)) {
+    return new NextResponse("ok", {
+      status: 200,
+      headers: { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store" },
+    });
+  }
+  banIp(ip);
   console.warn(`[honeypot] banned scraper ip=${ip} ua="${ua}" path=/api/trap`);
   return new NextResponse("ok", {
     status: 200,

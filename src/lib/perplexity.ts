@@ -201,6 +201,13 @@ interface PplxResponse {
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 }
 
+const CREDIT_COOLDOWN_MS = 30 * 60 * 1000;
+let _creditExhaustedUntil = 0;
+
+function isCreditExhausted(): boolean {
+  return Date.now() < _creditExhaustedUntil;
+}
+
 /** Low-level single Perplexity call with an EXPLICIT model + search depth. */
 async function runPerplexity(p: {
   key: string;
@@ -243,11 +250,11 @@ async function runPerplexity(p: {
     if (!res.ok) {
       const detail = (await res.text().catch(() => "")).slice(0, 300);
       if (res.status === 401 || res.status === 403) {
-        throw new Error(
-          /credit|billing/i.test(detail)
-            ? "Kredit Perplexity habis atau billing belum aktif. Isi kredit di perplexity.ai."
-            : "API key Perplexity tidak valid (401/403). Periksa kembali di Pengaturan.",
-        );
+        if (/credit|billing/i.test(detail)) {
+          _creditExhaustedUntil = Date.now() + CREDIT_COOLDOWN_MS;
+          throw new Error("Kredit Perplexity habis atau billing belum aktif. Isi kredit di perplexity.ai.");
+        }
+        throw new Error("API key Perplexity tidak valid (401/403). Periksa kembali di Pengaturan.");
       }
       if (res.status === 429) {
         throw new Error("Batas rate Perplexity tercapai (429). Coba lagi beberapa saat.");
@@ -341,6 +348,9 @@ function recordStages(stages: PerplexityStage[], meta?: PerplexityOptions["usage
 }
 
 export async function callPerplexity(opts: PerplexityOptions): Promise<PerplexityResult> {
+  if (isCreditExhausted()) {
+    throw new Error("PERPLEXITY_CREDITS_EXHAUSTED_COOLDOWN");
+  }
   const key = await getApiKey();
   if (!key) {
     throw new Error("PERPLEXITY_NOT_CONFIGURED");

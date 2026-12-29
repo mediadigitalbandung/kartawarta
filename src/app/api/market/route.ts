@@ -1,6 +1,6 @@
 import { successResponse, errorResponse } from "@/lib/api-utils";
 
-export const revalidate = 60; // ISR: revalidate every 60 seconds
+export const revalidate = 300; // ISR: revalidate every 5 minutes
 
 const TROY_OZ_TO_GRAM = 31.1034768;
 
@@ -43,43 +43,82 @@ function direction(pct: number): "up" | "down" | "flat" {
 }
 
 /**
- * Fetch dari Yahoo Finance. Return empty map saat gagal (Yahoo gradually
- * restrict v7 endpoint, kadang 401/429 untuk public access). UI graceful
- * degrade — show "data unavailable" hint, page tetap render struktur.
+ * Fetch quote snapshots via Yahoo Finance v8 chart endpoint (unauthenticated,
+ * unlike v7/quote which returns HTTP 401 without a crumb/cookie).
+ * Returns an empty/partial map gracefully on individual symbol failures.
  */
-async function fetchQuotes(symbols: string[]): Promise<Record<string, QuoteResult>> {
+async function fetchSingleChartQuote(symbol: string): Promise<QuoteResult | null> {
   try {
-    const joined = symbols.join(",");
-    const url = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${joined}&fields=regularMarketPrice,regularMarketPreviousClose,regularMarketChange,regularMarketChangePercent,shortName,displayName`;
-
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=5d`;
     const res = await fetch(url, {
       headers: {
-        // Browser-like UA tends to bypass Yahoo's bot guard better than Mozilla compat string.
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
-        "Accept": "application/json,text/plain,*/*",
-        "Accept-Language": "id-ID,id;q=0.9,en;q=0.8",
-        "Referer": "https://finance.yahoo.com/",
+        Accept: "application/json,text/plain,*/*",
       },
-      next: { revalidate: 60 },
+      signal: AbortSignal.timeout(6000),
+      next: { revalidate: 300 },
     });
-
-    if (!res.ok) {
-      console.warn(`[market] Yahoo Finance returned ${res.status}, falling back to empty data`);
-      return {};
-    }
+    if (!res.ok) return null;
 
     const json = await res.json();
-    const results: QuoteResult[] = json?.quoteResponse?.result ?? [];
+    const result = json?.chart?.result?.[0];
+    const meta = result?.meta;
+    if (!meta || typeof meta.regularMarketPrice !== "number") return null;
 
-    const map: Record<string, QuoteResult> = {};
-    for (const r of results) {
-      if (r.symbol) map[r.symbol] = r;
-    }
-    return map;
-  } catch (e) {
-    console.warn(`[market] Yahoo fetch error:`, (e as Error).message);
-    return {};
+    const price = meta.regularMarketPrice;
+    const closes: (number | null)[] = result?.indicators?.quote?.[0]?.close ?? [];
+    const validCloses = closes.filter((c): c is number => typeof c === "number" && Number.isFinite(c));
+    const prevFromSeries = validCloses.length >= 2 ? validCloses[validCloses.length - 2] : validCloses[0];
+
+    const change =
+      typeof meta.regularMarketChange === "number"
+        ? meta.regularMarketChange
+        : typeof meta.fulldayChange === "number"
+          ? meta.fulldayChange
+          : typeof prevFromSeries === "number"
+            ? price - prevFromSeries
+            : 0;
+    const prevClose =
+      typeof prevFromSeries === "number"
+        ? prevFromSeries
+        : typeof meta.chartPreviousClose === "number"
+          ? meta.chartPreviousClose
+          : price - change;
+    const changePercent =
+      typeof meta.regularMarketChangePercent === "number"
+        ? meta.regularMarketChangePercent
+        : prevClose > 0
+          ? (change / prevClose) * 100
+          : 0;
+
+    return {
+      symbol: meta.symbol || symbol,
+      regularMarketPrice: price,
+      regularMarketPreviousClose: prevClose,
+      regularMarketChange: change,
+      regularMarketChangePercent: changePercent,
+      shortName: meta.shortName,
+      displayName: meta.longName || meta.shortName,
+    };
+  } catch {
+    return null;
   }
+}
+
+async function fetchQuotes(symbols: string[]): Promise<Record<string, QuoteResult>> {
+  const settled = await Promise.allSettled(symbols.map((s) => fetchSingleChartQuote(s)));
+  const map: Record<string, QuoteResult> = {};
+  let okCount = 0;
+  settled.forEach((res, i) => {
+    if (res.status === "fulfilled" && res.value) {
+      map[symbols[i]] = res.value;
+      okCount++;
+    }
+  });
+  if (okCount === 0 && symbols.length > 0) {
+    console.warn(`[market] Yahoo Finance v8 returned no data for ${symbols.length} symbols`);
+  }
+  return map;
 }
 
 export async function GET() {
