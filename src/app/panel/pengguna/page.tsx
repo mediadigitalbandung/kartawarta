@@ -53,7 +53,7 @@ function formatDate(dateStr: string): string {
 
 function LoadingSkeleton() {
   return (
-    <div className="animate-pulse overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+    <div className="animate-pulse overflow-hidden rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)]">
       <div className="border-b border-border bg-surface-secondary px-5 py-3">
         <div className="h-4 w-full rounded-lg bg-surface-tertiary" />
       </div>
@@ -301,7 +301,7 @@ export default function PenggunaPage() {
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-3xl font-bold text-txt-primary">Kelola Pengguna</h1>
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-stone-900 tracking-tight">Kelola Pengguna</h1>
           <p className="text-base text-txt-secondary">{users.length} pengguna terdaftar</p>
         </div>
         <div className="flex gap-2">
@@ -350,7 +350,7 @@ export default function PenggunaPage() {
         <LoadingSkeleton />
       ) : (
         <>
-        <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+        <div className="overflow-hidden rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)]">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] text-sm">
               <thead className="border-b border-border bg-surface-secondary">

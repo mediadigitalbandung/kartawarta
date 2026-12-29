@@ -55,7 +55,7 @@ function LoadingSkeleton() {
       {Array.from({ length: 10 }).map((_, i) => (
         <div
           key={i}
-          className="animate-pulse rounded-lg border border-border bg-surface shadow-card overflow-hidden"
+          className="animate-pulse rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] overflow-hidden"
         >
           <div className="aspect-square bg-surface-tertiary" />
           <div className="p-3">
@@ -312,7 +312,7 @@ export default function MediaPage() {
       {loading ? (
         <LoadingSkeleton />
       ) : media.length === 0 ? (
-        <div className="rounded-lg border border-border bg-surface p-8 text-center text-base text-txt-secondary shadow-card">
+        <div className="rounded-lg border border-border bg-surface p-8 text-center text-base text-txt-secondary">
           {debouncedSearch
             ? `Tidak ada media yang cocok dengan "${debouncedSearch}".`
             : "Belum ada media yang diupload."}
@@ -324,7 +324,7 @@ export default function MediaPage() {
             {media.map((item) => (
               <div
                 key={item.id}
-                className="group relative rounded-lg border border-border bg-surface shadow-card overflow-hidden transition-all hover:shadow-lg"
+                className="group relative rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] overflow-hidden transition-all hover:shadow-lg"
               >
                 {/* Thumbnail */}
                 <div className="relative aspect-square bg-surface-secondary">

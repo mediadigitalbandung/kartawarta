@@ -222,7 +222,7 @@ export default function TiktokListPage() {
           ))}
         </div>
       ) : contents.length === 0 ? (
-        <div className="rounded-lg border border-border bg-surface p-10 text-center shadow-card">
+        <div className="rounded-lg border border-border bg-surface p-10 text-center">
           <Inbox size={36} className="mx-auto text-border" />
           <p className="mt-3 text-base text-txt-secondary">Belum ada konten TikTok.</p>
           <Link
@@ -243,7 +243,7 @@ export default function TiktokListPage() {
               <Link
                 key={c.id}
                 href={`/panel/tiktok/${c.id}`}
-                className="group flex flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-card transition-all hover:shadow-lg"
+                className="group flex flex-col overflow-hidden rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] transition-all hover:shadow-lg"
               >
                 <div className="relative aspect-[9/16] max-h-72 bg-surface-secondary">
                   {cover ? (

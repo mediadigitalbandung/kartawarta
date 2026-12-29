@@ -210,7 +210,7 @@ export default function TagsPage() {
         <div>
           <div className="flex items-center gap-2">
             <Hash size={24} className="text-primary" />
-            <h1 className="text-xl sm:text-3xl font-bold text-txt-primary">
+            <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-stone-900 tracking-tight">
               Tags
             </h1>
           </div>
@@ -227,7 +227,7 @@ export default function TagsPage() {
       </div>
 
       {/* Create form */}
-      <div className="mb-6 rounded-xl border border-border bg-surface p-4 shadow-card">
+      <div className="mb-6 rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] p-4">
         <h2 className="text-sm font-bold text-txt-primary mb-3 flex items-center gap-1.5">
           <Plus size={14} className="text-primary" /> Tambah Tag
         </h2>
@@ -258,7 +258,7 @@ export default function TagsPage() {
       </div>
 
       {/* AI Research */}
-      <div className="mb-6 rounded-xl border border-border bg-surface p-5 shadow-card">
+      <div className="mb-6 rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] p-5">
         <h2 className="text-sm font-bold text-txt-primary mb-3 flex items-center gap-1.5">
           <Sparkles size={14} className="text-primary" /> AI Riset Keyword
         </h2>
@@ -325,7 +325,7 @@ export default function TagsPage() {
       </div>
 
       {/* List */}
-      <div className="rounded-xl border border-border bg-surface shadow-card overflow-hidden">
+      <div className="rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] overflow-hidden">
         <div className="border-b border-border bg-surface-secondary px-5 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex-1 max-w-xs">
             <Search

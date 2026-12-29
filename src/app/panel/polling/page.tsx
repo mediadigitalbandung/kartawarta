@@ -234,7 +234,7 @@ export default function PollingPanelPage() {
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-3xl font-bold text-txt-primary">Polling</h1>
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-stone-900 tracking-tight">Polling</h1>
           <p className="text-base text-txt-secondary">Kelola polling untuk pembaca (1 vote per IP)</p>
         </div>
         <button onClick={openAdd} className="btn-primary flex items-center gap-2 px-4 py-2.5 text-sm font-semibold">
@@ -246,7 +246,7 @@ export default function PollingPanelPage() {
       {showForm && (
         <div className="mb-6 grid grid-cols-1 lg:grid-cols-5 gap-6">
           {/* Left: Form */}
-          <div className="lg:col-span-3 rounded-xl border border-border bg-surface p-5 sm:p-6 shadow-card">
+          <div className="lg:col-span-3 rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] p-5 sm:p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-base font-bold text-txt-primary">{editingId ? "Edit Polling" : "Buat Polling Baru"}</h2>
               <button onClick={resetForm} className="p-1 hover:bg-surface-secondary rounded-lg"><X size={18} /></button>
@@ -349,7 +349,7 @@ export default function PollingPanelPage() {
 
           {/* Right: Preview */}
           <div className="lg:col-span-2">
-            <div className="lg:sticky lg:top-20 rounded-xl border border-border bg-surface p-5 sm:p-6 shadow-card">
+            <div className="lg:sticky lg:top-20 rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] p-5 sm:p-6">
               <h3 className="text-sm font-bold text-txt-primary mb-4">Preview</h3>
               <div className="rounded-lg border border-border bg-surface-secondary overflow-hidden">
                 {formImage && (
@@ -381,7 +381,7 @@ export default function PollingPanelPage() {
       {loading ? (
         <div className="animate-pulse space-y-3">
           {[1, 2, 3].map(i => (
-            <div key={i} className="rounded-lg border border-border bg-surface p-5 shadow-card">
+            <div key={i} className="rounded-lg border border-border bg-surface p-5">
               <div className="h-4 w-3/4 rounded-lg bg-surface-tertiary mb-3" />
               <div className="h-3 w-1/2 rounded-lg bg-surface-tertiary" />
             </div>
@@ -396,7 +396,7 @@ export default function PollingPanelPage() {
       ) : (
         <div className="space-y-3">
           {polls.map((poll) => (
-            <div key={poll.id} className={`rounded-lg border bg-surface p-5 shadow-card transition-all ${editingId === poll.id ? "border-primary bg-primary-light/10" : "border-border"}`}>
+            <div key={poll.id} className={`rounded-lg border bg-surface p-5 transition-all ${editingId === poll.id ? "border-primary bg-primary-light/10" : "border-border"}`}>
               <div className="flex items-start gap-4">
                 {poll.image && (
                   <div className="shrink-0 w-20 h-14 rounded-lg overflow-hidden bg-surface-tertiary">

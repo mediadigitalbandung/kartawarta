@@ -93,13 +93,13 @@ function LoadingSkeleton() {
     <div className="animate-pulse">
       <div className="mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="rounded-lg border border-border bg-surface p-4 shadow-card">
+          <div key={i} className="rounded-lg border border-border bg-surface p-4">
             <div className="h-4 w-24 rounded-lg bg-surface-tertiary" />
             <div className="mt-2 h-7 w-16 rounded-lg bg-surface-tertiary" />
           </div>
         ))}
       </div>
-      <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+      <div className="overflow-hidden rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)]">
         <div className="border-b border-border bg-surface-secondary px-5 py-3"><div className="h-4 w-full rounded-lg bg-surface-tertiary" /></div>
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="flex items-center gap-4 border-b border-border px-5 py-3">
@@ -182,7 +182,7 @@ export default function IklanPage() {
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-3xl font-bold text-txt-primary">Kelola Iklan</h1>
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-stone-900 tracking-tight">Kelola Iklan</h1>
           <p className="text-base text-txt-secondary">Atur banner iklan di berbagai posisi</p>
         </div>
         <Link href="/panel/iklan/baru" className="btn-primary flex items-center gap-2 px-4 py-2.5 text-sm font-semibold">
@@ -210,7 +210,7 @@ export default function IklanPage() {
                   <Link
                     key={slot}
                     href={`/panel/iklan/baru?slot=${slot}`}
-                    className="rounded-lg border border-border bg-surface p-3 shadow-card transition-colors hover:border-primary/40"
+                    className="rounded-lg border border-border bg-surface p-3 transition-colors hover:border-primary/40"
                     title={free ? "Slot kosong — klik untuk isi" : `${count} iklan tayang`}
                   >
                     <p className="truncate text-xs font-medium text-txt-primary">{slotLabels[slot] || slot}</p>
@@ -230,22 +230,22 @@ export default function IklanPage() {
 
           {/* Stats */}
           <div className="mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-            <div className="rounded-lg border border-border bg-surface p-4 shadow-card">
+            <div className="rounded-lg border border-border bg-surface p-4">
               <div className="flex items-center gap-2 text-sm text-txt-secondary"><Eye size={16} className="text-blue-500" /> Total Tayangan</div>
               <p className="mt-1 text-lg sm:text-2xl font-bold text-txt-primary">{totalImpressions.toLocaleString("id-ID")}</p>
             </div>
-            <div className="rounded-lg border border-border bg-surface p-4 shadow-card">
+            <div className="rounded-lg border border-border bg-surface p-4">
               <div className="flex items-center gap-2 text-sm text-txt-secondary"><MousePointer size={16} className="text-primary" /> Total Klik</div>
               <p className="mt-1 text-lg sm:text-2xl font-bold text-txt-primary">{totalClicks.toLocaleString("id-ID")}</p>
             </div>
-            <div className="rounded-lg border border-border bg-surface p-4 shadow-card">
+            <div className="rounded-lg border border-border bg-surface p-4">
               <div className="flex items-center gap-2 text-sm text-txt-secondary"><BarChart3 size={16} className="text-purple-500" /> Rata-rata CTR</div>
               <p className="mt-1 text-lg sm:text-2xl font-bold text-txt-primary">{avgCtr}%</p>
             </div>
           </div>
 
           {/* Table */}
-          <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+          <div className="overflow-hidden rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)]">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[900px] text-sm">
                 <thead className="border-b border-border bg-surface-secondary">

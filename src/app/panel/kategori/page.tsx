@@ -38,7 +38,7 @@ function slugify(text: string): string {
 
 function LoadingSkeleton() {
   return (
-    <div className="animate-pulse overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+    <div className="animate-pulse overflow-hidden rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)]">
       <div className="border-b border-border bg-surface-secondary px-5 py-3">
         <div className="h-4 w-full rounded-lg bg-surface-tertiary" />
       </div>
@@ -321,7 +321,7 @@ export default function KategoriPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl sm:text-3xl font-bold text-txt-primary">Kelola Kategori &amp; Tag</h1>
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-stone-900 tracking-tight">Kelola Kategori &amp; Tag</h1>
           <p className="mt-1 text-base text-txt-secondary">Atur kategori dan tag untuk artikel</p>
         </div>
       </div>
@@ -376,7 +376,7 @@ export default function KategoriPage() {
               Belum ada kategori. Klik &quot;Tambah Kategori&quot; untuk memulai.
             </div>
           ) : (
-            <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+            <div className="overflow-hidden rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)]">
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[640px] text-sm">
                   <thead>
@@ -524,7 +524,7 @@ export default function KategoriPage() {
               Belum ada tag. Klik &quot;Tambah Tag&quot; untuk memulai.
             </div>
           ) : (
-            <div className="overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+            <div className="overflow-hidden rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)]">
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[640px] text-sm">
                   <thead>

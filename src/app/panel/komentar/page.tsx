@@ -45,7 +45,7 @@ function LoadingSkeleton() {
       {Array.from({ length: 4 }).map((_, i) => (
         <div
           key={i}
-          className="rounded-lg border border-border bg-surface p-5 shadow-card"
+          className="rounded-lg border border-border bg-surface p-5"
         >
           <div className="flex items-center gap-2 mb-2">
             <div className="h-5 w-16 rounded-full bg-surface-tertiary" />
@@ -210,7 +210,7 @@ function KomentarContent() {
         <>
           {/* Stats */}
           <div className="mb-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-lg border border-border bg-surface p-4 shadow-card">
+            <div className="rounded-lg border border-border bg-surface p-4">
               <div className="flex items-center gap-2 text-sm text-txt-secondary">
                 <MessageCircle size={16} /> Total
               </div>
@@ -218,7 +218,7 @@ function KomentarContent() {
                 {pendingCount + approvedCount}
               </p>
             </div>
-            <div className="rounded-lg border border-border bg-surface p-4 shadow-card">
+            <div className="rounded-lg border border-border bg-surface p-4">
               <div className="flex items-center gap-2 text-sm text-yellow-600">
                 <Clock size={16} /> Menunggu
               </div>
@@ -226,7 +226,7 @@ function KomentarContent() {
                 {pendingCount}
               </p>
             </div>
-            <div className="rounded-lg border border-border bg-surface p-4 shadow-card">
+            <div className="rounded-lg border border-border bg-surface p-4">
               <div className="flex items-center gap-2 text-sm text-primary">
                 <CheckCircle size={16} /> Disetujui
               </div>
@@ -266,7 +266,7 @@ function KomentarContent() {
           {/* Comments list */}
           <div className="space-y-3">
             {comments.length === 0 ? (
-              <div className="rounded-lg border border-border bg-surface p-8 text-center text-base text-txt-secondary shadow-card">
+              <div className="rounded-lg border border-border bg-surface p-8 text-center text-base text-txt-secondary">
                 Tidak ada komentar
                 {filter === "pending"
                   ? " yang menunggu moderasi"
@@ -279,7 +279,7 @@ function KomentarContent() {
               comments.map((comment) => (
                 <div
                   key={comment.id}
-                  className="rounded-lg border border-border bg-surface p-5 shadow-card"
+                  className="rounded-lg border border-border bg-surface p-5"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex-1 min-w-0">

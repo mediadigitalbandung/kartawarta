@@ -311,6 +311,45 @@ async function runPlatform(
     return { platform, postId: post.id, status: "DRAFT" };
   }
 
+  // 4b. Instagram anti-ban rate-limit guard: prevent Meta Graph code 9 blocks
+  // ("User is performing too many actions") during heavy publish bursts.
+  // Keep caps safely below Meta's hard limits: max 5/hour and 45/24h.
+  if (platform === "INSTAGRAM") {
+    const nowMs = Date.now();
+    const [lastHourCount, last24hCount] = await Promise.all([
+      prisma.socialPost.count({
+        where: {
+          platform: "INSTAGRAM",
+          status: "PUBLISHED",
+          publishedAt: { gte: new Date(nowMs - 60 * 60 * 1000) },
+        },
+      }),
+      prisma.socialPost.count({
+        where: {
+          platform: "INSTAGRAM",
+          status: "PUBLISHED",
+          publishedAt: { gte: new Date(nowMs - 24 * 60 * 60 * 1000) },
+        },
+      }),
+    ]);
+
+    if (lastHourCount >= 5 || last24hCount >= 45) {
+      const reason = `Safety rate-limit IG tercapai (${lastHourCount}/5 per jam, ${last24hCount}/45 per 24 jam) — disimpan sebagai DRAFT agar akun aman dari blokir Meta (code 9).`;
+      const post = await prisma.socialPost.create({
+        data: {
+          articleId: article.id,
+          platform,
+          status: "DRAFT",
+          imageUrl: publicUrl,
+          caption,
+          errorMessage: reason,
+        },
+      });
+      console.warn(`[orchestrator] ${reason}`);
+      return { platform, postId: post.id, status: "DRAFT", error: reason };
+    }
+  }
+
   // 5. Non-draft mode → create PENDING row, fire publisher, update row.
   const post = await prisma.socialPost.create({
     data: {
