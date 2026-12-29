@@ -276,16 +276,27 @@ export default function PanelProdukPage() {
     }
   };
 
-  const toggleField = async (p: ProductItem, field: "isActive" | "isFeatured") => {
+  const toggleField = async (
+    p: ProductItem,
+    field: "isActive" | "isFeatured" | "dailyArticleEnabled",
+  ) => {
     try {
+      const nextVal = !p[field];
       const res = await fetch(`/api/products/${p.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [field]: !p[field] }),
+        body: JSON.stringify({ [field]: nextVal }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || "Gagal mengubah status");
       setItems((prev) => prev.map((it) => (it.id === p.id ? json.data : it)));
+      if (field === "dailyArticleEnabled") {
+        showSuccess(
+          nextVal
+            ? `Auto-publish harian diaktifkan untuk "${p.name}" (tiap 08:00 WIB).`
+            : `Auto-publish harian dimatikan untuk "${p.name}".`,
+        );
+      }
     } catch (e) {
       showError(e instanceof Error ? e.message : "Gagal update status.");
     }
@@ -487,6 +498,16 @@ export default function PanelProdukPage() {
         ))}
       </div>
 
+      {/* Daily auto-publish info strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200/80 bg-blue-50/70 px-4 py-2.5 text-xs text-blue-950">
+        <span>
+          <strong>Auto-Publish Artikel SEO Harian Aktif:</strong> setiap hari pukul <strong>08:00 WIB</strong>, sistem otomatis menerbitkan 1 artikel sudut baru (rotasi 7 sudut unik + rujukan <em>Product Knowledge</em>) untuk tiap produk yang diaktifkan.
+        </span>
+        <span className="rounded bg-blue-100 px-2 py-0.5 font-semibold tabular-nums text-blue-800">
+          {items.filter((p) => p.isActive && p.dailyArticleEnabled).length} produk aktif harian
+        </span>
+      </div>
+
       {/* Search & Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative w-full sm:max-w-xs">
@@ -593,6 +614,28 @@ export default function PanelProdukPage() {
                     Artikel terakhir ({p.lastArticleDate || "-"}) ↗
                   </Link>
                 )}
+
+                {/* 1-click daily auto-publish toggle right on card */}
+                <button
+                  type="button"
+                  onClick={() => toggleField(p, "dailyArticleEnabled")}
+                  className={`flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                    p.dailyArticleEnabled
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                      : "border-stone-200 bg-stone-50 text-txt-muted hover:bg-stone-100"
+                  }`}
+                >
+                  <span>Auto-Publish Harian (08:00 WIB)</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                      p.dailyArticleEnabled
+                        ? "bg-emerald-600 text-white"
+                        : "bg-stone-300 text-stone-700"
+                    }`}
+                  >
+                    {p.dailyArticleEnabled ? "ON" : "OFF"}
+                  </span>
+                </button>
 
                 <div className="mt-1 grid grid-cols-2 gap-2">
                   <button
