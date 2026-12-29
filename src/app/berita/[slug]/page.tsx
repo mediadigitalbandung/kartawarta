@@ -537,14 +537,14 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
 
         <div className="container-main py-6 sm:py-8 lg:py-10 2xl:py-14 overflow-hidden">
           {/* Breadcrumb */}
-          <nav className="mb-6 flex items-center gap-2 text-sm text-txt-secondary" aria-label="Breadcrumb">
+          <nav className="mb-6 flex items-center gap-2 text-xs uppercase tracking-[0.06em] text-txt-muted" aria-label="Breadcrumb">
             <Link href="/" className="transition-colors hover:text-primary">Beranda</Link>
-            <span>&gt;</span>
+            <span aria-hidden="true">/</span>
             <Link href={`/kategori/${article.category.slug}`} className="transition-colors hover:text-primary">
               {article.category.name}
             </Link>
-            <span>&gt;</span>
-            <span className="truncate max-w-[120px] sm:max-w-[200px] lg:max-w-[400px] text-txt-muted">{article.title}</span>
+            <span aria-hidden="true">/</span>
+            <span className="truncate max-w-[120px] sm:max-w-[200px] lg:max-w-[400px] text-on-surface normal-case tracking-normal font-medium">{article.title}</span>
           </nav>
 
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-3">
@@ -610,10 +610,7 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
                 </span>
               </div>
 
-              {/* Divider */}
-              <div className="mt-6 h-px bg-border" />
-
-              {/* Ad — below meta */}
+              {/* Ad — below meta (removed redundant duplicate h-px border) */}
               <div className="mt-6">
                 <BannerAd slot="HEADER" noWrapper />
               </div>
@@ -680,7 +677,7 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
                     {article.sources.map((source, i) => (
                       <li key={i} className="text-sm text-txt-secondary">
                         <strong className="text-txt-primary">{source.name}</strong>
-                        {source.title && ` -- ${source.title}`}
+                        {source.title && ` — ${source.title}`}
                         {source.institution && `, ${source.institution}`}
                       </li>
                     ))}
@@ -689,18 +686,20 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
               )}
 
               {/* Tags */}
-              <div className="mt-8 flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-txt-secondary">Tags</span>
-                {article.tags.map((tag) => (
-                  <Link
-                    key={tag.slug}
-                    href={`/tag/${tag.slug}`}
-                    className="text-[11px] font-semibold uppercase tracking-[0.06em] text-primary border border-border-strong rounded-none px-2.5 py-1 hover:bg-primary hover:text-white hover:border-primary transition-colors"
-                  >
-                    #{tag.name}
-                  </Link>
-                ))}
-              </div>
+              {article.tags.length > 0 && (
+                <div className="mt-8 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-txt-secondary">Tags</span>
+                  {article.tags.map((tag) => (
+                    <Link
+                      key={tag.slug}
+                      href={`/tag/${tag.slug}`}
+                      className="text-[11px] font-semibold uppercase tracking-[0.06em] text-primary border border-border-strong rounded-none px-2.5 py-1 hover:bg-primary hover:text-white hover:border-primary transition-colors"
+                    >
+                      #{tag.name}
+                    </Link>
+                  ))}
+                </div>
+              )}
 
               {/* Ad — after tags */}
               <div className="mt-6">
@@ -709,8 +708,8 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
 
               {/* Report button */}
               <div className="mt-8 border-t border-border pt-5">
-                <Link href="/kontak?subject=Laporkan Berita" className="btn-ghost text-xs text-txt-secondary hover:text-red-600" aria-label="Laporkan berita ini">
-                  <Flag size={13} aria-hidden="true" />
+                <Link href="/kontak?subject=Laporkan Berita" className="inline-flex items-center gap-1.5 rounded-none border border-border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-txt-secondary transition-colors hover:border-secondary hover:text-secondary" aria-label="Laporkan berita ini">
+                  <Flag size={12} aria-hidden="true" />
                   Laporkan Berita Ini
                 </Link>
               </div>
@@ -718,18 +717,29 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
               {/* Author box */}
               <div id="author" className="mt-8 border-t-2 border-primary border-b border-border bg-surface-container-low/60 p-5 sm:p-6">
                 <div className="flex gap-4 sm:gap-5">
-                  <div className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-none bg-primary font-serif text-xl font-bold text-white">
-                    {article.author.name.charAt(0)}
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="text-lg font-semibold text-txt-primary">{article.author.name}</h3>
-                    <p className="text-sm text-primary font-medium">Jurnalis</p>
-                    <p className="mt-2 text-sm leading-relaxed text-txt-secondary">
-                      {article.author.bio}
-                    </p>
+                  {article.author.avatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={article.author.avatar}
+                      alt={article.author.name}
+                      className="h-12 w-12 sm:h-14 sm:w-14 shrink-0 rounded-none object-cover border border-border"
+                    />
+                  ) : (
+                    <div className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-none bg-primary font-serif text-xl font-bold text-white">
+                      {article.author.name.charAt(0)}
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-serif text-lg font-bold text-on-surface">{article.author.name}</h3>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-secondary">Jurnalis</p>
+                    {article.author.bio && (
+                      <p className="mt-2 text-sm leading-relaxed text-txt-secondary">
+                        {article.author.bio}
+                      </p>
+                    )}
                     <Link
                       href={`/penulis/${slugify(article.author.name)}`}
-                      className="mt-3 inline-block text-sm font-medium text-primary transition-colors hover:text-primary-dark"
+                      className="mt-3 inline-block text-xs font-bold uppercase tracking-[0.08em] text-primary transition-colors hover:text-secondary"
                     >
                       Lihat semua artikel &rarr;
                     </Link>
@@ -795,13 +805,16 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
               {/* Baca Lainnya — bottom grid */}
               {bacaLainnyaGrid.length > 0 && (
                 <section className="mt-10">
-                  <div className="flex items-center justify-between mb-5">
-                    <h2 className="border-l-[3px] border-primary pl-3 text-lg font-bold text-txt-primary">
-                      Baca Lainnya
-                    </h2>
+                  <div className="flex items-end justify-between gap-3 border-t-2 border-primary pt-3 mb-5">
+                    <div>
+                      <span className="kicker block">Rekomendasi</span>
+                      <h2 className="font-serif text-headline-sm font-bold text-on-surface tracking-tight">
+                        Baca Lainnya
+                      </h2>
+                    </div>
                     <Link
                       href={`/kategori/${article.category.slug}`}
-                      className="text-sm font-medium text-primary hover:underline"
+                      className="section-link shrink-0 pb-0.5"
                     >
                       Lihat Semua &rarr;
                     </Link>

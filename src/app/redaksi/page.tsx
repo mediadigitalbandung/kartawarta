@@ -71,28 +71,30 @@ export default async function RedaksiPage() {
       />
       <div className="container-main py-8 sm:py-10 lg:py-12 2xl:py-16">
         <div className="mx-auto max-w-3xl">
-          <h1 className="flex items-center gap-3 font-serif text-headline-sm font-bold text-txt-primary sm:text-headline-md lg:text-headline-lg">
-            <span className="block h-8 w-[3px] rounded-full bg-secondary" />
-            Susunan Redaksi
-          </h1>
+          <div className="border-t-2 border-primary pt-3">
+            <span className="kicker block">Tentang Redaksi</span>
+            <h1 className="font-serif text-headline-sm font-bold text-on-surface tracking-tight sm:text-headline-md lg:text-headline-lg">
+              Susunan Redaksi
+            </h1>
+          </div>
 
-          <p className="mt-6 text-txt-secondary">
+          <p className="mt-4 text-txt-secondary">
             Berikut susunan redaksi Kartawarta yang bertanggung jawab atas
             seluruh proses produksi dan distribusi konten.
           </p>
 
           {members.length === 0 ? (
-            <div className="mt-8 rounded-lg border-2 border-dashed border-border py-12 text-center">
+            <div className="mt-8 border-t border-b border-border py-12 text-center">
               <p className="text-txt-muted">Susunan redaksi akan segera diperbarui.</p>
             </div>
           ) : (
-            <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-8 grid grid-cols-1 gap-px bg-border border border-border sm:grid-cols-2 lg:grid-cols-3">
               {members.map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-center gap-4 rounded-lg border border-border bg-surface p-5"
+                  className="flex items-start gap-4 rounded-none bg-surface-container-lowest p-5"
                 >
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-bold text-white overflow-hidden">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-none bg-primary font-serif text-lg font-bold text-white overflow-hidden">
                     {item.photo ? (
                       <Image src={item.photo} alt={item.name} width={48} height={48} className="h-12 w-12 object-cover" />
                     ) : (
@@ -100,11 +102,11 @@ export default async function RedaksiPage() {
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-secondary leading-snug">
                       {item.position}
                     </p>
-                    <p className="font-bold text-txt-primary">{item.name}</p>
-                    {item.desc && <p className="text-sm text-txt-muted">{item.desc}</p>}
+                    <p className="mt-0.5 font-serif text-base font-bold text-on-surface leading-tight">{item.name}</p>
+                    {item.desc && <p className="mt-1 text-xs text-txt-muted">{item.desc}</p>}
                   </div>
                 </div>
               ))}
@@ -114,16 +116,18 @@ export default async function RedaksiPage() {
           {/* Verifikasi & Legalitas — masthead transparency block that news
               platforms (Google News, BaBe, Kurio) inspect before approval. */}
           <div className="mt-10">
-            <h2 className="flex items-center gap-3 font-serif text-headline-sm font-bold text-txt-primary sm:text-headline-md">
-              <span className="block h-7 w-[3px] rounded-full bg-secondary" />
-              Verifikasi &amp; Legalitas
-            </h2>
+            <div className="border-t-2 border-primary pt-3">
+              <span className="kicker block">Transparansi</span>
+              <h2 className="font-serif text-headline-sm font-bold text-on-surface sm:text-headline-md">
+                Verifikasi &amp; Legalitas
+              </h2>
+            </div>
 
-            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="rounded-lg border border-border bg-surface p-5">
+            <div className="mt-5 grid grid-cols-1 gap-px bg-border border border-border sm:grid-cols-2">
+              <div className="rounded-none bg-surface-container-lowest p-5">
                 <div className="flex items-center gap-2 text-primary">
-                  <ShieldCheck size={20} />
-                  <h3 className="font-bold text-txt-primary">Terverifikasi Dewan Pers</h3>
+                  <ShieldCheck size={18} />
+                  <h3 className="font-serif font-bold text-on-surface">Terverifikasi Dewan Pers</h3>
                 </div>
                 <p className="mt-2 text-sm text-txt-secondary">
                   Kartawarta tunduk pada Kode Etik Jurnalistik dan Pedoman Pemberitaan
@@ -137,10 +141,10 @@ export default async function RedaksiPage() {
                 )}
               </div>
 
-              <div className="rounded-lg border border-border bg-surface p-5">
+              <div className="rounded-none bg-surface-container-lowest p-5">
                 <div className="flex items-center gap-2 text-primary">
-                  <Building2 size={20} />
-                  <h3 className="font-bold text-txt-primary">Penerbit</h3>
+                  <Building2 size={18} />
+                  <h3 className="font-serif font-bold text-on-surface">Penerbit</h3>
                 </div>
                 <p className="mt-2 text-sm text-txt-primary">
                   {legalName || "Kartawarta"}
@@ -155,20 +159,20 @@ export default async function RedaksiPage() {
               </div>
             </div>
 
-            <div className="mt-4 flex flex-wrap gap-2.5">
-              <Link href="/pedoman-media" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 py-2 text-sm font-medium text-txt-primary hover:border-primary/40">
-                <BookOpen size={15} /> Pedoman Media Siber
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link href="/pedoman-media" className="inline-flex items-center gap-1.5 rounded-none border border-border-strong bg-surface-container-lowest px-3.5 py-2 text-xs font-bold uppercase tracking-[0.06em] text-on-surface hover:border-primary hover:text-primary transition-colors">
+                <BookOpen size={14} /> Pedoman Media Siber
               </Link>
-              <Link href="/kode-etik" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 py-2 text-sm font-medium text-txt-primary hover:border-primary/40">
-                <BookOpen size={15} /> Kode Etik Jurnalistik
+              <Link href="/kode-etik" className="inline-flex items-center gap-1.5 rounded-none border border-border-strong bg-surface-container-lowest px-3.5 py-2 text-xs font-bold uppercase tracking-[0.06em] text-on-surface hover:border-primary hover:text-primary transition-colors">
+                <BookOpen size={14} /> Kode Etik Jurnalistik
               </Link>
-              <Link href="/privasi" className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 py-2 text-sm font-medium text-txt-primary hover:border-primary/40">
-                <BookOpen size={15} /> Kebijakan Privasi
+              <Link href="/privasi" className="inline-flex items-center gap-1.5 rounded-none border border-border-strong bg-surface-container-lowest px-3.5 py-2 text-xs font-bold uppercase tracking-[0.06em] text-on-surface hover:border-primary hover:text-primary transition-colors">
+                <BookOpen size={14} /> Kebijakan Privasi
               </Link>
             </div>
           </div>
 
-          <div className="mt-8 rounded-lg border border-border bg-surface-secondary p-5">
+          <div className="mt-8 border-t border-b border-border bg-surface-container-low/60 p-5">
             <p className="flex items-start gap-2 text-sm text-txt-muted">
               <Mail size={16} className="mt-0.5 shrink-0 text-primary" />
               <span>

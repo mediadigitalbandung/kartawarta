@@ -145,27 +145,27 @@ export default async function BeritaPage({ searchParams: searchParamsPromise }: 
       />
       <div className="container-main py-6 sm:py-8 lg:py-10 2xl:py-14">
         {/* Header */}
-        <div className="mb-6">
-          <h1 className="flex items-center gap-3 font-serif text-headline-sm font-bold text-txt-primary sm:text-headline-md lg:text-headline-lg">
-            <span className="block h-7 w-[3px] rounded-full bg-secondary" />
+        <div className="mb-6 border-t-2 border-primary pt-3">
+          <span className="kicker block">Indeks Arsip</span>
+          <h1 className="font-serif text-headline-sm font-bold text-on-surface tracking-tight sm:text-headline-md lg:text-headline-lg">
             Semua Berita
           </h1>
-          <p className="mt-2 text-sm text-txt-secondary">
+          <p className="mt-1.5 text-sm text-txt-secondary">
             {total.toLocaleString("id-ID")} artikel ditemukan
           </p>
         </div>
 
         {/* Filters bar */}
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border bg-surface-secondary p-4">
+        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-y border-border bg-surface-container-low/50 p-4">
           {/* Search */}
           <form method="GET" action="/berita" className="relative flex-1 max-w-md">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted" />
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted" />
             <input
               type="text"
               name="q"
               defaultValue={searchQuery}
               placeholder="Cari berita..."
-              className="input w-full py-2.5 pl-10 pr-4 text-sm"
+              className="w-full rounded-none border border-outline-variant bg-white py-2 pl-9 pr-3 text-sm text-on-surface placeholder:text-txt-muted/70 focus:border-primary focus:outline-none"
             />
             <input type="hidden" name="sort" value={sort} />
             <input type="hidden" name="category" value={categorySlug} />
@@ -175,23 +175,23 @@ export default async function BeritaPage({ searchParams: searchParamsPromise }: 
             {/* Sort */}
             <div className="flex items-center gap-2">
               <SlidersHorizontal size={14} className="text-txt-muted" />
-              <div className="flex rounded-full border border-border overflow-hidden">
+              <div className="flex rounded-none border border-border-strong overflow-hidden">
                 <Link
                   href={buildUrl({ sort: "latest", page: 1 })}
-                  className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] transition-colors ${
                     sort === "latest"
                       ? "bg-primary text-white"
-                      : "bg-surface text-txt-secondary hover:bg-surface-tertiary"
+                      : "bg-white text-txt-secondary hover:bg-surface-container-low"
                   }`}
                 >
                   Terbaru
                 </Link>
                 <Link
                   href={buildUrl({ sort: "popular", page: 1 })}
-                  className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] transition-colors border-l border-border-strong ${
                     sort === "popular"
                       ? "bg-primary text-white"
-                      : "bg-surface text-txt-secondary hover:bg-surface-tertiary"
+                      : "bg-white text-txt-secondary hover:bg-surface-container-low"
                   }`}
                 >
                   Terpopuler
@@ -203,10 +203,10 @@ export default async function BeritaPage({ searchParams: searchParamsPromise }: 
             <div className="flex flex-wrap items-center gap-1.5">
               <Link
                 href={buildUrl({ category: "all", page: 1 })}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`rounded-none px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] transition-colors ${
                   categorySlug === "all"
-                    ? "bg-primary text-white"
-                    : "bg-surface text-txt-secondary hover:bg-surface-tertiary border border-border"
+                    ? "bg-secondary text-white"
+                    : "bg-white text-txt-secondary hover:border-primary hover:text-primary border border-border-strong"
                 }`}
               >
                 Semua
@@ -215,10 +215,10 @@ export default async function BeritaPage({ searchParams: searchParamsPromise }: 
                 <Link
                   key={cat.slug}
                   href={buildUrl({ category: cat.slug, page: 1 })}
-                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`rounded-none px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] transition-colors ${
                     categorySlug === cat.slug
-                      ? "bg-primary text-white"
-                      : "bg-surface text-txt-secondary hover:bg-surface-tertiary border border-border"
+                      ? "bg-secondary text-white"
+                      : "bg-white text-txt-secondary hover:border-primary hover:text-primary border border-border-strong"
                   }`}
                 >
                   {cat.name}
@@ -250,14 +250,14 @@ export default async function BeritaPage({ searchParams: searchParamsPromise }: 
             {page > 1 ? (
               <Link
                 href={buildUrl({ page: page - 1 })}
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-primary transition-all hover:border-primary hover:text-primary"
+                className="inline-flex items-center gap-1 rounded-none border border-border-strong bg-surface-container-lowest px-4 py-2 text-xs font-bold uppercase tracking-[0.06em] text-on-surface transition-colors hover:border-primary hover:bg-primary hover:text-white"
               >
-                <ChevronLeft size={16} />
+                <ChevronLeft size={14} />
                 <span className="hidden sm:inline">Sebelumnya</span>
               </Link>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-muted opacity-50">
-                <ChevronLeft size={16} />
+              <span className="inline-flex items-center gap-1 rounded-none border border-border bg-surface px-4 py-2 text-xs font-bold uppercase tracking-[0.06em] text-txt-muted opacity-50">
+                <ChevronLeft size={14} />
                 <span className="hidden sm:inline">Sebelumnya</span>
               </span>
             )}
@@ -268,7 +268,7 @@ export default async function BeritaPage({ searchParams: searchParamsPromise }: 
                 <>
                   <Link
                     href={buildUrl({ page: 1 })}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full text-sm font-medium text-txt-secondary hover:bg-surface-secondary transition-colors"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-none border border-border text-xs font-bold text-txt-secondary hover:border-primary hover:text-primary transition-colors"
                   >
                     1
                   </Link>
@@ -281,10 +281,10 @@ export default async function BeritaPage({ searchParams: searchParamsPromise }: 
                 <Link
                   key={p}
                   href={buildUrl({ page: p })}
-                  className={`inline-flex h-9 w-9 items-center justify-center rounded-full text-sm font-medium transition-colors ${
+                  className={`inline-flex h-9 w-9 items-center justify-center rounded-none text-xs font-bold transition-colors ${
                     p === page
-                      ? "bg-primary text-white"
-                      : "text-txt-secondary hover:bg-surface-secondary"
+                      ? "bg-primary text-white border border-primary"
+                      : "border border-border text-txt-secondary hover:border-primary hover:text-primary"
                   }`}
                 >
                   {p}
@@ -297,7 +297,7 @@ export default async function BeritaPage({ searchParams: searchParamsPromise }: 
                   )}
                   <Link
                     href={buildUrl({ page: totalPages })}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full text-sm font-medium text-txt-secondary hover:bg-surface-secondary transition-colors"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-none border border-border text-xs font-bold text-txt-secondary hover:border-primary hover:text-primary transition-colors"
                   >
                     {totalPages}
                   </Link>
@@ -309,15 +309,15 @@ export default async function BeritaPage({ searchParams: searchParamsPromise }: 
             {page < totalPages ? (
               <Link
                 href={buildUrl({ page: page + 1 })}
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-primary transition-all hover:border-primary hover:text-primary"
+                className="inline-flex items-center gap-1 rounded-none border border-border-strong bg-surface-container-lowest px-4 py-2 text-xs font-bold uppercase tracking-[0.06em] text-on-surface transition-colors hover:border-primary hover:bg-primary hover:text-white"
               >
                 <span className="hidden sm:inline">Selanjutnya</span>
-                <ChevronRight size={16} />
+                <ChevronRight size={14} />
               </Link>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-muted opacity-50">
+              <span className="inline-flex items-center gap-1 rounded-none border border-border bg-surface px-4 py-2 text-xs font-bold uppercase tracking-[0.06em] text-txt-muted opacity-50">
                 <span className="hidden sm:inline">Selanjutnya</span>
-                <ChevronRight size={16} />
+                <ChevronRight size={14} />
               </span>
             )}
           </div>

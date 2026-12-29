@@ -47,7 +47,7 @@ const footerLinks = {
 
 export default function Footer({ dewanPersNumber }: { dewanPersNumber?: string }) {
   return (
-    <footer className="bg-surface-container-low text-on-surface border-t-2 border-primary" role="contentinfo" aria-label="Footer situs">
+    <footer className="google-anno-skip relative bg-surface-container-low text-on-surface border-t-2 border-primary" role="contentinfo" aria-label="Footer situs">
       <div className="container-main py-10 sm:py-12 lg:py-14 2xl:py-16">
         <div className="grid grid-cols-1 gap-8 sm:gap-10 sm:grid-cols-2 md:grid-cols-12">
           {/* Brand + Badge — takes more space */}

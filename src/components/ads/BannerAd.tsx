@@ -144,8 +144,8 @@ export default function BannerAd({ size = "banner", slot, className = "", noWrap
   if (noWrapper) return inner;
 
   return (
-    <div className={className}>
-      <div className="container-main py-6">
+    <div data-ad-slot-wrapper="" className={className}>
+      <div className="container-main py-3 has-[ins[data-ad-status=unfilled]]:py-0">
         {inner}
       </div>
     </div>
@@ -207,7 +207,7 @@ export function SidebarAd({ slot = "SIDEBAR", index }: { slot?: string; index?: 
           alt="Iklan"
           width={300}
           height={250}
-          className="block w-full h-auto rounded-md"
+          className="block w-full h-auto rounded-none"
           loading="lazy"
         />
       ) : null;
@@ -239,8 +239,8 @@ export function InlineAd({ className = "" }: { className?: string }) {
   const ad = useAd("IN_ARTICLE");
 
   return (
-    <div className={className}>
-      <div className="container-main py-6">
+    <div data-ad-slot-wrapper="" className={className}>
+      <div className="container-main py-3">
         {ad ? <AdContent ad={ad} /> : <AdSenseUnit slot="2418642714" layout="in-article" format="fluid" minHeight="120px" />}
       </div>
     </div>

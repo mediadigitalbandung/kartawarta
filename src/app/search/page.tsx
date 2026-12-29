@@ -302,7 +302,7 @@ function SearchContent() {
                 setTimeout(() => setInputFocused(false), 200);
               }}
               placeholder="Cari berita..."
-              className="input w-full py-3 pl-12 pr-4 text-lg"
+              className="w-full rounded-none border border-outline-variant bg-white py-3 pl-12 pr-4 text-lg text-on-surface placeholder:text-txt-muted/70 focus:border-primary focus:outline-none"
               autoFocus
             />
           </div>
@@ -310,7 +310,7 @@ function SearchContent() {
 
         {/* Autocomplete dropdown */}
         {shouldShowDropdown && (
-          <div className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-border bg-surface shadow-lg">
+          <div className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-none border border-border-strong bg-white shadow-card-hover">
             {/* Search suggestions */}
             {query.length >= 2 && suggestions.length > 0 && (
               <div>
@@ -373,10 +373,10 @@ function SearchContent() {
               <button
                 key={opt.value}
                 onClick={() => setSortBy(opt.value)}
-                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
+                className={`inline-flex items-center gap-1 rounded-none px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] transition-colors ${
                   sortBy === opt.value
-                    ? "bg-primary text-white"
-                    : "bg-surface-secondary text-txt-secondary hover:bg-surface-tertiary"
+                    ? "bg-primary text-white border border-primary"
+                    : "border border-border-strong bg-white text-txt-secondary hover:border-primary hover:text-primary"
                 }`}
               >
                 <opt.icon size={12} />
@@ -393,10 +393,10 @@ function SearchContent() {
               <button
                 key={opt.value}
                 onClick={() => setTimeRange(opt.value)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
+                className={`rounded-none px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] transition-colors ${
                   timeRange === opt.value
-                    ? "bg-primary text-white"
-                    : "bg-surface-secondary text-txt-secondary hover:bg-surface-tertiary"
+                    ? "bg-secondary text-white border border-secondary"
+                    : "border border-border-strong bg-white text-txt-secondary hover:border-primary hover:text-primary"
                 }`}
               >
                 {opt.label}
@@ -478,21 +478,21 @@ function SearchContent() {
           <button
             onClick={() => fetchResults(query, Math.max(1, page - 1))}
             disabled={page <= 1}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-primary transition-all hover:border-primary hover:text-primary disabled:opacity-30 disabled:hover:border-border disabled:hover:text-txt-primary"
+            className="inline-flex items-center gap-1.5 rounded-none border border-border-strong bg-white px-4 py-2 text-xs font-bold uppercase tracking-[0.06em] text-on-surface transition-colors hover:border-primary hover:bg-primary hover:text-white disabled:opacity-30 disabled:hover:border-border-strong disabled:hover:bg-white disabled:hover:text-on-surface"
           >
-            <ChevronLeft size={16} />
+            <ChevronLeft size={14} />
             Sebelumnya
           </button>
-          <span className="text-sm text-txt-muted">
+          <span className="text-xs font-semibold uppercase tracking-[0.08em] text-txt-muted">
             {page} / {totalPages}
           </span>
           <button
             onClick={() => fetchResults(query, Math.min(totalPages, page + 1))}
             disabled={page >= totalPages}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-primary transition-all hover:border-primary hover:text-primary disabled:opacity-30 disabled:hover:border-border disabled:hover:text-txt-primary"
+            className="inline-flex items-center gap-1.5 rounded-none border border-border-strong bg-white px-4 py-2 text-xs font-bold uppercase tracking-[0.06em] text-on-surface transition-colors hover:border-primary hover:bg-primary hover:text-white disabled:opacity-30 disabled:hover:border-border-strong disabled:hover:bg-white disabled:hover:text-on-surface"
           >
             Selanjutnya
-            <ChevronRight size={16} />
+            <ChevronRight size={14} />
           </button>
         </div>
       )}
@@ -517,10 +517,12 @@ export default function SearchPage() {
   return (
     <div className="bg-surface min-h-screen">
       <div className="container-main py-6 sm:py-8 lg:py-10 2xl:py-14">
-        <h1 className="flex items-center gap-3 font-serif text-headline-sm font-bold text-txt-primary sm:text-headline-md lg:text-headline-lg">
-          <span className="block h-7 w-[3px] rounded-full bg-secondary" />
-          Pencarian
-        </h1>
+        <div className="border-t-2 border-primary pt-3">
+          <span className="kicker block">Arsip &amp; Indeks</span>
+          <h1 className="font-serif text-headline-sm font-bold text-on-surface tracking-tight sm:text-headline-md lg:text-headline-lg">
+            Pencarian
+          </h1>
+        </div>
         <Suspense
           fallback={
             <div className="mt-8 flex justify-center">

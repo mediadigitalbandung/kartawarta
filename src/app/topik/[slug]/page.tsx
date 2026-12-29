@@ -181,14 +181,14 @@ export default async function TopikDetailPage({ params: paramsPromise, searchPar
         dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListJsonLd) }}
       />
 
-      <main className="container-main py-10">
+      <div className="container-main py-10">
         {/* Breadcrumb */}
-        <nav className="mb-6 flex items-center gap-1 text-xs text-txt-muted">
-          <Link href="/" className="hover:text-primary">Beranda</Link>
-          <span>/</span>
-          <Link href="/topik" className="hover:text-primary">Topic Cluster</Link>
-          <span>/</span>
-          <span className="text-txt-secondary">{topic.name}</span>
+        <nav className="mb-6 flex items-center gap-2 text-xs uppercase tracking-[0.06em] text-txt-muted" aria-label="Breadcrumb">
+          <Link href="/" className="hover:text-primary transition-colors">Beranda</Link>
+          <span aria-hidden="true">/</span>
+          <Link href="/topik" className="hover:text-primary transition-colors">Topik</Link>
+          <span aria-hidden="true">/</span>
+          <span className="font-semibold text-on-surface normal-case tracking-normal">{topic.name}</span>
         </nav>
 
         {/* Hero — Sharp editorial band */}
@@ -205,9 +205,9 @@ export default async function TopikDetailPage({ params: paramsPromise, searchPar
           )}
           <div className="relative z-10 px-8 py-12">
             <div className="mb-3 flex items-center gap-2">
-              <Layers size={22} className="text-on-primary/80" />
-              <span className="text-sm font-medium uppercase tracking-widest text-on-primary/70">
-                Topic Cluster
+              <Layers size={18} className="text-on-primary/80" />
+              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-on-primary/75">
+                Klaster Topik
               </span>
             </div>
             <h1 className="font-serif text-4xl font-bold text-on-primary">
@@ -270,9 +270,9 @@ export default async function TopikDetailPage({ params: paramsPromise, searchPar
             ))}
           </div>
         ) : (
-          <div className="rounded-lg border border-border bg-surface p-12 text-center">
-            <Layers size={40} className="mx-auto mb-3 text-txt-muted" />
-            <p className="text-txt-secondary">
+          <div className="border-t border-b border-border bg-surface-container-lowest p-12 text-center">
+            <Layers size={32} className="mx-auto mb-3 text-txt-muted" />
+            <p className="font-serif text-lg font-semibold text-on-surface">
               Belum ada artikel yang dipublikasikan untuk topik ini.
             </p>
           </div>
@@ -280,11 +280,11 @@ export default async function TopikDetailPage({ params: paramsPromise, searchPar
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="mt-10 flex items-center justify-center gap-2">
+          <div className="mt-10 flex items-center justify-center gap-3">
             {page > 1 && (
               <Link
                 href={`/topik/${topic.slug}?page=${page - 1}`}
-                className="btn-outline-green px-5 py-2 text-sm"
+                className="rounded-none border border-border-strong bg-surface-container-lowest px-5 py-2 text-xs font-bold uppercase tracking-[0.08em] text-on-surface transition-colors hover:border-primary hover:bg-primary hover:text-white"
               >
                 Sebelumnya
               </Link>
@@ -295,14 +295,14 @@ export default async function TopikDetailPage({ params: paramsPromise, searchPar
             {page < totalPages && (
               <Link
                 href={`/topik/${topic.slug}?page=${page + 1}`}
-                className="btn-primary px-5 py-2 text-sm"
+                className="rounded-none bg-primary px-5 py-2 text-xs font-bold uppercase tracking-[0.08em] text-white transition-colors hover:bg-secondary"
               >
                 Berikutnya
               </Link>
             )}
           </div>
         )}
-      </main>
+      </div>
     </>
   );
 }

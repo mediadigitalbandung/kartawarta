@@ -85,19 +85,15 @@ interface MarketData {
   source: string;
 }
 
-// ─── Fetch ───────────────────────────────────────────────────────────────────
+import { fetchMarketSnapshot } from "@/lib/market";
+
+// ─── Fetch directly (no loopback HTTP self-fetch) ────────────────────────────
 
 async function getMarketData(): Promise<MarketData | null> {
   try {
-    // Call the route handler logic directly via Yahoo Finance (same origin
-    // fetch would require absolute URL in RSC — use internal URL pattern).
-    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://kartawarta.com";
-    const res = await fetch(`${baseUrl}/api/market`, {
-      next: { revalidate: 60 },
-    });
-    if (!res.ok) return null;
-    const json = await res.json();
-    return json?.data ?? null;
+    const snapshot = await fetchMarketSnapshot();
+    if (!snapshot.dataAvailable) return null;
+    return snapshot;
   } catch {
     return null;
   }
@@ -120,17 +116,17 @@ function fmtUsd(n: number): string {
 function DirectionBadge({ dir, pct }: { dir: "up" | "down" | "flat"; pct: number }) {
   const sign = pct >= 0 ? "+" : "";
   if (dir === "up") return (
-    <span className="inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 text-label-md font-mono font-bold bg-emerald-50 text-emerald-700">
+    <span className="inline-flex items-center gap-0.5 rounded-none border border-emerald-700/20 px-2 py-0.5 text-label-md font-mono font-bold bg-emerald-50 text-emerald-800">
       <ArrowUpRight size={14} strokeWidth={2.5} />{sign}{pct.toFixed(2)}%
     </span>
   );
   if (dir === "down") return (
-    <span className="inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 text-label-md font-mono font-bold bg-red-50 text-red-700">
+    <span className="inline-flex items-center gap-0.5 rounded-none border border-secondary/25 px-2 py-0.5 text-label-md font-mono font-bold bg-secondary-light/60 text-secondary">
       <ArrowDownRight size={14} strokeWidth={2.5} />{pct.toFixed(2)}%
     </span>
   );
   return (
-    <span className="inline-flex items-center gap-0.5 rounded-md px-2 py-0.5 text-label-md font-mono font-bold bg-gray-100 text-gray-600">
+    <span className="inline-flex items-center gap-0.5 rounded-none border border-border px-2 py-0.5 text-label-md font-mono font-bold bg-surface-container-low text-txt-muted">
       <Minus size={14} strokeWidth={2.5} />{sign}{pct.toFixed(2)}%
     </span>
   );
@@ -267,10 +263,11 @@ export default async function PasarPage() {
     <>
       <JsonLd updatedAt={updatedAt} />
 
-      <main className="container-main py-8 sm:py-10 lg:py-12" id="main-content">
+      <div className="container-main py-8 sm:py-10 lg:py-12">
         {/* ── Page header ────────────────────────────────────────────────── */}
-        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6 sm:mb-8">
+        <div className="border-t-2 border-primary pt-3 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6 sm:mb-8">
           <div>
+            <span className="kicker block">Ekonomi &amp; Keuangan</span>
             <h1 className="text-headline-lg font-serif font-bold text-on-surface tracking-tight">
               Pasar &amp; Bursa
             </h1>
@@ -417,7 +414,7 @@ export default async function PasarPage() {
             Sumber: Yahoo Finance &bull; Data tertunda ~15 menit &bull; Bukan merupakan saran investasi.
           </p>
         </div>
-      </main>
+      </div>
     </>
   );
 }

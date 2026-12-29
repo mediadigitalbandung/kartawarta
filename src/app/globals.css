@@ -242,7 +242,7 @@
 /* Inline "Baca Juga" suggestion (legacy single-link variant — kept for any
    stored content that still uses .baca-juga). */
 .article-content .baca-juga {
-  @apply my-7 flex flex-col gap-1 rounded-sm border-l-4 border-primary bg-primary-light/40 px-5 py-4 sm:flex-row sm:items-center sm:gap-3;
+  @apply my-7 flex flex-col gap-1 rounded-none border-l-4 border-primary bg-primary-light/40 px-5 py-4 sm:flex-row sm:items-center sm:gap-3;
 }
 .article-content .baca-juga > span {
   @apply text-label-md font-bold uppercase tracking-widest text-primary;
@@ -254,7 +254,7 @@
 /* Inline "Baca Juga" list block — single card injected once near the 1/3 mark
    of the article, listing 3-5 related articles stacked vertically. */
 .article-content .baca-juga-list {
-  @apply my-8 rounded-sm border-l-4 border-primary bg-primary-light/40 px-5 py-4;
+  @apply my-8 rounded-none border-l-4 border-primary bg-primary-light/40 px-5 py-4;
 }
 .article-content .baca-juga-list-label {
   @apply mb-2 block text-label-md font-bold uppercase tracking-widest text-primary;
@@ -588,12 +588,20 @@ header.sticky {
   transition: bottom 0.15s ease-in-out;
 }
 
-/* Ensure AdSense containers never clip or hide ad units */
+/* Ensure AdSense containers never clip or hide ad units, and collapse unfilled wrappers cleanly */
 ins.adsbygoogle {
   overflow: visible !important;
 }
 ins.adsbygoogle[data-ad-status="unfilled"] {
   display: none !important;
+}
+[data-ad-unit-wrapper]:has(ins.adsbygoogle[data-ad-status="unfilled"]),
+[data-ad-slot-wrapper]:has(ins.adsbygoogle[data-ad-status="unfilled"]),
+[data-ad-slot-wrapper]:empty {
+  display: none !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
 

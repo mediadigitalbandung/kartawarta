@@ -216,13 +216,13 @@ export default async function CategoryPage({ params: paramsPromise }: { params: 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(categoryBreadcrumbJsonLd) }} />
       <div className="container-main py-6 sm:py-8 lg:py-10 2xl:py-14">
         {/* Breadcrumb */}
-        <nav className="mb-6 flex items-center gap-1.5 text-sm text-txt-muted">
-          <Link href="/" className="hover:text-primary">Beranda</Link>
-          <ChevronRight size={14} />
-          <span className="font-medium text-txt-primary">{category.name}</span>
+        <nav className="mb-6 flex items-center gap-2 text-xs uppercase tracking-[0.06em] text-txt-muted" aria-label="Breadcrumb">
+          <Link href="/" className="hover:text-primary transition-colors">Beranda</Link>
+          <span aria-hidden="true">/</span>
+          <span className="font-semibold text-on-surface">{category.name}</span>
         </nav>
 
-        <div className="mb-6 border-t-2 border-primary pt-3">
+        <div className="google-anno-skip mb-6 border-t-2 border-primary pt-3">
           <span className="kicker block">Rubrik</span>
           <h1 className="font-serif text-headline-sm font-bold text-on-surface tracking-tight sm:text-headline-md lg:text-headline-lg">
             {category.name}
@@ -254,9 +254,10 @@ export default async function CategoryPage({ params: paramsPromise }: { params: 
         {/* Polling — right below headline */}
         {categoryPolling[params.slug] && (
           <div className="mb-8">
-            <div className="flex items-center mb-4">
-              <h2 className="border-l-[3px] border-primary pl-3 text-lg font-bold text-txt-primary flex items-center">
-                <Vote size={18} className="mr-2 text-primary" />
+            <div className="border-t-2 border-secondary pt-3 mb-4">
+              <span className="kicker block">Suara Pembaca</span>
+              <h2 className="font-serif text-headline-sm font-bold text-on-surface flex items-center gap-2">
+                <Vote size={18} className="text-secondary" />
                 Polling {category.name}
               </h2>
             </div>
@@ -277,8 +278,8 @@ export default async function CategoryPage({ params: paramsPromise }: { params: 
                           <span className="text-txt-primary text-xs">{opt.label}</span>
                           <span className="font-bold text-txt-primary text-xs">{opt.percentage}%</span>
                         </div>
-                        <div className="h-1.5 rounded-full bg-border">
-                          <div className="h-1.5 rounded-full bg-primary" style={{ width: `${opt.percentage}%` }} />
+                        <div className="h-1.5 rounded-none bg-border">
+                          <div className="h-1.5 rounded-none bg-primary" style={{ width: `${opt.percentage}%` }} />
                         </div>
                       </div>
                     ))}
@@ -299,11 +300,14 @@ export default async function CategoryPage({ params: paramsPromise }: { params: 
         {/* Video Story — real Instagram Reels made in the CMS */}
         {reels.length > 0 && (
           <div className="mb-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="border-l-[3px] border-primary pl-3 text-lg font-bold text-txt-primary flex items-center">
-                Video Story
-              </h2>
-              <Link href="/video" className="text-sm font-medium text-primary hover:underline">
+            <div className="flex items-end justify-between border-t-2 border-primary pt-3 mb-4">
+              <div>
+                <span className="kicker block">Multimedia</span>
+                <h2 className="font-serif text-headline-sm font-bold text-on-surface">
+                  Video Story
+                </h2>
+              </div>
+              <Link href="/video" className="section-link shrink-0 pb-0.5">
                 Lihat Semua &rarr;
               </Link>
             </div>
@@ -314,8 +318,9 @@ export default async function CategoryPage({ params: paramsPromise }: { params: 
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
           <div className="lg:col-span-2">
             {/* Section header */}
-            <div className="mb-5">
-              <h2 className="border-l-[3px] border-primary pl-3 text-lg font-bold text-txt-primary">
+            <div className="border-t-2 border-primary pt-3 mb-5">
+              <span className="kicker block">Terbaru</span>
+              <h2 className="font-serif text-headline-sm font-bold text-on-surface">
                 Berita Terkini {category.name}
               </h2>
             </div>
@@ -331,8 +336,8 @@ export default async function CategoryPage({ params: paramsPromise }: { params: 
             })()}
 
             {articles.length === 0 && (
-              <div className="rounded-lg border-2 border-dashed border-border py-16 text-center">
-                <p className="text-txt-muted">Belum ada artikel di kategori ini.</p>
+              <div className="border-t border-b border-border py-16 text-center">
+                <p className="font-serif text-lg font-semibold text-on-surface">Belum ada artikel di kategori ini.</p>
               </div>
             )}
           </div>
@@ -353,8 +358,9 @@ export default async function CategoryPage({ params: paramsPromise }: { params: 
 
         {/* Semua Berita — searchable list view */}
         <section className="mt-8">
-          <div className="mb-5">
-            <h2 className="border-l-[3px] border-primary pl-3 text-lg font-bold text-txt-primary">
+          <div className="border-t-2 border-primary pt-3 mb-5">
+            <span className="kicker block">Arsip Rubrik</span>
+            <h2 className="font-serif text-headline-sm font-bold text-on-surface">
               Semua Berita {category.name}
             </h2>
           </div>

@@ -68,21 +68,18 @@ export default async function TopikIndexPage() {
     <div className="bg-surface min-h-screen">
       <div className="container-main py-8">
         {/* Breadcrumb */}
-        <nav className="mb-6 flex items-center gap-1.5 text-sm text-txt-muted">
-          <Link href="/" className="hover:text-primary">Beranda</Link>
-          <ChevronRight size={14} />
-          <span className="font-medium text-txt-primary">Topik</span>
+        <nav className="mb-6 flex items-center gap-2 text-xs uppercase tracking-[0.06em] text-txt-muted" aria-label="Breadcrumb">
+          <Link href="/" className="hover:text-primary transition-colors">Beranda</Link>
+          <span aria-hidden="true">/</span>
+          <span className="font-semibold text-on-surface">Topik</span>
         </nav>
 
-        <div className="mb-8 max-w-2xl">
-          <div className="flex items-center gap-3">
-            <span className="block h-7 w-[3px] rounded-full bg-secondary" />
-            <h1 className="flex items-center gap-2 text-xl font-bold text-txt-primary sm:text-2xl lg:text-3xl">
-              <Compass size={22} className="text-primary" />
-              Telusuri Topik
-            </h1>
-          </div>
-          <p className="mt-3 text-sm text-on-surface-variant">
+        <div className="mb-8 max-w-2xl border-t-2 border-primary pt-3">
+          <span className="kicker block">Indeks Liputan</span>
+          <h1 className="font-serif text-headline-sm font-bold text-on-surface tracking-tight sm:text-headline-md lg:text-headline-lg">
+            Telusuri Topik
+          </h1>
+          <p className="mt-2 text-sm text-on-surface-variant">
             Pilih topik di bawah ini untuk membaca berita berdasarkan kategori. Kartawarta
             mengelompokkan liputan berdasarkan ranah hukum, isu sosial, dan tema editorial
             agar pembaca lebih mudah mengikuti perkembangan.
@@ -118,9 +115,9 @@ export default async function TopikIndexPage() {
             })}
           </div>
         ) : (
-          <div className="rounded-lg border-2 border-dashed border-border py-16 text-center">
-            <Compass size={36} className="mx-auto text-border" />
-            <p className="mt-4 text-on-surface-variant">Belum ada topik tersedia.</p>
+          <div className="border-t border-b border-border py-16 text-center">
+            <Compass size={32} className="mx-auto text-border-strong" />
+            <p className="mt-4 font-serif text-lg font-semibold text-on-surface">Belum ada topik tersedia.</p>
           </div>
         )}
       </div>

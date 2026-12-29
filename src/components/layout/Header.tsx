@@ -16,7 +16,6 @@ import {
   ChevronRight,
   ChevronDown,
   Bookmark,
-  User,
   Sparkles,
 } from "lucide-react";
 
@@ -86,6 +85,12 @@ export default function Header() {
     setMoreOpen(false);
   }, [pathname]);
 
+  // Stable client-side date reference so SSR/client hydration never mismatches.
+  const [today, setToday] = useState<Date | null>(null);
+  useEffect(() => {
+    setToday(new Date());
+  }, []);
+
   useEffect(() => {
     if (mobileMenuOpen) {
       document.body.style.overflow = "hidden";
@@ -113,10 +118,10 @@ export default function Header() {
   return (
     <>
       {/* Row 1: Authoritative Utility Strip (Date + Reader Actions) */}
-      <div className="bg-primary text-white/85 border-b border-primary-dark">
+      <div className="google-anno-skip bg-primary text-white/85 border-b border-primary-dark">
         <div className="container-main flex h-9 items-center justify-between gap-4 text-[11px] uppercase tracking-[0.08em]">
           <span className="truncate font-medium text-white/75">
-            <ClientDate date={new Date()} format="weekday-long" live={false} />
+            {today ? <ClientDate date={today} format="weekday-long" live={false} /> : "\u00A0"}
           </span>
           <div className="hidden md:flex items-center gap-4 shrink-0">
             <Link
@@ -141,7 +146,7 @@ export default function Header() {
       </div>
 
       {/* Row 2: Editorial Masthead — Classic newspaper wordmark, zero slanted wedges */}
-      <header className="sticky top-0 z-50 bg-surface border-b border-border" role="banner" aria-label="Header utama">
+      <header className="google-anno-skip sticky top-0 z-50 bg-surface border-b border-border" role="banner" aria-label="Header utama">
         <div className="container-main flex items-center justify-between gap-4 py-3 sm:py-4">
           {/* Logo & Masthead */}
           <Link href="/" className="group flex shrink-0 items-center gap-3">
@@ -317,7 +322,7 @@ export default function Header() {
                   {moreOpen && (
                     <>
                       <div className="fixed inset-0 z-30" onClick={() => setMoreOpen(false)} aria-hidden="true" />
-                      <div className="absolute right-0 top-full z-40 max-h-[70vh] w-56 overflow-y-auto overscroll-contain rounded-none border border-border-strong bg-white py-1 shadow-card-hover sm:w-64">
+                      <div className="absolute left-0 sm:left-auto sm:right-0 top-full z-40 max-h-[70vh] w-56 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-none border border-border-strong bg-white py-1 shadow-card-hover sm:w-64">
                         {categoryNav.slice(visibleCount).map((item) => {
                           const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
                           return (
@@ -350,7 +355,7 @@ export default function Header() {
         }`}
       >
         <div
-          className={`absolute inset-0 bg-black/70 backdrop-blur-sm transition-opacity duration-300 ${
+          className={`absolute inset-0 bg-black/60 transition-opacity duration-300 ${
             mobileMenuOpen ? "opacity-100" : "opacity-0"
           }`}
           onClick={() => setMobileMenuOpen(false)}
@@ -361,65 +366,65 @@ export default function Header() {
           role="dialog"
           aria-modal="true"
           aria-label="Menu navigasi"
-          className={`absolute right-0 top-0 h-full w-80 max-w-[85vw] bg-surface-container-lowest transition-transform duration-300 ease-out shadow-ambient-lg ${
+          className={`google-anno-skip absolute right-0 top-0 h-full w-80 max-w-[85vw] border-l-2 border-primary bg-surface transition-transform duration-300 ease-out ${
             mobileMenuOpen ? "translate-x-0" : "translate-x-full"
           }`}
         >
-          <div className="flex items-center justify-between px-5 py-4">
-            <span className="text-title-sm text-on-surface">Menu</span>
+          <div className="flex items-center justify-between border-b border-border-strong px-5 py-4">
+            <span className="font-serif text-lg font-bold text-primary">Kartawarta</span>
             <button
               onClick={() => setMobileMenuOpen(false)}
-              className="rounded-md p-1.5 text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-on-surface"
+              className="rounded-none border border-border p-1.5 text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-primary"
               aria-label="Tutup menu"
             >
-              <X size={20} />
+              <X size={18} />
             </button>
           </div>
 
           <div className="overflow-y-auto overscroll-contain" style={{ maxHeight: "calc(100vh - 130px)" }}>
-            <div className="px-3 py-2">
-              <span className="px-3 text-label-sm font-semibold uppercase tracking-wider text-on-surface-variant">
+            <div className="border-b border-border px-5 pt-4 pb-2">
+              <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-secondary">
                 Kategori
               </span>
             </div>
-            <ul className="space-y-0.5 px-3 pb-3">
+            <ul className="divide-y divide-border px-5 pb-3">
               {categoryNav.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className="flex min-h-[44px] items-center justify-between rounded-md px-3 py-3 text-body-sm font-medium text-on-surface transition-colors hover:bg-surface-container-low hover:text-primary active:bg-surface-container"
+                    className="flex min-h-[44px] items-center justify-between py-2.5 text-[13px] font-semibold uppercase tracking-[0.06em] text-on-surface transition-colors hover:text-secondary"
                     onClick={() => setMobileMenuOpen(false)}
                   >
                     {item.name}
-                    <ChevronRight size={16} className="text-on-surface-variant" />
+                    <ChevronRight size={15} className="text-txt-muted" />
                   </Link>
                 </li>
               ))}
             </ul>
 
-            <div className="px-3 py-2">
-              <span className="px-3 text-label-sm font-semibold uppercase tracking-wider text-on-surface-variant">
-                Lainnya
+            <div className="border-t border-border-strong border-b border-border px-5 pt-4 pb-2">
+              <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-secondary">
+                Layanan Pembaca
               </span>
             </div>
-            <ul className="space-y-0.5 px-3 pb-3">
+            <ul className="divide-y divide-border px-5 pb-4">
               <li>
                 <Link
                   href="/untuk-anda"
-                  className="flex min-h-[44px] items-center gap-2 rounded-md px-3 py-3 text-body-sm font-medium text-on-surface transition-colors hover:bg-surface-container-low hover:text-primary active:bg-surface-container"
+                  className="flex min-h-[44px] items-center gap-2.5 py-2.5 text-body-sm font-medium text-on-surface transition-colors hover:text-secondary"
                   onClick={() => setMobileMenuOpen(false)}
                 >
-                  <Sparkles size={16} className="text-secondary" />
+                  <Sparkles size={15} className="text-secondary" />
                   Untuk Anda
                 </Link>
               </li>
               <li>
                 <Link
                   href="/bookmark"
-                  className="flex min-h-[44px] items-center gap-2 rounded-md px-3 py-3 text-body-sm font-medium text-on-surface transition-colors hover:bg-surface-container-low hover:text-primary active:bg-surface-container"
+                  className="flex min-h-[44px] items-center gap-2.5 py-2.5 text-body-sm font-medium text-on-surface transition-colors hover:text-secondary"
                   onClick={() => setMobileMenuOpen(false)}
                 >
-                  <Bookmark size={16} className="text-primary" />
+                  <Bookmark size={15} className="text-primary" />
                   Bookmark Saya
                 </Link>
               </li>
@@ -427,10 +432,10 @@ export default function Header() {
                 <li>
                   <Link
                     href="/panel/dashboard"
-                    className="flex min-h-[44px] items-center gap-2 rounded-md px-3 py-3 text-body-sm font-medium text-on-surface transition-colors hover:bg-surface-container-low hover:text-primary active:bg-surface-container"
+                    className="flex min-h-[44px] items-center gap-2.5 py-2.5 text-body-sm font-medium text-on-surface transition-colors hover:text-secondary"
                     onClick={() => setMobileMenuOpen(false)}
                   >
-                    <LayoutDashboard size={16} className="text-primary" />
+                    <LayoutDashboard size={15} className="text-primary" />
                     Panel
                   </Link>
                 </li>
@@ -438,12 +443,12 @@ export default function Header() {
             </ul>
           </div>
 
-          <div className="absolute bottom-0 left-0 right-0 border-t border-surface-container-low px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <div className="absolute bottom-0 left-0 right-0 border-t border-border-strong bg-surface-container-low px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
             {status === "loading" ? (
-              <div className="h-10 w-full animate-pulse rounded-md bg-surface-container-low" />
+              <div className="h-10 w-full animate-pulse rounded-none bg-surface-container" />
             ) : session ? (
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary text-label-lg font-bold text-white">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-none bg-primary font-serif text-label-lg font-bold text-white">
                   {session.user?.name?.charAt(0)?.toUpperCase() || "U"}
                 </div>
                 <div className="min-w-0 flex-1">
@@ -456,7 +461,7 @@ export default function Header() {
                       setMobileMenuOpen(false);
                       signOut();
                     }}
-                    className="flex items-center gap-1 text-label-sm text-on-surface-variant transition-colors hover:text-secondary"
+                    className="flex items-center gap-1 text-label-sm text-txt-muted transition-colors hover:text-secondary"
                   >
                     <LogOut size={12} />
                     Keluar
@@ -467,9 +472,9 @@ export default function Header() {
               <Link
                 href="/login"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-label-lg font-semibold text-white transition-all hover:bg-primary-dark"
+                className="flex w-full items-center justify-center gap-2 rounded-none bg-primary px-4 py-2.5 text-label-sm font-bold uppercase tracking-[0.1em] text-white transition-colors hover:bg-secondary"
               >
-                <LogIn size={16} />
+                <LogIn size={15} />
                 Masuk
               </Link>
             )}

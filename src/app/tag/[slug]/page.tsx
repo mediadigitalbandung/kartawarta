@@ -137,21 +137,21 @@ export default async function TagPage({ params: paramsPromise, searchParams: sea
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />
       <div className="container-main py-8">
         {/* Breadcrumb */}
-        <nav className="mb-6 flex items-center gap-2 text-sm text-txt-secondary">
+        <nav className="mb-6 flex items-center gap-2 text-xs uppercase tracking-[0.06em] text-txt-muted" aria-label="Breadcrumb">
           <Link href="/" className="transition-colors hover:text-primary">Beranda</Link>
-          <span>&gt;</span>
-          <span className="text-txt-muted">Tag</span>
-          <span>&gt;</span>
-          <span className="text-txt-primary font-medium">#{tag.name}</span>
+          <span aria-hidden="true">/</span>
+          <span>Tag</span>
+          <span aria-hidden="true">/</span>
+          <span className="font-semibold text-on-surface normal-case tracking-normal">#{tag.name}</span>
         </nav>
 
         {/* Header */}
-        <div className="mb-6">
-          <h1 className="flex items-center gap-3 text-xl font-bold text-txt-primary sm:text-2xl lg:text-3xl">
-            <Hash size={24} className="text-primary" />
-            Tag: #{tag.name}
+        <div className="mb-6 border-t-2 border-primary pt-3">
+          <span className="kicker block">Topik Tag</span>
+          <h1 className="font-serif text-headline-sm font-bold text-on-surface tracking-tight sm:text-headline-md lg:text-headline-lg">
+            #{tag.name}
           </h1>
-          <p className="mt-2 text-sm text-txt-secondary">
+          <p className="mt-1.5 text-sm text-txt-secondary">
             {total.toLocaleString("id-ID")} artikel dengan tag ini
           </p>
         </div>
@@ -186,14 +186,14 @@ export default async function TagPage({ params: paramsPromise, searchParams: sea
             {page > 1 ? (
               <Link
                 href={`/tag/${params.slug}?page=${page - 1}`}
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-primary transition-all hover:border-primary hover:text-primary"
+                className="inline-flex items-center gap-1 rounded-none border border-border-strong bg-surface-container-lowest px-4 py-2 text-xs font-bold uppercase tracking-[0.06em] text-on-surface transition-colors hover:border-primary hover:bg-primary hover:text-white"
               >
-                <ChevronLeft size={16} />
+                <ChevronLeft size={14} />
                 <span className="hidden sm:inline">Sebelumnya</span>
               </Link>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-muted opacity-50">
-                <ChevronLeft size={16} />
+              <span className="inline-flex items-center gap-1 rounded-none border border-border bg-surface px-4 py-2 text-xs font-bold uppercase tracking-[0.06em] text-txt-muted opacity-50">
+                <ChevronLeft size={14} />
                 <span className="hidden sm:inline">Sebelumnya</span>
               </span>
             )}
@@ -203,7 +203,7 @@ export default async function TagPage({ params: paramsPromise, searchParams: sea
                 <>
                   <Link
                     href={`/tag/${params.slug}?page=1`}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full text-sm font-medium text-txt-secondary hover:bg-surface-secondary transition-colors"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-none border border-border text-xs font-bold text-txt-secondary hover:border-primary hover:text-primary transition-colors"
                   >
                     1
                   </Link>
@@ -214,10 +214,10 @@ export default async function TagPage({ params: paramsPromise, searchParams: sea
                 <Link
                   key={p}
                   href={`/tag/${params.slug}?page=${p}`}
-                  className={`inline-flex h-9 w-9 items-center justify-center rounded-full text-sm font-medium transition-colors ${
+                  className={`inline-flex h-9 w-9 items-center justify-center rounded-none text-xs font-bold transition-colors ${
                     p === page
-                      ? "bg-primary text-white"
-                      : "text-txt-secondary hover:bg-surface-secondary"
+                      ? "bg-primary text-white border border-primary"
+                      : "border border-border text-txt-secondary hover:border-primary hover:text-primary"
                   }`}
                 >
                   {p}
@@ -228,7 +228,7 @@ export default async function TagPage({ params: paramsPromise, searchParams: sea
                   {endPage < totalPages - 1 && <span className="px-1 text-txt-muted">...</span>}
                   <Link
                     href={`/tag/${params.slug}?page=${totalPages}`}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full text-sm font-medium text-txt-secondary hover:bg-surface-secondary transition-colors"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-none border border-border text-xs font-bold text-txt-secondary hover:border-primary hover:text-primary transition-colors"
                   >
                     {totalPages}
                   </Link>
@@ -239,15 +239,15 @@ export default async function TagPage({ params: paramsPromise, searchParams: sea
             {page < totalPages ? (
               <Link
                 href={`/tag/${params.slug}?page=${page + 1}`}
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-primary transition-all hover:border-primary hover:text-primary"
+                className="inline-flex items-center gap-1 rounded-none border border-border-strong bg-surface-container-lowest px-4 py-2 text-xs font-bold uppercase tracking-[0.06em] text-on-surface transition-colors hover:border-primary hover:bg-primary hover:text-white"
               >
                 <span className="hidden sm:inline">Selanjutnya</span>
-                <ChevronRight size={16} />
+                <ChevronRight size={14} />
               </Link>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-muted opacity-50">
+              <span className="inline-flex items-center gap-1 rounded-none border border-border bg-surface px-4 py-2 text-xs font-bold uppercase tracking-[0.06em] text-txt-muted opacity-50">
                 <span className="hidden sm:inline">Selanjutnya</span>
-                <ChevronRight size={16} />
+                <ChevronRight size={14} />
               </span>
             )}
           </div>

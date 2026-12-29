@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArrowRight, Sparkles, BookOpen, Eye } from "lucide-react";
+import { ArrowRight, BookOpen, Eye } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { htmlToPlainParagraphs } from "@/lib/sanitize";
 import {
@@ -13,6 +13,7 @@ import {
   organizationJsonLd,
 } from "@/lib/seo/json-ld";
 
+// Uniform editorial styling across all angles.
 const ANGLE_LABEL: Record<string, string> = {
   KRONOLOGI: "Kronologi",
   ANALISIS: "Analisis",
@@ -24,22 +25,6 @@ const ANGLE_LABEL: Record<string, string> = {
   EKONOMI: "Sudut Ekonomi",
   PROYEKSI: "Proyeksi",
   FAQ: "Tanya Jawab",
-};
-
-// All angles share one elegant on-brand (navy) badge — the angle LABEL already
-// distinguishes them, so a uniform colour reads more editorial than a rainbow.
-const ANGLE_BADGE = "bg-primary-light text-primary border-primary/15";
-const ANGLE_COLOR: Record<string, string> = {
-  KRONOLOGI: ANGLE_BADGE,
-  ANALISIS: ANGLE_BADGE,
-  DAMPAK: ANGLE_BADGE,
-  LATAR_BELAKANG: ANGLE_BADGE,
-  PROFIL: ANGLE_BADGE,
-  REAKSI: ANGLE_BADGE,
-  HUKUM: ANGLE_BADGE,
-  EKONOMI: ANGLE_BADGE,
-  PROYEKSI: ANGLE_BADGE,
-  FAQ: ANGLE_BADGE,
 };
 
 async function getSorotan(slug: string) {
@@ -187,38 +172,36 @@ export default async function SorotanDetailPage({ params: paramsPromise }: {
         <div className="container-main py-6 sm:py-8 lg:py-10 2xl:py-14">
           {/* Breadcrumb */}
           <nav
-            className="mb-6 flex items-center gap-2 text-sm text-txt-secondary"
+            className="mb-6 flex items-center gap-2 text-xs uppercase tracking-[0.06em] text-txt-muted"
             aria-label="Breadcrumb"
           >
             <Link href="/" className="transition-colors hover:text-primary">
               Beranda
             </Link>
-            <span>&gt;</span>
+            <span aria-hidden="true">/</span>
             <Link
               href="/sorotan"
               className="transition-colors hover:text-primary"
             >
               Sorotan
             </Link>
-            <span>&gt;</span>
-            <span className="truncate max-w-[200px] sm:max-w-[400px] text-txt-muted">
+            <span aria-hidden="true">/</span>
+            <span className="truncate max-w-[200px] sm:max-w-[400px] text-on-surface normal-case tracking-normal font-medium">
               {sorotan.title}
             </span>
           </nav>
 
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-3">
             <article className="lg:col-span-2">
-              {/* Angle badge + category */}
-              <div className="mb-4 flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-secondary to-secondary-dark px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-white shadow-sm shadow-secondary/30 ring-1 ring-inset ring-white/15">
-                  <Sparkles size={12} className="opacity-90" />
-                  <span className="opacity-80">Sorotan</span>
-                  <span className="opacity-50">·</span>
-                  <span>{angleLabel}</span>
+              {/* Angle kicker + category */}
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center rounded-none bg-secondary px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.12em] text-white">
+                  Sorotan · {angleLabel}
                 </span>
+                <span className="text-border-strong" aria-hidden="true">·</span>
                 <Link
                   href={`/kategori/${article.category.slug}`}
-                  className="text-xs font-bold uppercase tracking-wide text-primary hover:underline"
+                  className="text-[11px] font-bold uppercase tracking-[0.12em] text-primary hover:underline"
                 >
                   {article.category.name}
                 </Link>
@@ -270,8 +253,8 @@ export default async function SorotanDetailPage({ params: paramsPromise }: {
                 </div>
               )}
 
-              {/* Content */}
-              <div className="mt-8 space-y-5 text-base sm:text-[17px] leading-[1.85] text-txt-primary text-justify">
+              {/* Content — left-aligned prose for clean reading rhythm */}
+              <div className="mt-8 space-y-5 text-[17px] leading-[1.8] text-on-surface/90">
                 {paragraphs.length > 0 ? (
                   paragraphs.map((p, i) => <p key={i}>{p}</p>)
                 ) : (
@@ -308,8 +291,8 @@ export default async function SorotanDetailPage({ params: paramsPromise }: {
               </div>
             </article>
 
-            {/* Sidebar: other angles for the same article */}
-            <aside className="hidden lg:block lg:col-span-1">
+            {/* Sidebar / Mobile below-article: other angles for the same article */}
+            <aside className="lg:col-span-1">
               <OtherAngles articleId={article.id} currentSlug={sorotan.slug} />
             </aside>
           </div>
@@ -336,26 +319,22 @@ async function OtherAngles({
   if (others.length === 0) return null;
 
   return (
-    <div className="rounded-lg border border-border bg-surface p-5 shadow-card">
-      <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-txt-primary">
-        Sudut pandang lain
+    <div className="border-t-2 border-primary bg-surface-container-lowest border-b border-border p-5">
+      <span className="kicker block">Bedah Lanjutan</span>
+      <h3 className="mb-4 font-serif text-title-lg font-bold text-on-surface">
+        Sudut Pandang Lain
       </h3>
-      <ul className="space-y-3">
+      <ul className="divide-y divide-border">
         {others.map((o) => (
           <li key={o.id}>
             <Link
               href={`/sorotan/${o.slug}`}
-              className="group block rounded-md p-2 -mx-2 transition-colors hover:bg-surface-secondary"
+              className="group block py-3 transition-colors hover:bg-surface-container-low/60 -mx-2 px-2"
             >
-              <span
-                className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
-                  ANGLE_COLOR[o.angle] ??
-                  "bg-surface-secondary text-txt-secondary border-border"
-                }`}
-              >
+              <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-secondary">
                 {ANGLE_LABEL[o.angle] ?? o.angle}
               </span>
-              <p className="mt-1.5 text-sm font-medium text-txt-primary transition-colors group-hover:text-primary line-clamp-2">
+              <p className="mt-1 font-serif text-[14px] font-semibold leading-snug text-on-surface transition-colors group-hover:text-primary line-clamp-2">
                 {o.title}
               </p>
             </Link>

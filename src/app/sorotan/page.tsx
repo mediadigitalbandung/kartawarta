@@ -63,19 +63,6 @@ const ANGLE_LABEL: Record<string, string> = {
   FAQ: "Tanya Jawab",
 };
 
-const ANGLE_COLOR: Record<string, string> = {
-  KRONOLOGI: "bg-blue-50 text-blue-700 border-blue-200",
-  ANALISIS: "bg-amber-50 text-amber-700 border-amber-200",
-  DAMPAK: "bg-rose-50 text-rose-700 border-rose-200",
-  LATAR_BELAKANG: "bg-purple-50 text-purple-700 border-purple-200",
-  PROFIL: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  REAKSI: "bg-pink-50 text-pink-700 border-pink-200",
-  HUKUM: "bg-primary-light text-primary border-primary/20",
-  EKONOMI: "bg-orange-50 text-orange-700 border-orange-200",
-  PROYEKSI: "bg-cyan-50 text-cyan-700 border-cyan-200",
-  FAQ: "bg-indigo-50 text-indigo-700 border-indigo-200",
-};
-
 const VALID_ANGLES = Object.keys(ANGLE_LABEL) as (keyof typeof ANGLE_LABEL)[];
 
 interface PageProps {
@@ -160,11 +147,11 @@ export default async function SorotanListPage({ searchParams: searchParamsPromis
           </p>
         </div>
 
-        {/* Angle filter — sharp editorial tabs */}
-        <div className="mb-6 flex flex-wrap gap-0 border-b border-border-strong">
+        {/* Angle filter — all 10 editorial angles, horizontally scrollable on mobile */}
+        <div className="mb-6 flex overflow-x-auto scrollbar-hide gap-0 border-b border-border-strong">
           <Link
             href={buildUrl({ page: 1, angle: null })}
-            className={`px-4 py-2.5 text-[12px] font-bold uppercase tracking-[0.08em] transition-colors border-b-2 -mb-px ${
+            className={`shrink-0 px-3.5 py-2.5 text-[11px] sm:text-[12px] font-bold uppercase tracking-[0.08em] transition-colors border-b-2 whitespace-nowrap ${
               !validAngle
                 ? "border-secondary text-secondary"
                 : "border-transparent text-txt-secondary hover:text-primary"
@@ -172,11 +159,11 @@ export default async function SorotanListPage({ searchParams: searchParamsPromis
           >
             Semua
           </Link>
-          {(["KRONOLOGI", "ANALISIS", "DAMPAK", "FAQ"] as const).map((a) => (
+          {VALID_ANGLES.map((a) => (
             <Link
               key={a}
               href={buildUrl({ page: 1, angle: a })}
-              className={`px-4 py-2.5 text-[12px] font-bold uppercase tracking-[0.08em] transition-colors border-b-2 -mb-px ${
+              className={`shrink-0 px-3.5 py-2.5 text-[11px] sm:text-[12px] font-bold uppercase tracking-[0.08em] transition-colors border-b-2 whitespace-nowrap ${
                 validAngle === a
                   ? "border-secondary text-secondary"
                   : "border-transparent text-txt-secondary hover:text-primary"
@@ -245,36 +232,36 @@ export default async function SorotanListPage({ searchParams: searchParamsPromis
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="mt-10 flex items-center justify-center gap-2">
+          <div className="mt-10 flex items-center justify-center gap-3">
             {page > 1 ? (
               <Link
                 href={buildUrl({ page: page - 1 })}
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-primary transition-all hover:border-primary hover:text-primary"
+                className="inline-flex items-center gap-1 rounded-none border border-border-strong bg-surface-container-lowest px-4 py-2 text-xs font-bold uppercase tracking-[0.08em] text-on-surface transition-colors hover:border-primary hover:bg-primary hover:text-white"
               >
-                <ChevronLeft size={16} />
+                <ChevronLeft size={14} />
                 <span className="hidden sm:inline">Sebelumnya</span>
               </Link>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-muted opacity-50">
-                <ChevronLeft size={16} />
+              <span className="inline-flex items-center gap-1 rounded-none border border-border bg-surface px-4 py-2 text-xs font-bold uppercase tracking-[0.08em] text-txt-muted opacity-50">
+                <ChevronLeft size={14} />
                 <span className="hidden sm:inline">Sebelumnya</span>
               </span>
             )}
-            <span className="text-sm font-medium text-txt-secondary">
-              Halaman {page} dari {totalPages}
+            <span className="text-xs font-semibold uppercase tracking-[0.08em] text-txt-secondary">
+              Halaman {page} / {totalPages}
             </span>
             {page < totalPages ? (
               <Link
                 href={buildUrl({ page: page + 1 })}
-                className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-primary transition-all hover:border-primary hover:text-primary"
+                className="inline-flex items-center gap-1 rounded-none border border-border-strong bg-surface-container-lowest px-4 py-2 text-xs font-bold uppercase tracking-[0.08em] text-on-surface transition-colors hover:border-primary hover:bg-primary hover:text-white"
               >
                 <span className="hidden sm:inline">Selanjutnya</span>
-                <ChevronRight size={16} />
+                <ChevronRight size={14} />
               </Link>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-4 py-2 text-sm font-medium text-txt-muted opacity-50">
+              <span className="inline-flex items-center gap-1 rounded-none border border-border bg-surface px-4 py-2 text-xs font-bold uppercase tracking-[0.08em] text-txt-muted opacity-50">
                 <span className="hidden sm:inline">Selanjutnya</span>
-                <ChevronRight size={16} />
+                <ChevronRight size={14} />
               </span>
             )}
           </div>

@@ -46,8 +46,8 @@ function formatTime(date: Date | string | null): string {
   if (!date) return "";
   const d = new Date(date);
   const now = new Date();
-  const diffMs = now.getTime() - d.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
+  const diffMins = Math.max(0, Math.floor((now.getTime() - d.getTime()) / 60000));
+  if (diffMins < 1) return "Baru saja";
   if (diffMins < 60) return `${diffMins}m yang lalu`;
   const diffHours = Math.floor(diffMins / 60);
   if (diffHours < 24) return `${diffHours}j yang lalu`;
@@ -79,6 +79,7 @@ export default function ArticleCard({
                 alt={title}
                 fill
                 priority
+                sizes="(max-width: 768px) 100vw, 66vw"
                 className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
               />
             ) : (
@@ -126,6 +127,7 @@ export default function ArticleCard({
               src={featuredImage}
               alt={title}
               fill
+              sizes="112px"
               className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
             />
           ) : (
@@ -136,7 +138,7 @@ export default function ArticleCard({
         <div className="flex flex-1 flex-col justify-center min-w-0">
           <Link
             href={`/berita/${slug}`}
-            className="line-clamp-2 text-title-sm leading-snug text-on-surface transition-colors duration-300 group-hover:text-primary"
+            className="font-serif line-clamp-2 text-title-sm font-semibold leading-snug text-on-surface transition-colors duration-300 group-hover:text-primary"
           >
             {title}
           </Link>
@@ -186,6 +188,7 @@ export default function ArticleCard({
               src={featuredImage}
               alt={title}
               fill
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 50vw, 33vw"
               className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
             />
           ) : (

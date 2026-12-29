@@ -47,7 +47,8 @@ function timeAgo(date: Date | string | null): string {
   if (!date) return "";
   const d = new Date(date);
   const now = new Date();
-  const mins = Math.floor((now.getTime() - d.getTime()) / 60000);
+  const mins = Math.max(0, Math.floor((now.getTime() - d.getTime()) / 60000));
+  if (mins < 1) return "Baru saja";
   if (mins < 60) return `${mins}m lalu`;
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs}j lalu`;
@@ -305,7 +306,7 @@ export default async function HomePage() {
                   <Link href={`/berita/${terkiniArticles[0].slug}`} className="block">
                     <div className="relative aspect-[2/1] overflow-hidden rounded-none">
                       {terkiniArticles[0].featuredImage ? (
-                        <Image src={terkiniArticles[0].featuredImage} alt={terkiniArticles[0].title} fill priority className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]" />
+                        <Image src={terkiniArticles[0].featuredImage} alt={terkiniArticles[0].title} fill sizes="(max-width: 768px) 100vw, 58vw" className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]" />
                       ) : (
                         <div className="h-full w-full bg-surface-container" />
                       )}
@@ -331,7 +332,7 @@ export default async function HomePage() {
                     {a.featuredImage && (
                       <Link href={`/berita/${a.slug}`} className="shrink-0">
                         <div className="relative h-16 w-24 sm:h-20 sm:w-28 overflow-hidden rounded-none">
-                          <Image src={a.featuredImage} alt={a.title} fill className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]" />
+                          <Image src={a.featuredImage} alt={a.title} fill sizes="112px" className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]" />
                         </div>
                       </Link>
                     )}
@@ -449,7 +450,7 @@ export default async function HomePage() {
                   <Link href={`/berita/${a.slug}`} className="block">
                     <div className="relative aspect-[3/2] overflow-hidden rounded-none">
                       {a.featuredImage ? (
-                        <Image src={a.featuredImage} alt={a.title} fill className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]" />
+                        <Image src={a.featuredImage} alt={a.title} fill sizes="(max-width: 768px) 50vw, 25vw" className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]" />
                       ) : (
                         <div className="h-full w-full bg-surface-container-low" />
                       )}
@@ -648,7 +649,7 @@ export default async function HomePage() {
                         <Link href={`/berita/${a.slug}`} className="block">
                           <div className="relative aspect-[3/2] overflow-hidden rounded-none">
                             {a.featuredImage ? (
-                              <Image src={a.featuredImage} alt={a.title} fill className="object-cover transition-transform duration-700 ease-out group-hover:scale-105" />
+                              <Image src={a.featuredImage} alt={a.title} fill sizes="(max-width: 768px) 50vw, 33vw" className="object-cover transition-transform duration-700 ease-out group-hover:scale-105" />
                             ) : (
                               <div className="h-full w-full bg-surface-container" />
                             )}
