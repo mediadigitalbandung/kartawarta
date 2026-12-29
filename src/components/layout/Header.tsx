@@ -112,50 +112,64 @@ export default function Header() {
 
   return (
     <>
-      {/* Row 1: Top bar — Split Blue/White header */}
-      <header className="sticky top-0 z-50 bg-gradient-primary border-b border-[#001530]" role="banner" aria-label="Header utama">
-        <div className="container-main flex items-stretch justify-between">
-          
-          {/* Left side: Logo Block with White Background */}
-          <div className="relative flex items-center bg-white py-3 pr-6 sm:pr-10 pl-5 sm:pl-8 lg:pl-8 -ml-5 sm:-ml-8 lg:-ml-8">
-            {/* Extend white background to the far left screen edge */}
-            <div className="absolute top-0 bottom-0 right-full w-[50vw] bg-white"></div>
-            {/* Slanted edge on the right */}
-            <div className="absolute top-0 bottom-0 left-full w-8 sm:w-12 bg-white" style={{ clipPath: "polygon(0 0, 100% 100%, 0 100%)" }}></div>
-            
-            {/* Logo */}
-            <Link href="/" className="group flex shrink-0 items-center gap-3 relative z-10">
-              <Image
-                src="/kartawarta-icon.png"
-                alt="Kartawarta"
-                width={96}
-                height={96}
-                className="h-9 w-9 sm:h-12 sm:w-12 object-contain"
-                quality={100}
-                priority
-              />
-              <span className="flex items-baseline gap-1.5 sm:gap-2">
-                <span className="font-serif text-lg font-bold text-primary sm:text-2xl lg:text-3xl tracking-tight">
-                  Kartawarta
-                </span>
-              </span>
+      {/* Row 1: Authoritative Utility Strip (Date + Reader Actions) */}
+      <div className="bg-primary text-white/85 border-b border-primary-dark">
+        <div className="container-main flex h-9 items-center justify-between gap-4 text-[11px] uppercase tracking-[0.08em]">
+          <span className="truncate font-medium text-white/75">
+            <ClientDate date={new Date()} format="weekday-long" live={false} />
+          </span>
+          <div className="hidden md:flex items-center gap-4 shrink-0">
+            <Link
+              href="/untuk-anda"
+              className="inline-flex items-center gap-1 text-white/75 transition-colors hover:text-white"
+              title="Untuk Anda — Feed Personal"
+            >
+              <Sparkles size={12} />
+              <span>Untuk Anda</span>
+            </Link>
+            <span className="h-3 w-px bg-white/20" aria-hidden="true" />
+            <Link
+              href="/bookmark"
+              className="inline-flex items-center gap-1 text-white/75 transition-colors hover:text-white"
+              title="Bookmark Saya"
+            >
+              <Bookmark size={12} />
+              <span>Bookmark</span>
             </Link>
           </div>
+        </div>
+      </div>
 
-          {/* Right side: Date, Search, Actions */}
-          <div className="flex flex-1 items-center justify-end gap-3 py-3 pl-8 sm:pl-12 md:pl-16 relative z-10">
-            {/* Live date — deferred to client to avoid hydration mismatch
-                between VPS (UTC) and visitor (Asia/Jakarta) timezones */}
-            <span className="hidden text-label-sm text-white/50 md:block uppercase tracking-wider">
-              <ClientDate date={new Date()} format="weekday-long" live={false} />
+      {/* Row 2: Editorial Masthead — Classic newspaper wordmark, zero slanted wedges */}
+      <header className="sticky top-0 z-50 bg-surface border-b border-border" role="banner" aria-label="Header utama">
+        <div className="container-main flex items-center justify-between gap-4 py-3 sm:py-4">
+          {/* Logo & Masthead */}
+          <Link href="/" className="group flex shrink-0 items-center gap-3">
+            <Image
+              src="/kartawarta-icon.png"
+              alt="Kartawarta"
+              width={96}
+              height={96}
+              className="h-9 w-9 sm:h-11 sm:w-11 object-contain"
+              quality={100}
+              priority
+            />
+            <span className="flex flex-col leading-none">
+              <span className="font-serif text-[22px] sm:text-[30px] lg:text-[34px] font-bold text-primary tracking-[-0.025em]">
+                Kartawarta
+              </span>
+              <span className="hidden sm:block mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-txt-muted">
+                Ekonomi · Hukum · Pemerintahan
+              </span>
             </span>
-            <div className="hidden h-4 w-px bg-white/20 md:block" />
-            
-            {/* Search */}
-            <form action="/search" className="relative hidden md:block md:w-64 lg:w-80" role="search" aria-label="Pencarian artikel">
+          </Link>
+
+          {/* Right side: Sharp Search + Account + Mobile Toggle */}
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <form action="/search" className="relative hidden md:block md:w-64 lg:w-72" role="search" aria-label="Pencarian artikel">
               <Search
-                size={16}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500"
+                size={15}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted"
                 aria-hidden="true"
               />
               <input
@@ -163,93 +177,72 @@ export default function Header() {
                 name="q"
                 placeholder="Cari berita..."
                 aria-label="Cari artikel"
-                className="w-full rounded-md bg-white border border-transparent py-2 pl-10 pr-4 text-body-sm text-gray-900 placeholder:text-gray-400 transition-all shadow-inner focus:border-white focus:outline-none focus:ring-2 focus:ring-white/50"
+                className="w-full rounded-none border border-outline-variant bg-white py-2 pl-9 pr-3 text-body-sm text-on-surface placeholder:text-txt-muted/70 transition-colors focus:border-primary focus:outline-none"
               />
             </form>
 
-            {/* Untuk Anda link */}
-            <Link
-              href="/untuk-anda"
-              className="hidden md:flex items-center gap-1.5 rounded-md px-3 py-1.5 text-label-sm font-medium text-white/70 transition-colors hover:text-white hover:bg-white/10"
-              title="Untuk Anda — Feed Personal"
-            >
-              <Sparkles size={14} />
-              <span className="hidden lg:inline">Untuk Anda</span>
-            </Link>
-
-            {/* Bookmark link */}
-            <Link
-              href="/bookmark"
-              className="hidden md:flex items-center gap-1.5 rounded-md px-3 py-1.5 text-label-sm font-medium text-white/70 transition-colors hover:text-white hover:bg-white/10"
-              title="Bookmark Saya"
-            >
-              <Bookmark size={14} />
-              <span className="hidden lg:inline">Bookmark</span>
-            </Link>
-
             {/* User area */}
             {status === "loading" ? (
-              <div className="h-10 w-10 animate-pulse rounded-md bg-white/10" aria-hidden="true" />
+              <div className="h-9 w-9 animate-pulse bg-surface-container" aria-hidden="true" />
             ) : session ? (
               <div className="relative">
                 <button
                   onClick={() => setUserMenuOpen(!userMenuOpen)}
-                  className="flex h-10 w-10 items-center justify-center rounded-md bg-white/10 text-label-lg font-bold text-white transition-all hover:bg-white/20"
+                  className="flex h-9 w-9 items-center justify-center rounded-none border border-primary bg-primary text-label-md font-bold text-white transition-colors hover:bg-primary-dark"
                   aria-label="Menu pengguna"
                   aria-expanded={userMenuOpen}
                 >
-                    {session.user?.name?.charAt(0)?.toUpperCase() || "U"}
-                  </button>
-                  {userMenuOpen && (
-                    <>
-                      <div
-                        className="fixed inset-0 z-10"
-                        onClick={() => setUserMenuOpen(false)}
-                      />
-                      <div className="absolute right-0 top-full z-20 mt-2 w-48 rounded-md bg-surface-container-lowest py-1 shadow-ambient">
-                        <div className="px-4 py-2.5">
-                          <p className="text-title-sm text-on-surface">
-                            {session.user?.name || "User"}
-                          </p>
-                        </div>
-                        <div className="h-px bg-surface-container" />
-                        <Link
-                          href="/panel/dashboard"
-                          className="flex items-center gap-2 px-4 py-2.5 text-body-sm text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-primary"
-                          onClick={() => setUserMenuOpen(false)}
-                        >
-                          <LayoutDashboard size={14} />
-                          Panel
-                        </Link>
-                        <button
-                          onClick={() => {
-                            setUserMenuOpen(false);
-                            signOut();
-                          }}
-                          className="flex w-full items-center gap-2 px-4 py-2.5 text-body-sm text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-primary"
-                        >
-                          <LogOut size={14} />
-                          Keluar
-                        </button>
+                  {session.user?.name?.charAt(0)?.toUpperCase() || "U"}
+                </button>
+                {userMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-10"
+                      onClick={() => setUserMenuOpen(false)}
+                    />
+                    <div className="absolute right-0 top-full z-20 mt-1.5 w-48 rounded-none border border-border-strong bg-white py-1 shadow-card-hover">
+                      <div className="px-4 py-2.5 border-b border-border">
+                        <p className="text-title-sm text-on-surface truncate">
+                          {session.user?.name || "User"}
+                        </p>
                       </div>
-                    </>
-                  )}
-                </div>
-              ) : (
-                <Link
-                  href="/login"
-                  className="inline-flex items-center gap-1.5 rounded-md bg-white px-3 py-2 text-label-md font-semibold text-primary shadow-sm transition-all hover:bg-white/90 sm:px-4"
-                  aria-label="Masuk ke akun"
-                >
-                  <LogIn size={14} />
-                  <span>Masuk</span>
-                </Link>
-              )}
+                      <Link
+                        href="/panel/dashboard"
+                        className="flex items-center gap-2 px-4 py-2.5 text-body-sm text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-primary"
+                        onClick={() => setUserMenuOpen(false)}
+                      >
+                        <LayoutDashboard size={14} />
+                        Panel
+                      </Link>
+                      <button
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          signOut();
+                        }}
+                        className="flex w-full items-center gap-2 px-4 py-2.5 text-body-sm text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-secondary"
+                      >
+                        <LogOut size={14} />
+                        Keluar
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1.5 rounded-none border border-primary bg-primary px-3.5 py-2 text-label-sm font-bold uppercase tracking-[0.08em] text-white transition-colors hover:bg-primary-dark"
+                aria-label="Masuk ke akun"
+              >
+                <LogIn size={13} />
+                <span>Masuk</span>
+              </Link>
+            )}
 
             {/* Mobile menu toggle */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="flex h-11 w-11 items-center justify-center rounded-md text-white/70 transition-colors hover:text-white hover:bg-white/10 lg:hidden"
+              className="flex h-10 w-10 items-center justify-center rounded-none border border-border text-on-surface transition-colors hover:bg-surface-container-low lg:hidden"
               aria-label={mobileMenuOpen ? "Tutup menu" : "Buka menu navigasi"}
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-nav-drawer"
@@ -259,14 +252,12 @@ export default function Header() {
           </div>
         </div>
 
-        {/* Mobile search bar — add pt-3 so it doesn't visually fuse with
-            the brand row above (no breathing room between the white logo
-            block and the white search input on the dark navy backdrop). */}
-        <div className={`overflow-hidden md:hidden transition-all duration-500 ease-in-out container-main ${scrolled || mobileMenuOpen ? "max-h-0 pt-0 pb-0 opacity-0 -translate-y-2" : "max-h-24 pt-3 pb-3 opacity-100 translate-y-0"}`}>
+        {/* Mobile search bar */}
+        <div className={`overflow-hidden md:hidden transition-all duration-300 ease-in-out container-main ${scrolled || mobileMenuOpen ? "max-h-0 pt-0 pb-0 opacity-0" : "max-h-20 pt-0 pb-3 opacity-100"}`}>
           <form action="/search" className="relative" role="search" aria-label="Pencarian artikel (mobile)">
             <Search
-              size={16}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500"
+              size={15}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted"
               aria-hidden="true"
             />
             <input
@@ -274,86 +265,83 @@ export default function Header() {
               name="q"
               placeholder="Cari berita..."
               aria-label="Cari artikel"
-              className="w-full rounded-md bg-white border border-transparent py-2 pl-10 pr-4 text-body-sm text-gray-900 placeholder:text-gray-400 transition-all shadow-inner focus:outline-none focus:ring-2 focus:ring-white/50"
+              className="w-full rounded-none border border-outline-variant bg-white py-2 pl-9 pr-3 text-body-sm text-on-surface placeholder:text-txt-muted/70 focus:border-primary focus:outline-none"
             />
           </form>
         </div>
-      </header>
 
-      {/* Row 2: Category navigation — overflow collapses into a "Lainnya" menu
-          instead of clipping the rightmost links off the edge. */}
-      <nav className="bg-[#1C1C1E] relative border-b border-[#2C2C2E]" aria-label="Navigasi kategori">
-        <div className="container-main relative">
-          {/* Hidden ruler — the FULL list, off-screen, used only to measure how
-              many links fit at the current width. */}
-          <ul ref={rulerRef} aria-hidden="true" className="pointer-events-none invisible absolute -left-[9999px] top-0 flex items-center gap-0">
-            {categoryNav.map((item) => (
-              <li key={item.href} className="shrink-0">
-                <span className="inline-block px-2 sm:px-3 py-2 sm:py-3 text-label-sm sm:text-label-lg font-bold whitespace-nowrap">
-                  {item.name}
-                </span>
-              </li>
-            ))}
-          </ul>
-
-          <ul ref={navUlRef} className="flex items-center gap-0">
-            {categoryNav.slice(0, visibleCount).map((item) => {
-              const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-              return (
+        {/* Row 3: Crisp Editorial Category Rail — Double-rule newspaper strip */}
+        <nav className="bg-surface-container-lowest border-t border-primary border-b-2 border-primary" aria-label="Navigasi kategori">
+          <div className="container-main relative">
+            <ul ref={rulerRef} aria-hidden="true" className="pointer-events-none invisible absolute -left-[9999px] top-0 flex items-center gap-0">
+              {categoryNav.map((item) => (
                 <li key={item.href} className="shrink-0">
-                  <Link
-                    href={item.href}
-                    className={`relative inline-block px-2 sm:px-3 py-2 sm:py-3 text-label-sm sm:text-label-lg transition-all duration-200 whitespace-nowrap ${
-                      isActive
-                        ? "text-white font-bold after:absolute after:bottom-0 after:left-2 sm:after:left-2.5 after:right-2 sm:after:right-2.5 after:h-[2px] after:bg-primary"
-                        : "text-white/70 font-medium hover:text-white"
-                    }`}
-                  >
+                  <span className="inline-block px-2.5 sm:px-3 py-2.5 text-[12px] sm:text-[13px] font-bold uppercase tracking-[0.06em] whitespace-nowrap">
                     {item.name}
-                  </Link>
+                  </span>
                 </li>
-              );
-            })}
+              ))}
+            </ul>
 
-            {visibleCount < categoryNav.length && (
-              <li className="relative shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setMoreOpen((o) => !o)}
-                  aria-haspopup="true"
-                  aria-expanded={moreOpen}
-                  className="inline-flex items-center gap-1 px-2 sm:px-3 py-2 sm:py-3 text-label-sm sm:text-label-lg font-medium text-white/70 transition-colors hover:text-white whitespace-nowrap"
-                >
-                  Lainnya
-                  <ChevronDown size={14} className={`transition-transform duration-200 ${moreOpen ? "rotate-180" : ""}`} />
-                </button>
-                {moreOpen && (
-                  <>
-                    <div className="fixed inset-0 z-30" onClick={() => setMoreOpen(false)} aria-hidden="true" />
-                    <div className="absolute right-0 top-full z-40 max-h-[70vh] w-56 overflow-y-auto overscroll-contain rounded-b-md border border-[#2C2C2E] bg-[#1C1C1E] py-1 shadow-ambient-lg sm:w-64">
-                      {categoryNav.slice(visibleCount).map((item) => {
-                        const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-                        return (
-                          <Link
-                            key={item.href}
-                            href={item.href}
-                            onClick={() => setMoreOpen(false)}
-                            className={`block px-4 py-2.5 text-label-md transition-colors hover:bg-white/5 ${
-                              isActive ? "font-bold text-white" : "font-medium text-white/80 hover:text-white"
-                            }`}
-                          >
-                            {item.name}
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </li>
-            )}
-          </ul>
-        </div>
-      </nav>
+            <ul ref={navUlRef} className="flex items-center gap-0">
+              {categoryNav.slice(0, visibleCount).map((item) => {
+                const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+                return (
+                  <li key={item.href} className="shrink-0">
+                    <Link
+                      href={item.href}
+                      className={`relative inline-block px-2.5 sm:px-3 py-2.5 text-[12px] sm:text-[13px] uppercase tracking-[0.06em] transition-colors whitespace-nowrap ${
+                        isActive
+                          ? "text-secondary font-bold after:absolute after:bottom-0 after:left-2.5 after:right-2.5 after:h-[2px] after:bg-secondary"
+                          : "text-on-surface font-semibold hover:text-secondary"
+                      }`}
+                    >
+                      {item.name}
+                    </Link>
+                  </li>
+                );
+              })}
+
+              {visibleCount < categoryNav.length && (
+                <li className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setMoreOpen((o) => !o)}
+                    aria-haspopup="true"
+                    aria-expanded={moreOpen}
+                    className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-2.5 text-[12px] sm:text-[13px] font-semibold uppercase tracking-[0.06em] text-on-surface-variant transition-colors hover:text-secondary whitespace-nowrap"
+                  >
+                    Lainnya
+                    <ChevronDown size={13} className={`transition-transform duration-200 ${moreOpen ? "rotate-180" : ""}`} />
+                  </button>
+                  {moreOpen && (
+                    <>
+                      <div className="fixed inset-0 z-30" onClick={() => setMoreOpen(false)} aria-hidden="true" />
+                      <div className="absolute right-0 top-full z-40 max-h-[70vh] w-56 overflow-y-auto overscroll-contain rounded-none border border-border-strong bg-white py-1 shadow-card-hover sm:w-64">
+                        {categoryNav.slice(visibleCount).map((item) => {
+                          const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+                          return (
+                            <Link
+                              key={item.href}
+                              href={item.href}
+                              onClick={() => setMoreOpen(false)}
+                              className={`block border-b border-border/60 last:border-b-0 px-4 py-2.5 text-[13px] uppercase tracking-[0.05em] transition-colors hover:bg-surface-container-low ${
+                                isActive ? "font-bold text-secondary" : "font-medium text-on-surface hover:text-secondary"
+                              }`}
+                            >
+                              {item.name}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </li>
+              )}
+            </ul>
+          </div>
+        </nav>
+      </header>
 
       {/* Mobile slide-in panel */}
       <div

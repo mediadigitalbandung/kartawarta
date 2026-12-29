@@ -260,7 +260,7 @@ export default async function SorotanDetailPage({ params: paramsPromise }: {
 
               {/* Featured image from source article */}
               {article.featuredImage && (
-                <div className="relative mt-6 aspect-[16/9] overflow-hidden rounded-lg">
+                <div className="relative mt-6 aspect-[16/9] overflow-hidden rounded-none">
                   <Image
                     src={article.featuredImage}
                     alt={sorotan.title}
@@ -279,31 +279,30 @@ export default async function SorotanDetailPage({ params: paramsPromise }: {
                 )}
               </div>
 
-              {/* Continue-reading CTA — prominent navy banner that funnels every
-                  sorotan reader to the main article page. */}
-              <div className="mt-10 overflow-hidden rounded-lg border-2 border-primary/30 bg-gradient-to-br from-primary-light to-primary-light/40 shadow-card">
-                <div className="px-6 pt-6 pb-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-primary">
+              {/* Continue-reading CTA — sharp editorial rule banner */}
+              <div className="mt-10 border-t-2 border-primary border-b border-border bg-surface-container-low/70">
+                <div className="px-6 pt-5 pb-1">
+                  <span className="kicker inline-flex items-center gap-1.5">
                     <BookOpen size={12} />
                     Selesai Baca Sorotan?
                   </span>
                 </div>
                 <div className="px-6 pb-6">
-                  <h3 className="mt-3 font-serif text-headline-sm text-on-surface leading-tight">
+                  <h3 className="mt-2 font-serif text-headline-sm font-bold text-on-surface leading-tight">
                     Lanjutkan ke artikel utama
                   </h3>
-                  <p className="mt-2 line-clamp-2 text-sm font-semibold text-txt-primary">
+                  <p className="mt-2 line-clamp-2 text-sm font-semibold text-on-surface">
                     {article.title}
                   </p>
-                  <p className="mt-2 text-xs text-txt-secondary">
+                  <p className="mt-1.5 text-xs text-txt-secondary">
                     Versi lengkap dengan semua fakta, narasumber, kutipan, dan konteks latar belakang.
                   </p>
                   <Link
                     href={`/berita/${article.slug}`}
-                    className="mt-4 inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-primary-dark active:scale-[0.98]"
+                    className="mt-4 inline-flex items-center gap-2 rounded-none bg-primary px-5 py-2.5 text-label-sm font-bold uppercase tracking-[0.08em] text-white transition-colors hover:bg-secondary"
                   >
                     Lanjut Baca Artikel Lengkap
-                    <ArrowRight size={16} />
+                    <ArrowRight size={14} />
                   </Link>
                 </div>
               </div>

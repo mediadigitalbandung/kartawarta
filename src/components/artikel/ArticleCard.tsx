@@ -72,7 +72,7 @@ export default function ArticleCard({
     return (
       <article className="group">
         <Link href={`/berita/${slug}`} className="block">
-          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-sm">
+          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-none">
             {featuredImage ? (
               <Image
                 src={featuredImage}
@@ -91,7 +91,7 @@ export default function ArticleCard({
         <div className="mt-4">
           <Link
             href={`/kategori/${category.slug}`}
-            className="text-label-md font-bold uppercase tracking-wider text-primary"
+            className="text-[11px] font-bold uppercase tracking-[0.12em] text-secondary"
           >
             {category.name}
           </Link>
@@ -120,7 +120,7 @@ export default function ArticleCard({
   if (variant === "compact") {
     return (
       <article className="group flex gap-4">
-        <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-sm">
+        <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-none">
           {featuredImage ? (
             <Image
               src={featuredImage}
@@ -152,15 +152,15 @@ export default function ArticleCard({
   /* ── Headline variant — no border, use spacing ── */
   if (variant === "headline") {
     return (
-      <article className="group border-l-2 border-transparent pb-4 mb-4 pl-0 transition-all duration-300 ease-out hover:border-secondary hover:pl-3">
+      <article className="group border-b border-border pb-4 mb-4 last:border-b-0 last:mb-0">
         <Link
           href={`/kategori/${category.slug}`}
-          className="text-label-md font-bold uppercase tracking-wider text-primary"
+          className="text-[10px] font-bold uppercase tracking-[0.12em] text-secondary"
         >
           {category.name}
         </Link>
         <Link href={`/berita/${slug}`}>
-          <h3 className="mt-1 text-title-sm leading-snug text-on-surface transition-colors duration-300 group-hover:text-primary">
+          <h3 className="mt-1 font-serif text-title-sm font-semibold leading-snug text-on-surface transition-colors duration-200 group-hover:text-primary">
             {title}
           </h3>
         </Link>
@@ -180,7 +180,7 @@ export default function ArticleCard({
   return (
     <article className="group">
       <Link href={`/berita/${slug}`} className="block">
-        <div className="relative aspect-[16/9] w-full overflow-hidden rounded-sm">
+        <div className="relative aspect-[16/9] w-full overflow-hidden rounded-none">
           {featuredImage ? (
             <Image
               src={featuredImage}
@@ -197,7 +197,7 @@ export default function ArticleCard({
       <div className="mt-2 sm:mt-3">
         <Link
           href={`/kategori/${category.slug}`}
-          className="text-[10px] sm:text-label-md font-bold uppercase tracking-wider text-primary"
+          className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.12em] text-secondary"
         >
           {category.name}
         </Link>

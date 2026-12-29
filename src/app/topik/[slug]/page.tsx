@@ -191,8 +191,8 @@ export default async function TopikDetailPage({ params: paramsPromise, searchPar
           <span className="text-txt-secondary">{topic.name}</span>
         </nav>
 
-        {/* Hero */}
-        <div className="relative mb-10 overflow-hidden rounded-xl bg-primary">
+        {/* Hero — Sharp editorial band */}
+        <div className="relative mb-10 overflow-hidden rounded-none border-t-4 border-secondary bg-primary">
           {topic.coverImage && (
             <Image
               src={topic.coverImage}
@@ -222,7 +222,7 @@ export default async function TopikDetailPage({ params: paramsPromise, searchPar
                   <Link
                     key={tag.id}
                     href={`/tag/${tag.slug}`}
-                    className="rounded-full border border-on-primary/30 px-3 py-1 text-xs text-on-primary/90 hover:bg-on-primary/10"
+                    className="rounded-none border border-on-primary/35 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-on-primary/90 hover:bg-secondary hover:border-secondary transition-colors"
                   >
                     #{tag.name}
                   </Link>

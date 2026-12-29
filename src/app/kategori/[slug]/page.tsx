@@ -222,9 +222,9 @@ export default async function CategoryPage({ params: paramsPromise }: { params: 
           <span className="font-medium text-txt-primary">{category.name}</span>
         </nav>
 
-        <div className="mb-6">
-          <h1 className="flex items-center gap-3 font-serif text-headline-sm font-bold text-txt-primary sm:text-headline-md lg:text-headline-lg">
-            <span className="block h-7 w-[3px] rounded-full bg-secondary" />
+        <div className="mb-6 border-t-2 border-primary pt-3">
+          <span className="kicker block">Rubrik</span>
+          <h1 className="font-serif text-headline-sm font-bold text-on-surface tracking-tight sm:text-headline-md lg:text-headline-lg">
             {category.name}
           </h1>
           <p className="mt-1 text-sm text-txt-muted">
@@ -262,7 +262,7 @@ export default async function CategoryPage({ params: paramsPromise }: { params: 
             </div>
             <div className="flex gap-4 overflow-x-auto scrollbar-hide pb-2">
               {categoryPolling[params.slug].map((poll, idx) => (
-                <div key={idx} className="shrink-0 w-[300px] sm:w-[340px] rounded-lg border border-border bg-surface-secondary overflow-hidden">
+                <div key={idx} className="shrink-0 w-[300px] sm:w-[340px] rounded-none border border-border-strong bg-surface-container-lowest overflow-hidden">
                   {poll.image && (
                     <div className="relative w-full aspect-[2/1]">
                       <Image src={poll.image} alt={poll.question} fill className="object-cover" />

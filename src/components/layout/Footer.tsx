@@ -47,16 +47,19 @@ const footerLinks = {
 
 export default function Footer({ dewanPersNumber }: { dewanPersNumber?: string }) {
   return (
-    <footer className="bg-white text-on-surface border-t border-border" role="contentinfo" aria-label="Footer situs">
-      <div className="container-main py-10 sm:py-12 lg:py-14 2xl:py-20">
+    <footer className="bg-surface-container-low text-on-surface border-t-2 border-primary" role="contentinfo" aria-label="Footer situs">
+      <div className="container-main py-10 sm:py-12 lg:py-14 2xl:py-16">
         <div className="grid grid-cols-1 gap-8 sm:gap-10 sm:grid-cols-2 md:grid-cols-12">
           {/* Brand + Badge — takes more space */}
-          <div className="col-span-1 sm:col-span-2 md:col-span-5">
+          <div className="col-span-1 sm:col-span-2 md:col-span-5 md:border-r md:border-border md:pr-8">
             <div className="flex items-center gap-2">
-              <span className="font-serif text-2xl font-bold text-on-surface tracking-tight">
+              <span className="font-serif text-3xl font-bold text-primary tracking-[-0.02em]">
                 Kartawarta
               </span>
             </div>
+            <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.16em] text-secondary">
+              Ekonomi · Hukum · Pemerintahan
+            </p>
             <p className="mt-4 max-w-sm text-body-md leading-relaxed text-txt-muted">
               Media digital terpercaya. Menyajikan berita terkini dengan standar jurnalistik tertinggi.
             </p>
@@ -111,8 +114,8 @@ export default function Footer({ dewanPersNumber }: { dewanPersNumber?: string }
           </div>
 
           {/* Tentang + Topik Utama — shifted right */}
-          <div className="md:col-span-3 md:col-start-7">
-            <h4 id="footer-tentang-heading" className="mb-4 text-label-md font-semibold uppercase tracking-wider text-txt-muted">
+          <div className="md:col-span-3 md:col-start-6">
+            <h4 id="footer-tentang-heading" className="mb-3 border-b border-border-strong pb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-primary">
               Tentang
             </h4>
             <ul className="space-y-3">
@@ -128,7 +131,7 @@ export default function Footer({ dewanPersNumber }: { dewanPersNumber?: string }
               ))}
             </ul>
 
-            <h4 id="footer-topik-heading" className="mb-4 mt-8 text-label-md font-semibold uppercase tracking-wider text-txt-muted">
+            <h4 id="footer-topik-heading" className="mb-3 mt-8 border-b border-border-strong pb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-primary">
               Topik Utama
             </h4>
             <ul className="space-y-3">
@@ -146,11 +149,11 @@ export default function Footer({ dewanPersNumber }: { dewanPersNumber?: string }
           </div>
 
           {/* Kontak — shifted right */}
-          <div className="md:col-span-3 md:col-start-10">
-            <h4 id="footer-kontak-heading" className="mb-4 text-label-md font-semibold uppercase tracking-wider text-txt-muted">
-              Kontak
+          <div className="md:col-span-4 md:col-start-9">
+            <h4 id="footer-kontak-heading" className="mb-3 border-b border-border-strong pb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-primary">
+              Rubrik &amp; Layanan
             </h4>
-            <ul className="space-y-3">
+            <ul className="grid grid-cols-2 gap-x-4 gap-y-2.5">
               {footerLinks.kontak.map((link) => (
                 <li key={link.href}>
                   <Link

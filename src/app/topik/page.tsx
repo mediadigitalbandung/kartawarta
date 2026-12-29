@@ -90,18 +90,16 @@ export default async function TopikIndexPage() {
         </div>
 
         {categories.length > 0 ? (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-3 lg:grid-cols-4 border border-border">
             {categories.map((cat) => {
               const Icon = categoryIconMap[cat.slug] || Compass;
               return (
                 <Link
                   key={cat.slug}
                   href={`/topik/${cat.slug}`}
-                  className="group flex h-full flex-col gap-3 rounded-lg border border-border bg-surface-container-lowest p-5 shadow-card transition-all hover:border-primary hover:shadow-card-hover hover:-translate-y-0.5"
+                  className="group flex h-full flex-col gap-3 rounded-none bg-surface-container-lowest p-5 transition-colors hover:bg-surface-container-low"
                 >
-                  <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-gradient-to-br from-primary/15 to-primary/5 text-primary ring-1 ring-primary/10 group-hover:from-primary/25 group-hover:to-primary/10 transition-all">
-                    <Icon size={20} strokeWidth={2.2} />
-                  </div>
+                  <Icon size={20} strokeWidth={1.75} className="text-secondary" />
                   <div>
                     <h2 className="font-serif text-title-md text-on-surface group-hover:text-primary transition-colors">
                       {cat.name}

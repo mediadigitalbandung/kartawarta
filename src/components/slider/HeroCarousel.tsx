@@ -118,7 +118,7 @@ export default function HeroCarousel({ main, side }: HeroCarouselProps) {
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
                 <div className="absolute bottom-0 left-0 right-0 px-5 py-6 pb-12 sm:px-10 sm:py-10 lg:px-14 lg:py-12">
-                  <span className="mb-2 sm:mb-3 inline-flex items-center rounded-md bg-white/15 px-2.5 py-1 text-[10px] sm:text-label-sm font-bold uppercase tracking-widest text-white backdrop-blur-sm transition-colors duration-300 group-hover:bg-secondary">
+                  <span className="mb-2 sm:mb-3 inline-flex items-center rounded-none bg-secondary px-2.5 py-0.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] text-white">
                     {a.category.name}
                   </span>
                   <h2 className="font-serif text-headline-sm sm:text-display-sm lg:text-display-md xl:text-display-lg text-white leading-[1.15] sm:leading-[1.1] max-w-2xl pr-4 line-clamp-3">
@@ -149,8 +149,8 @@ export default function HeroCarousel({ main, side }: HeroCarouselProps) {
                 <button
                   key={i}
                   onClick={() => setActiveIndex(i)}
-                  className={`h-1 sm:h-1.5 rounded-full transition-all duration-300 ${
-                    i === activeIndex ? "w-6 sm:w-8 bg-white" : "w-2 sm:w-3 bg-white/30 hover:bg-white/50"
+                  className={`h-1 rounded-none transition-all duration-300 ${
+                    i === activeIndex ? "w-8 bg-secondary" : "w-3 bg-white/35 hover:bg-white/60"
                   }`}
                   aria-label={`Slide ${i + 1} dari ${main.length}`}
                   aria-current={i === activeIndex ? "true" : "false"}
@@ -159,7 +159,7 @@ export default function HeroCarousel({ main, side }: HeroCarouselProps) {
               <button
                 onClick={() => setIsPaused((p) => !p)}
                 aria-label={isPaused ? "Putar otomatis hero" : "Jeda otomatis hero"}
-                className="ml-1 flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full bg-white/20 hover:bg-white/40 transition-colors text-white"
+                className="ml-1 flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-none bg-white/15 hover:bg-white/30 transition-colors text-white"
               >
                 {isPaused ? <Play size={10} aria-hidden /> : <Pause size={10} aria-hidden />}
               </button>
@@ -208,7 +208,7 @@ export default function HeroCarousel({ main, side }: HeroCarouselProps) {
                         terpotong bingung. Skala naik di sm/lg ketika side
                         panel kembali jadi vertikal stack di kanan hero. */}
                     <div className="relative p-2 sm:p-4 lg:p-6 flex flex-col justify-end h-full min-h-[6rem] sm:min-h-[8rem]">
-                      <span className="mb-0.5 sm:mb-1 inline-flex items-center self-start rounded-md bg-white/15 px-1.5 py-0.5 sm:px-2 text-[8px] sm:text-label-sm font-bold uppercase tracking-wider sm:tracking-widest text-white backdrop-blur-sm transition-colors duration-300 group-hover:bg-secondary">
+                      <span className="mb-0.5 sm:mb-1 inline-flex items-center self-start rounded-none bg-secondary px-1.5 py-0.5 text-[8px] sm:text-[10px] font-bold uppercase tracking-[0.12em] text-white">
                         {a.category.name}
                       </span>
                       <h2 className="font-serif text-[11px] leading-tight sm:text-title-md sm:leading-snug lg:text-title-lg text-white line-clamp-3 sm:line-clamp-2 group-hover:text-white/90 transition-colors">
@@ -230,8 +230,8 @@ export default function HeroCarousel({ main, side }: HeroCarouselProps) {
                   <button
                     key={i}
                     onClick={() => setSidePageIndex(i)}
-                    className={`h-1.5 rounded-full transition-all duration-300 ${
-                      i === sidePageIndex ? "w-6 bg-white" : "w-1.5 bg-white/40 hover:bg-white/60"
+                    className={`h-1 rounded-none transition-all duration-300 ${
+                      i === sidePageIndex ? "w-6 bg-secondary" : "w-2 bg-white/40 hover:bg-white/65"
                     }`}
                     aria-label={`Panel samping ${i + 1} dari ${totalSidePages}`}
                     aria-current={i === sidePageIndex ? "true" : "false"}

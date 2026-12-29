@@ -33,36 +33,41 @@
     @apply mx-auto max-w-6xl px-5 sm:px-8 lg:px-8;
   }
 
-  /* ── Section headers ── */
+  /* ── Section headers — Classic Editorial Rule ── */
   .section-header {
-    @apply flex items-center justify-between mb-6 sm:mb-8 lg:mb-10;
+    @apply flex items-end justify-between gap-4 border-t-2 border-primary pt-3 mb-6 sm:mb-8;
   }
   .section-title {
-    @apply font-serif text-headline-md text-on-surface tracking-tight border-l-4 border-secondary pl-3;
+    @apply font-serif text-headline-sm sm:text-headline-md text-on-surface tracking-tight;
   }
   .section-subtitle {
-    @apply text-body-md text-on-surface-variant mt-2 max-w-2xl;
+    @apply text-body-md text-on-surface-variant mt-1.5 max-w-2xl;
   }
   .section-link {
-    @apply text-label-md font-semibold text-primary uppercase tracking-wider hover:text-primary-dark transition-colors;
+    @apply text-label-sm sm:text-label-md font-bold text-secondary uppercase tracking-[0.1em] hover:text-primary transition-colors whitespace-nowrap;
   }
 
-  /* ── Cards — The "No-Line" Rule ── */
+  /* ── Editorial Kicker ── */
+  .kicker {
+    @apply text-[10px] sm:text-label-sm font-bold uppercase tracking-[0.12em] text-secondary;
+  }
+
+  /* ── Cards — Flat Editorial (hairline rules, no SaaS float shadows) ── */
   .card {
-    @apply rounded-sm bg-surface-container-lowest transition-all duration-300;
+    @apply rounded-none bg-transparent transition-colors duration-200;
   }
   .card:hover {
-    @apply shadow-ambient -translate-y-0.5;
+    @apply bg-surface-container-low/60;
   }
 
   /* ── Breaking News Card ── */
   .card-breaking {
-    @apply rounded-sm bg-surface-container-lowest border-l-4 border-secondary;
+    @apply rounded-none bg-surface-container-lowest border-l-4 border-secondary;
   }
 
-  /* ── Badges ── */
+  /* ── Badges — Crisp rectangular editorial tags ── */
   .badge {
-    @apply inline-flex items-center gap-1 rounded-sm px-3 py-1 text-label-md font-semibold uppercase tracking-wider;
+    @apply inline-flex items-center gap-1 rounded-none px-2.5 py-0.5 text-label-sm font-bold uppercase tracking-[0.1em];
   }
   .badge-green {
     @apply bg-primary-light text-primary;
@@ -191,34 +196,37 @@
   background: rgba(255,255,255,0.12);
 }
 
-/* ── Article content typography ── */
+/* ── Article content typography — Editorial Long-form ── */
+.article-content {
+  @apply text-on-surface;
+}
 .article-content h2 {
-  @apply mt-8 sm:mt-12 mb-4 sm:mb-5 font-serif text-headline-sm sm:text-headline-md text-on-surface;
+  @apply mt-9 sm:mt-11 mb-4 font-serif text-headline-sm sm:text-headline-md font-bold tracking-tight text-on-surface border-t border-border pt-5;
 }
 .article-content h3 {
-  @apply mt-10 mb-4 font-serif text-headline-sm text-on-surface;
+  @apply mt-8 mb-3 font-serif text-title-lg sm:text-headline-sm font-semibold text-on-surface;
 }
 .article-content p {
-  @apply mb-6 text-body-lg leading-[1.85] text-on-surface/80;
+  @apply mb-5 sm:mb-6 text-[17px] leading-[1.8] text-on-surface/90;
 }
 .article-content blockquote {
-  @apply my-10 bg-surface-container-low px-8 py-6 font-serif italic text-on-surface/70 border-l-4 border-primary rounded-sm;
+  @apply my-8 bg-surface-container-low/70 px-6 sm:px-8 py-5 font-serif text-[19px] italic leading-relaxed text-on-surface/85 border-l-4 border-secondary rounded-none;
 }
 .article-content ul, .article-content ol {
   @apply mb-6 ml-6 space-y-2;
 }
 .article-content ul { @apply list-disc; }
 .article-content ol { @apply list-decimal; }
-.article-content li { @apply text-on-surface/80 text-body-lg leading-[1.85]; }
-.article-content a { @apply text-primary font-medium underline underline-offset-4 decoration-primary/30 hover:decoration-primary transition-colors; }
+.article-content li { @apply text-on-surface/90 text-[17px] leading-[1.75]; }
+.article-content a { @apply text-primary font-medium underline underline-offset-4 decoration-primary/35 hover:text-secondary hover:decoration-secondary transition-colors; }
 .article-content img {
-  @apply my-8 rounded-sm block max-w-full h-auto;
+  @apply my-7 rounded-none block max-w-full h-auto;
   min-height: 80px;
-  background-color: #f1f3f4;
+  background-color: #ebe8e1;
 }
-.article-content figure { @apply my-8; }
+.article-content figure { @apply my-7; }
 .article-content figure img { @apply my-0; }
-.article-content figcaption { @apply mt-2 text-center text-body-sm italic text-on-surface-variant; }
+.article-content figcaption { @apply mt-2.5 text-left text-body-sm text-txt-muted border-b border-border pb-2; }
 
 /* TipTap editor (ProseMirror wrapper) — same image rules so what you see in the editor matches the published article */
 .ProseMirror img {

@@ -559,35 +559,35 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
                 </div>
               </div>
 
-              {/* Category badge & verification */}
-              <div className="mb-4 flex items-center gap-3">
+              {/* Category kicker & verification */}
+              <div className="mb-3 flex items-center gap-3">
                 <Link
                   href={`/kategori/${article.category.slug}`}
-                  className="text-xs font-bold uppercase tracking-wide text-primary hover:underline"
+                  className="text-[11px] font-bold uppercase tracking-[0.14em] text-secondary hover:underline"
                 >
                   {article.category.name}
                 </Link>
                 {article.verificationLabel === "VERIFIED" && (
-                  <span className="flex items-center gap-1 text-xs font-medium text-primary">
+                  <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-primary">
                     <CheckCircle size={12} /> Terverifikasi
                   </span>
                 )}
               </div>
 
               {/* Title */}
-              <h1 className="font-serif text-headline-sm font-extrabold leading-tight text-txt-primary tracking-tight sm:text-headline-md lg:text-display-sm">
+              <h1 className="font-serif text-[28px] sm:text-[36px] lg:text-[42px] font-bold leading-[1.15] text-on-surface tracking-[-0.02em]">
                 {article.title}
               </h1>
 
-              {/* Excerpt */}
+              {/* Excerpt / Standfirst */}
               {article.excerpt && (
-                <p className="mt-3 text-lg text-txt-secondary">
+                <p className="mt-4 font-serif text-[18px] sm:text-[20px] leading-[1.5] text-on-surface-variant">
                   {article.excerpt}
                 </p>
               )}
 
-              {/* Meta bar */}
-              <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-txt-muted">
+              {/* Meta bar — crisp hairline-bounded dateline */}
+              <div className="mt-5 border-y border-border py-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-[13px] text-txt-muted">
                 <span>Penulis: <span className="text-txt-primary font-medium">{article.author.name}</span></span>
                 {editorName && (
                   <>
@@ -672,8 +672,8 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
 
               {/* Sources */}
               {article.sources.length > 0 && (
-                <div className="mt-8 rounded-sm border border-border bg-surface p-6 shadow-card">
-                  <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-txt-primary">
+                <div className="mt-8 border-t-2 border-primary border-b border-border bg-surface-container-low/60 p-5 sm:p-6">
+                  <h3 className="mb-3 text-[11px] font-bold uppercase tracking-[0.12em] text-primary">
                     Sumber &amp; Narasumber
                   </h3>
                   <ul className="space-y-2">
@@ -695,7 +695,7 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
                   <Link
                     key={tag.slug}
                     href={`/tag/${tag.slug}`}
-                    className="text-xs font-medium text-primary border border-border rounded-lg px-2 py-1 hover:bg-surface-secondary transition-colors"
+                    className="text-[11px] font-semibold uppercase tracking-[0.06em] text-primary border border-border-strong rounded-none px-2.5 py-1 hover:bg-primary hover:text-white hover:border-primary transition-colors"
                   >
                     #{tag.name}
                   </Link>
@@ -716,9 +716,9 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
               </div>
 
               {/* Author box */}
-              <div id="author" className="mt-8 rounded-sm border border-border bg-surface p-6 shadow-card">
-                <div className="flex gap-5">
-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary text-xl font-bold text-white">
+              <div id="author" className="mt-8 border-t-2 border-primary border-b border-border bg-surface-container-low/60 p-5 sm:p-6">
+                <div className="flex gap-4 sm:gap-5">
+                  <div className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-none bg-primary font-serif text-xl font-bold text-white">
                     {article.author.name.charAt(0)}
                   </div>
                   <div className="flex-1">
@@ -744,23 +744,18 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
 
               {/* Sorotan — analytical angles for this article */}
               {articleSorotan.length > 0 && (
-                <section className="mt-10 overflow-hidden rounded-xl border border-border bg-surface shadow-card">
+                <section className="mt-10 border-t-2 border-primary border-b border-border bg-surface-container-lowest">
                   {/* Header */}
-                  <div className="flex items-center gap-3 border-b border-border px-5 py-4 sm:px-6">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-on-primary">
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                        <path d="m9 11-6 6v3h9l3-3" /><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
-                      </svg>
-                    </span>
+                  <div className="flex items-end justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
                     <div className="min-w-0">
-                      <h2 className="font-serif text-lg font-bold leading-tight tracking-tight text-txt-primary">Sorotan</h2>
-                      <p className="text-xs text-txt-muted">Beragam sudut pandang mendalam dari peristiwa ini</p>
+                      <span className="kicker block">Bedah Mendalam</span>
+                      <h2 className="font-serif text-headline-sm font-bold leading-tight tracking-tight text-on-surface">Sorotan</h2>
                     </div>
-                    <span className="ml-auto hidden shrink-0 items-center rounded-full border border-border px-2.5 py-1 text-[11px] font-semibold text-txt-secondary sm:inline-flex">
+                    <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.1em] text-txt-muted">
                       {articleSorotan.length} sudut
                     </span>
                   </div>
-                  {/* Angle grid — thin dividers between cells for an editorial look */}
+                  {/* Angle grid — sharp hairline dividers */}
                   <div className="grid grid-cols-1 gap-px bg-border sm:grid-cols-2 lg:grid-cols-3">
                     {articleSorotan.map((s) => {
                       const angleLabel: Record<string, string> = {
@@ -773,16 +768,16 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
                         <Link
                           key={s.slug}
                           href={`/sorotan/${s.slug}`}
-                          className="group flex min-h-[112px] flex-col bg-surface p-4 transition-colors duration-200 hover:bg-primary-light/50 sm:p-5"
+                          className="group flex min-h-[112px] flex-col bg-surface-container-lowest p-4 transition-colors duration-200 hover:bg-surface-container-low sm:p-5"
                         >
-                          <span className="inline-flex w-fit items-center rounded-md bg-primary-light px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-primary ring-1 ring-inset ring-primary/10">
+                          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-secondary">
                             {angleLabel[s.angle] || s.angle.replace(/_/g, " ")}
                           </span>
-                          <p className="mt-2.5 font-serif text-[15px] font-semibold leading-snug text-txt-primary line-clamp-3 transition-colors group-hover:text-primary">
+                          <p className="mt-2 font-serif text-[15px] font-semibold leading-snug text-on-surface line-clamp-3 transition-colors group-hover:text-primary">
                             {s.title}
                           </p>
-                          <span className="mt-auto flex items-center gap-1 pt-3 text-[11px] font-semibold text-txt-muted transition-colors group-hover:text-primary">
-                            Baca selengkapnya
+                          <span className="mt-auto flex items-center gap-1 pt-3 text-[11px] font-bold uppercase tracking-[0.06em] text-primary transition-colors group-hover:text-secondary">
+                            Baca
                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden>
                               <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
                             </svg>

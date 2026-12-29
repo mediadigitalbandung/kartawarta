@@ -2,7 +2,7 @@ export const revalidate = 120;
 
 import Link from "next/link";
 import { Metadata } from "next";
-import { ChevronLeft, ChevronRight, Sparkles, Eye } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { breadcrumbJsonLd } from "@/lib/seo/json-ld";
 
@@ -146,16 +146,13 @@ export default async function SorotanListPage({ searchParams: searchParamsPromis
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
       />
       <div className="container-main py-8">
-        <div className="mb-6">
-          <div className="flex items-center gap-3">
-            <span className="block h-7 w-[3px] rounded-full bg-secondary" />
-            <h1 className="flex items-center gap-2 text-xl font-bold text-txt-primary sm:text-2xl lg:text-3xl">
-              <Sparkles size={22} className="text-primary" />
-              Sorotan
-            </h1>
-          </div>
-          <p className="mt-2 text-sm text-txt-secondary">
-            Ringkasan sudut pandang — kronologi, analisis, dan dampak — dari
+        <div className="mb-6 border-t-2 border-primary pt-3">
+          <span className="kicker block">Bedah Berita</span>
+          <h1 className="font-serif text-headline-sm font-bold text-on-surface tracking-tight sm:text-headline-md lg:text-headline-lg">
+            Sorotan
+          </h1>
+          <p className="mt-1.5 text-sm text-txt-secondary">
+            Ringkasan sudut pandang — kronologi, analisis, dampak, dan tanya jawab — dari
             berita pilihan redaksi.
           </p>
           <p className="mt-1 text-xs text-txt-muted">
@@ -163,26 +160,26 @@ export default async function SorotanListPage({ searchParams: searchParamsPromis
           </p>
         </div>
 
-        {/* Angle filter */}
-        <div className="mb-6 flex flex-wrap gap-2">
+        {/* Angle filter — sharp editorial tabs */}
+        <div className="mb-6 flex flex-wrap gap-0 border-b border-border-strong">
           <Link
             href={buildUrl({ page: 1, angle: null })}
-            className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+            className={`px-4 py-2.5 text-[12px] font-bold uppercase tracking-[0.08em] transition-colors border-b-2 -mb-px ${
               !validAngle
-                ? "bg-primary text-white"
-                : "bg-surface text-txt-secondary hover:bg-surface-tertiary border border-border"
+                ? "border-secondary text-secondary"
+                : "border-transparent text-txt-secondary hover:text-primary"
             }`}
           >
             Semua
           </Link>
-          {(["KRONOLOGI", "ANALISIS", "DAMPAK"] as const).map((a) => (
+          {(["KRONOLOGI", "ANALISIS", "DAMPAK", "FAQ"] as const).map((a) => (
             <Link
               key={a}
               href={buildUrl({ page: 1, angle: a })}
-              className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+              className={`px-4 py-2.5 text-[12px] font-bold uppercase tracking-[0.08em] transition-colors border-b-2 -mb-px ${
                 validAngle === a
-                  ? "bg-primary text-white"
-                  : "bg-surface text-txt-secondary hover:bg-surface-tertiary border border-border"
+                  ? "border-secondary text-secondary"
+                  : "border-transparent text-txt-secondary hover:text-primary"
               }`}
             >
               {ANGLE_LABEL[a]}
@@ -190,29 +187,25 @@ export default async function SorotanListPage({ searchParams: searchParamsPromis
           ))}
         </div>
 
-        {/* List */}
+        {/* List — crisp hairline grid */}
         {sorotan.length > 0 ? (
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-px bg-border border border-border sm:grid-cols-2 lg:grid-cols-3">
             {sorotan.map((s) => (
               <Link
                 key={s.id}
                 href={`/sorotan/${s.slug}`}
-                className="group flex h-full flex-col rounded-lg border border-border bg-surface p-5 shadow-card transition-all hover:border-primary"
+                className="group flex h-full flex-col rounded-none bg-surface-container-lowest p-5 transition-colors hover:bg-surface-container-low"
               >
-                <div className="mb-3 flex items-center gap-2">
-                  <span
-                    className={`inline-block rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider ${
-                      ANGLE_COLOR[s.angle] ??
-                      "bg-surface-secondary text-txt-secondary border-border"
-                    }`}
-                  >
+                <div className="mb-2.5 flex items-center gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-secondary">
                     {ANGLE_LABEL[s.angle] ?? s.angle}
                   </span>
-                  <span className="text-xs font-semibold uppercase tracking-wide text-primary">
+                  <span className="text-border-strong">·</span>
+                  <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-primary">
                     {s.article.category.name}
                   </span>
                 </div>
-                <h2 className="line-clamp-3 text-base font-bold leading-snug text-txt-primary transition-colors group-hover:text-primary">
+                <h2 className="font-serif line-clamp-3 text-[17px] font-semibold leading-snug text-on-surface transition-colors group-hover:text-primary">
                   {s.title}
                 </h2>
                 <p className="mt-2 line-clamp-3 text-sm text-txt-secondary">
@@ -242,10 +235,9 @@ export default async function SorotanListPage({ searchParams: searchParamsPromis
             ))}
           </div>
         ) : (
-          <div className="py-16 text-center">
-            <Sparkles size={48} className="mx-auto text-border" />
-            <p className="mt-4 text-txt-secondary">Belum ada sorotan</p>
-            <p className="text-sm text-txt-muted">
+          <div className="border-t border-b border-border py-16 text-center">
+            <p className="font-serif text-xl font-semibold text-on-surface">Belum ada sorotan</p>
+            <p className="mt-2 text-sm text-txt-muted">
               Sorotan akan muncul setelah redaksi mempublikasikan artikel baru.
             </p>
           </div>
