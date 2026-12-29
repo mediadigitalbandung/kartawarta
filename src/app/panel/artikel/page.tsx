@@ -86,7 +86,7 @@ function StatusTimeline({ status }: { status: string }) {
         return (
           <div key={step} className="flex items-center">
             <div
-              className={`flex items-center justify-center rounded-full text-xs font-bold transition-colors ${
+              className={`flex items-center justify-center rounded-none text-[10px] font-bold transition-colors ${
                 isRejected
                   ? "h-4 w-4 border border-red-500/40 bg-red-500/10 text-red-400"
                   : isCompleted
@@ -128,18 +128,18 @@ function formatDate(dateStr: string): string {
 
 function LoadingSkeleton() {
   return (
-    <div className="animate-pulse overflow-hidden rounded-lg border border-border bg-surface shadow-card">
-      <div className="border-b border-border bg-surface-secondary px-5 py-3">
-        <div className="h-4 w-full rounded-lg bg-surface-tertiary" />
+    <div className="animate-pulse overflow-hidden rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest">
+      <div className="border-b border-border bg-surface-container-low px-5 py-3">
+        <div className="h-4 w-full rounded-none bg-surface-container" />
       </div>
       {Array.from({ length: 5 }).map((_, i) => (
         <div key={i} className="flex items-center gap-4 border-b border-border px-5 py-3">
-          <div className="h-4 w-1/3 rounded-lg bg-surface-tertiary" />
-          <div className="h-4 w-1/6 rounded-lg bg-surface-tertiary" />
-          <div className="h-4 w-1/6 rounded-lg bg-surface-tertiary" />
-          <div className="h-4 w-16 rounded-full bg-surface-tertiary" />
-          <div className="h-4 w-10 rounded-lg bg-surface-tertiary" />
-          <div className="h-4 w-20 rounded-lg bg-surface-tertiary" />
+          <div className="h-4 w-1/3 rounded-none bg-surface-container" />
+          <div className="h-4 w-1/6 rounded-none bg-surface-container" />
+          <div className="h-4 w-1/6 rounded-none bg-surface-container" />
+          <div className="h-4 w-16 rounded-none bg-surface-container" />
+          <div className="h-4 w-10 rounded-none bg-surface-container" />
+          <div className="h-4 w-20 rounded-none bg-surface-container" />
         </div>
       ))}
     </div>
@@ -642,17 +642,16 @@ function ArtikelContent() {
       )}
 
       {/* Filters */}
-      <div className="mb-4 flex flex-col gap-3">
-        <div className="flex items-center gap-2 flex-col sm:flex-row sm:justify-between">
-        <div className="flex items-center gap-2 w-full sm:max-w-xs">
-          <div className="relative flex-1">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted" />
+      <div className="mb-4 flex flex-col gap-3 border-y border-border bg-surface-container-low/50 p-3.5 sm:p-4">
+        <div className="flex flex-wrap items-center gap-2 w-full">
+          <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted" />
             <input
               type="text"
               placeholder="Cari artikel..."
               value={searchQuery}
               onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
-              className="input w-full pl-9 text-base py-2.5"
+              className="w-full rounded-none border border-outline-variant bg-white pl-9 pr-3 text-sm py-2 text-on-surface placeholder:text-txt-muted/70 focus:border-primary focus:outline-none"
               aria-label="Cari artikel"
             />
           </div>
@@ -660,65 +659,64 @@ function ArtikelContent() {
             <button
               onClick={handleFixPhotoCredits}
               disabled={fixingCredits}
-              className="btn-secondary flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold whitespace-nowrap disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-none border border-border-strong bg-white px-3 py-2 text-[11px] font-bold uppercase tracking-[0.06em] text-on-surface whitespace-nowrap hover:border-primary hover:text-primary transition-colors disabled:opacity-60"
               title="Perbaiki sumber foto artikel hasil scraper ke website asalnya"
               aria-label="Perbaiki sumber foto artikel hasil scraper"
             >
               {fixingCredits ? (
-                <Loader2 size={14} className="animate-spin" />
+                <Loader2 size={13} className="animate-spin" />
               ) : (
-                <Camera size={14} />
+                <Camera size={13} />
               )}
-              Perbaiki Sumber Foto
+              Sumber Foto
             </button>
           )}
           {(userRole === "SUPER_ADMIN" || userRole === "CHIEF_EDITOR") && (
             <button
               onClick={handleFixMissingImages}
               disabled={generatingMissingImages}
-              className="btn-secondary flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold whitespace-nowrap text-primary border-primary/30 hover:bg-primary/5 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-none border border-primary bg-primary px-3 py-2 text-[11px] font-bold uppercase tracking-[0.06em] text-white whitespace-nowrap hover:bg-secondary hover:border-secondary transition-colors disabled:opacity-60"
               title="Secara otomatis buat/ambil foto berita relevan untuk semua artikel yang belum memiliki gambar"
               aria-label="Generate foto berita untuk artikel tanpa gambar"
             >
               {generatingMissingImages ? (
-                <Loader2 size={14} className="animate-spin" />
+                <Loader2 size={13} className="animate-spin" />
               ) : (
-                <Sparkles size={14} />
+                <Sparkles size={13} />
               )}
-              Generate Gambar Kosong
+              Generate Gambar
             </button>
           )}
           <button
             onClick={handleExportCsv}
-            className="btn-secondary flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-none border border-border-strong bg-white px-3 py-2 text-[11px] font-bold uppercase tracking-[0.06em] text-on-surface whitespace-nowrap hover:border-primary hover:text-primary transition-colors"
             title="Export CSV"
             aria-label="Export daftar artikel ke CSV"
           >
-            <Download size={14} />
+            <Download size={13} />
             Export CSV
           </button>
           {(userRole === "SUPER_ADMIN" || userRole === "CHIEF_EDITOR") && (
             <Link
               href="/panel/artikel/duplikat"
-              className="btn-secondary flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-none border border-border-strong bg-white px-3 py-2 text-[11px] font-bold uppercase tracking-[0.06em] text-on-surface whitespace-nowrap hover:border-primary hover:text-primary transition-colors"
               title="Temukan & hapus artikel berjudul sama (duplikat)"
             >
-              <Copy size={14} />
+              <Copy size={13} />
               Cek Duplikat
             </Link>
           )}
         </div>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <Filter size={14} className="text-txt-muted shrink-0" />
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <Filter size={13} className="text-txt-muted shrink-0 mr-0.5" />
           {["ALL", "DRAFT", "IN_REVIEW", "APPROVED", "PUBLISHED", "REJECTED"].map((status) => (
             <button
               key={status}
               onClick={() => { setFilterStatus(status); setPage(1); }}
-              className={`rounded-full px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors ${
+              className={`rounded-none border px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] transition-colors ${
                 filterStatus === status
-                  ? "bg-primary text-white"
-                  : "bg-surface-tertiary text-txt-secondary hover:bg-border"
+                  ? "border-primary bg-primary text-white"
+                  : "border-border-strong bg-white text-txt-secondary hover:border-primary hover:text-primary"
               }`}
             >
               {status === "ALL" ? "Semua" : statusConfig[status]?.label || status}
@@ -726,24 +724,24 @@ function ArtikelContent() {
           ))}
         </div>
         {/* Origin filter — separates manual writing from cron-generated drafts */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs text-txt-muted shrink-0">Asal:</span>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-txt-muted shrink-0 mr-0.5">Asal:</span>
           {(
             [
-              { key: "all", label: "Semua", activeColor: "bg-primary text-white" },
-              { key: "manual", label: "Tulisan Sendiri", activeColor: "bg-primary text-white" },
-              { key: "cron", label: "Paraphrase Internal", activeColor: "bg-secondary text-white" },
-              { key: "scraper", label: "Hasil Scraper", activeColor: "bg-tertiary text-white" },
-              { key: "auto", label: "Semua AI", activeColor: "bg-indigo-600 text-white" },
+              { key: "all", label: "Semua", activeColor: "border-primary bg-primary text-white" },
+              { key: "manual", label: "Tulisan Sendiri", activeColor: "border-primary bg-primary text-white" },
+              { key: "cron", label: "Paraphrase Internal", activeColor: "border-secondary bg-secondary text-white" },
+              { key: "scraper", label: "Hasil Scraper", activeColor: "border-tertiary bg-tertiary text-white" },
+              { key: "auto", label: "Semua AI", activeColor: "border-indigo-700 bg-indigo-700 text-white" },
             ] as const
           ).map((opt) => (
             <button
               key={opt.key}
               onClick={() => { setFilterOrigin(opt.key); setPage(1); }}
-              className={`rounded-full px-3 py-1.5 text-xs sm:text-sm font-medium transition-colors ${
+              className={`rounded-none border px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] transition-colors ${
                 filterOrigin === opt.key
                   ? opt.activeColor
-                  : "bg-surface-tertiary text-txt-secondary hover:bg-border"
+                  : "border-border-strong bg-white text-txt-secondary hover:border-primary hover:text-primary"
               }`}
             >
               {opt.label}
@@ -753,11 +751,11 @@ function ArtikelContent() {
       </div>
 
       {error && (
-        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-center text-base text-red-700">
+        <div className="mb-4 rounded-none border-l-4 border-secondary border-y border-r border-red-200 bg-red-50 p-4 text-center text-sm text-secondary">
           <p>{error}</p>
           <button
             onClick={fetchArticles}
-            className="mt-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+            className="mt-2 rounded-none bg-secondary px-4 py-2 text-xs font-bold uppercase tracking-[0.08em] text-white hover:bg-secondary-dark"
             aria-label="Coba muat ulang daftar artikel"
           >
             Coba Lagi
@@ -769,14 +767,7 @@ function ArtikelContent() {
         <LoadingSkeleton />
       ) : (
         <>
-          {/* Table — viewport-constrained so the horizontal scrollbar stays
-               within reach instead of getting buried below hundreds of rows.
-               Chrome above the table:
-                 panel header (~60) + page header (~80) + search row (~60)
-                 + status filter row (~50) + origin filter row (~50)
-                 + paddings (~40) ≈ 340px
-               min-h keeps it usable on 720p / Surface laptops. */}
-          <div className="rounded-lg border border-border bg-surface shadow-card overflow-hidden">
+          <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest overflow-hidden">
             <div className="overflow-auto max-h-[calc(100vh-340px)] min-h-[360px]">
               <table className="w-full min-w-[1080px] text-sm">
                 <thead className="sticky top-0 z-10 border-b border-border bg-surface-secondary shadow-sm">

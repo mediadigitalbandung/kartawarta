@@ -90,35 +90,35 @@ const statusLabels: Record<string, string> = {
 function LoadingSkeleton() {
   return (
     <div className="animate-pulse">
-      <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <div
             key={i}
-            className="rounded-lg border border-border bg-surface p-4 shadow-card"
+            className="rounded-none border border-border border-t-2 border-t-border-strong bg-surface-container-lowest p-4"
           >
-            <div className="h-8 w-8 rounded-lg bg-surface-tertiary" />
-            <div className="mt-2 h-7 w-16 rounded-lg bg-surface-tertiary" />
-            <div className="mt-1 h-3 w-20 rounded-lg bg-surface-secondary" />
+            <div className="h-8 w-8 rounded-none bg-surface-container" />
+            <div className="mt-2 h-7 w-16 rounded-none bg-surface-container" />
+            <div className="mt-1 h-3 w-20 rounded-none bg-surface-container-low" />
           </div>
         ))}
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-lg border border-border bg-surface shadow-card">
+        <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest">
           <div className="border-b border-border px-5 py-4">
-            <div className="h-5 w-32 rounded-lg bg-surface-tertiary" />
+            <div className="h-5 w-32 rounded-none bg-surface-container" />
           </div>
           {Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="flex items-center justify-between px-5 py-3">
               <div className="flex-1">
-                <div className="h-4 w-3/4 rounded-lg bg-surface-tertiary" />
-                <div className="mt-1 h-3 w-24 rounded-lg bg-surface-secondary" />
+                <div className="h-4 w-3/4 rounded-none bg-surface-container" />
+                <div className="mt-1 h-3 w-24 rounded-none bg-surface-container-low" />
               </div>
-              <div className="ml-4 h-5 w-20 rounded-full bg-surface-tertiary" />
+              <div className="ml-4 h-5 w-20 rounded-none bg-surface-container" />
             </div>
           ))}
         </div>
-        <div className="rounded-lg border border-border bg-surface p-5 shadow-card">
-          <div className="h-5 w-24 rounded-lg bg-surface-tertiary" />
+        <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-5">
+          <div className="h-5 w-24 rounded-none bg-surface-container" />
         </div>
       </div>
     </div>
@@ -129,13 +129,13 @@ function formatNumber(num: number): string {
   return num.toLocaleString("id-ID");
 }
 
-const accentBar: Record<NonNullable<StatsItem["accent"]>, string> = {
-  primary: "from-primary/80 via-primary/40 to-transparent",
-  warn: "from-yellow-400/80 via-yellow-300/40 to-transparent",
-  danger: "from-red-500/80 via-red-400/40 to-transparent",
-  info: "from-blue-500/80 via-blue-400/40 to-transparent",
-  ok: "from-emerald-500/80 via-emerald-400/40 to-transparent",
-  muted: "from-txt-muted/40 via-txt-muted/20 to-transparent",
+const accentBorderTop: Record<NonNullable<StatsItem["accent"]>, string> = {
+  primary: "border-t-primary",
+  warn: "border-t-amber-600",
+  danger: "border-t-secondary",
+  info: "border-t-blue-700",
+  ok: "border-t-emerald-700",
+  muted: "border-t-border-strong",
 };
 
 function SectionHeader({
@@ -150,34 +150,28 @@ function SectionHeader({
   action?: { label: string; href: string };
 }) {
   return (
-    <div className="kw-reveal mb-4 group">
-      <div className="flex items-end justify-between gap-3 mb-2">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-primary-dark text-white shadow-md shadow-primary/20 transition-transform group-hover:scale-110 group-hover:rotate-3">
-            <Icon size={16} strokeWidth={2.5} />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-bold text-txt-primary tracking-tight truncate">
-              {title}
-            </h2>
-            {subtitle && (
-              <p className="text-[10px] sm:text-[11px] text-txt-muted truncate font-medium">
-                {subtitle}
-              </p>
-            )}
-          </div>
+    <div className="mb-4 flex items-end justify-between gap-3 border-t-2 border-primary pt-3">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <Icon size={16} className="shrink-0 text-secondary" strokeWidth={2} />
+        <div className="min-w-0">
+          <h2 className="font-serif text-base sm:text-lg font-bold text-on-surface tracking-tight truncate">
+            {title}
+          </h2>
+          {subtitle && (
+            <p className="text-[11px] text-txt-muted truncate">
+              {subtitle}
+            </p>
+          )}
         </div>
-        {action && (
-          <Link
-            href={action.href}
-            className="text-xs font-semibold text-primary hover:text-primary-dark transition-all hover:gap-1.5 inline-flex items-center gap-1 whitespace-nowrap"
-          >
-            {action.label} <span className="transition-transform group-hover:translate-x-0.5">&rarr;</span>
-          </Link>
-        )}
       </div>
-      {/* Gradient underline yang shimmer on section hover */}
-      <div className="kw-section-bar h-[2px] w-12 rounded-full opacity-80" />
+      {action && (
+        <Link
+          href={action.href}
+          className="text-[11px] font-bold uppercase tracking-[0.08em] text-secondary hover:text-primary transition-colors whitespace-nowrap"
+        >
+          {action.label} &rarr;
+        </Link>
+      )}
     </div>
   );
 }
@@ -189,51 +183,35 @@ function PremiumStatCard({ stat }: { stat: StatsItem }) {
   const wrapperProps = isClickable ? { href: stat.href! } : {};
   const accent = stat.accent ?? "info";
 
-  // Detect special "live" state pada Live Blog card supaya bisa pulse-glow
-  const isLiveAlert = stat.label === "Live Blog" && accent === "danger" && stat.value !== "0";
-
   return (
     <Wrapper
       {...wrapperProps}
-      className={`kw-card-glow kw-fade-in-up group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-gradient-to-br from-surface to-surface-secondary/30 p-3 sm:p-4 shadow-card transition-all duration-300 ${
-        isClickable ? "hover:-translate-y-1 hover:shadow-ambient hover:border-primary/40 cursor-pointer" : ""
-      } ${isLiveAlert ? "kw-pulse-live border-secondary/40" : ""}`}
+      className={`group flex flex-col justify-between rounded-none border border-border border-t-2 ${accentBorderTop[accent]} bg-surface-container-lowest p-3.5 sm:p-4 transition-colors ${
+        isClickable ? "hover:bg-surface-container-low cursor-pointer" : ""
+      }`}
       aria-label={isClickable ? `Buka ${stat.label}` : undefined}
     >
-      {/* Top accent bar — gradient yang lebih bold + shimmer on hover */}
-      <div
-        className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${accentBar[accent]} opacity-70 group-hover:opacity-100 transition-opacity`}
-      />
-
-      {/* Decorative blob — subtle background per accent supaya tiap card punya identitas warna */}
-      <div
-        className={`pointer-events-none absolute -top-8 -right-8 h-24 w-24 rounded-full bg-gradient-to-br ${accentBar[accent]} opacity-[0.05] group-hover:opacity-[0.10] transition-opacity blur-2xl`}
-        aria-hidden="true"
-      />
-
-      <div className="relative flex items-start justify-between gap-2">
-        <div
-          className={`inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-lg ${stat.color} shadow-sm ring-1 ring-inset ring-black/5 transition-all duration-300 group-hover:scale-110 group-hover:rotate-3 group-hover:shadow-md`}
-        >
-          <Icon size={18} />
-        </div>
+      <div className="flex items-start justify-between gap-2">
+        <span className={`inline-flex h-8 w-8 items-center justify-center rounded-none ${stat.color}`}>
+          <Icon size={16} />
+        </span>
         {isClickable && (
           <ChevronRight
-            size={16}
-            className="text-txt-muted opacity-0 group-hover:opacity-100 group-hover:text-primary transition-all duration-300 -translate-x-2 group-hover:translate-x-0"
+            size={15}
+            className="text-txt-muted opacity-50 group-hover:opacity-100 group-hover:text-secondary transition-colors"
           />
         )}
       </div>
 
-      <div className="relative mt-3">
-        <p className="kw-stat-number text-2xl sm:text-3xl xl:text-[32px] font-extrabold leading-none text-txt-primary tracking-tight">
-          <CountUp value={stat.value} duration={800} />
+      <div className="mt-3">
+        <p className="font-serif text-2xl sm:text-[28px] font-bold leading-none text-on-surface tabular-nums tracking-tight">
+          <CountUp value={stat.value} duration={500} />
         </p>
-        <p className="mt-2 text-[11px] sm:text-xs font-semibold text-txt-secondary truncate group-hover:text-txt-primary transition-colors">
+        <p className="mt-1.5 text-[11px] sm:text-xs font-semibold text-on-surface truncate">
           {stat.label}
         </p>
         {stat.hint && (
-          <p className="mt-0.5 text-[10px] sm:text-[11px] text-txt-muted truncate font-medium">
+          <p className="mt-0.5 text-[10px] text-txt-muted truncate">
             {stat.hint}
           </p>
         )}
@@ -272,7 +250,7 @@ function RecentActivity({ articles }: { articles: Article[] }) {
   }, [articles]);
 
   return (
-    <div className="rounded-xl border border-border bg-surface shadow-card overflow-hidden">
+    <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest overflow-hidden">
       <div className="border-b border-border px-5 py-3.5">
         <h2 className="flex items-center gap-2 text-sm font-bold text-txt-primary">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50">
@@ -337,7 +315,7 @@ function ViewsRanking({ articles }: { articles: Article[] }) {
   const maxViews = data[0]?.viewCount || 1;
 
   return (
-    <div className="rounded-xl border border-border bg-surface shadow-card overflow-hidden">
+    <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest overflow-hidden">
       <div className="border-b border-border px-6 py-5">
         <h2 className="flex items-center gap-2.5 text-base font-bold text-txt-primary">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-light">
@@ -451,7 +429,7 @@ function MyArticleStats({ articles }: { articles: Article[] }) {
   const maxMonthly = Math.max(...monthlyData.map((m) => m.count), 1);
 
   return (
-    <div className="rounded-xl border border-border bg-surface shadow-card overflow-hidden">
+    <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest overflow-hidden">
       <div className="border-b border-border px-6 py-5">
         <h2 className="flex items-center gap-2.5 text-base font-bold text-txt-primary">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-light">
@@ -542,7 +520,7 @@ function MyArticleStats({ articles }: { articles: Article[] }) {
               </span>
               <div className="flex-1 h-5 bg-surface-secondary rounded-md overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-primary to-primary-dark rounded-md transition-all duration-500 flex items-center justify-end pr-1.5"
+                  className="h-full bg-primary rounded-none transition-all duration-500 flex items-center justify-end pr-1.5"
                   style={{ width: `${(month.count / maxMonthly) * 100}%`, minWidth: month.count > 0 ? "24px" : "0px" }}
                 >
                   {month.count > 0 && (
@@ -588,7 +566,7 @@ function WeeklyArticleTrend({ articles }: { articles: Article[] }) {
   const totalWeek = weekData.reduce((s, d) => s + d.count, 0);
 
   return (
-    <div className="rounded-xl border border-border bg-surface shadow-card overflow-hidden">
+    <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest overflow-hidden">
       <div className="border-b border-border px-5 py-3.5 flex items-center justify-between">
         <h2 className="flex items-center gap-2 text-sm font-bold text-txt-primary">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50">
@@ -606,7 +584,7 @@ function WeeklyArticleTrend({ articles }: { articles: Article[] }) {
             </span>
             <div className="flex-1 h-5 bg-surface-secondary rounded-md overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-primary to-primary-dark rounded-md transition-all duration-500 flex items-center justify-end pr-1.5"
+                className="h-full bg-primary rounded-none transition-all duration-500 flex items-center justify-end pr-1.5"
                 style={{ width: `${(day.count / maxCount) * 100}%`, minWidth: day.count > 0 ? "24px" : "0px" }}
               >
                 {day.count > 0 && (
@@ -735,7 +713,7 @@ function ArticleCalendar({ articles }: { articles: Article[] }) {
   const selectedArticles = selectedDay ? dayArticles.get(selectedDay) || [] : [];
 
   return (
-    <div className="rounded-xl border border-border bg-surface shadow-card overflow-hidden">
+    <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest overflow-hidden">
       <div className="border-b border-border px-5 py-3.5 flex items-center justify-between">
         <h2 className="flex items-center gap-2 text-sm font-bold text-txt-primary">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary-light">
@@ -1126,24 +1104,22 @@ export default function DashboardPage() {
 
   return (
     <div>
-      {/* Premium hero header */}
-      <div className="mb-6 relative overflow-hidden rounded-xl border border-border bg-gradient-to-br from-primary via-primary to-primary-dark text-white shadow-card">
-        <div className="kw-aurora" aria-hidden />
-        <div className="absolute -top-16 -right-16 h-48 w-48 rounded-full bg-white/5 blur-2xl" aria-hidden />
-        <div className="absolute -bottom-20 -left-12 h-56 w-56 rounded-full bg-secondary/20 blur-3xl" aria-hidden />
-        <div className="relative px-5 py-5 sm:px-7 sm:py-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      {/* Crisp editorial newsroom header */}
+      <div className="mb-6 border-t-4 border-secondary bg-primary text-white">
+        <div className="px-5 py-5 sm:px-7 sm:py-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 backdrop-blur-sm px-2.5 py-0.5 text-[10px] sm:text-xs font-semibold uppercase tracking-wider ring-1 ring-white/20">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-pulse" />
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 rounded-none bg-secondary px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-white">
                 {roleLabel}
               </span>
-              <span className="text-[10px] sm:text-xs text-white/70 hidden sm:inline">{todayLabel}</span>
+              <span className="text-[11px] uppercase tracking-[0.08em] text-white/65 hidden sm:inline">
+                {todayLabel}
+              </span>
             </div>
-            <h1 className="mt-2 text-xl sm:text-3xl font-extrabold tracking-tight">
-              Halo, {session?.user?.name?.split(" ")[0] || "Editor"} 👋
+            <h1 className="mt-2 font-serif text-2xl sm:text-3xl font-bold tracking-tight">
+              Halo, {session?.user?.name?.split(" ")[0] || "Editor"}
             </h1>
-            <p className="mt-1 text-sm text-white/80">
+            <p className="mt-1 text-sm text-white/75">
               {isCreator
                 ? "Lihat performa artikel Anda dan mulai menulis."
                 : "Pantau alur redaksi, distribusi, dan operasional dari satu tempat."}
@@ -1152,9 +1128,9 @@ export default function DashboardPage() {
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Link
               href="/panel/artikel/baru"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-sm font-semibold text-primary shadow-sm hover:bg-white/90 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-none bg-white px-4 py-2.5 text-xs font-bold uppercase tracking-[0.08em] text-primary hover:bg-surface-container-low transition-colors"
             >
-              <FileText size={15} /> Tulis Artikel
+              <FileText size={14} /> Tulis Artikel
             </Link>
           </div>
         </div>
@@ -1166,7 +1142,7 @@ export default function DashboardPage() {
         title="Ikhtisar Editorial"
         subtitle="Ringkasan status artikel dan trafik"
       />
-      <div className={`kw-reveal kw-stagger mb-8 grid grid-cols-2 gap-2 sm:gap-3 lg:gap-4 sm:grid-cols-3 ${isAdmin ? "md:grid-cols-4 xl:grid-cols-7" : "md:grid-cols-4"}`}>
+      <div className={`mb-8 grid grid-cols-2 gap-2.5 sm:gap-3 sm:grid-cols-3 ${isAdmin ? "md:grid-cols-4 xl:grid-cols-7" : "md:grid-cols-4"}`}>
         {stats.map((stat) => (
           <PremiumStatCard key={stat.label} stat={stat} />
         ))}
@@ -1180,7 +1156,7 @@ export default function DashboardPage() {
             title="Konten & Engagement"
             subtitle="Komentar, sorotan, polling, dan distribusi sosial"
           />
-          <div className={`kw-reveal kw-stagger mb-8 grid grid-cols-2 gap-2 sm:gap-3 lg:gap-4 sm:grid-cols-3 md:grid-cols-4 ${isAdmin ? "xl:grid-cols-6" : "xl:grid-cols-6"}`}>
+          <div className="mb-8 grid grid-cols-2 gap-2.5 sm:gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
             {contentStats.map((stat) => (
               <PremiumStatCard key={stat.label} stat={stat} />
             ))}
@@ -1196,7 +1172,7 @@ export default function DashboardPage() {
             title="Operasional & Sistem"
             subtitle="Pengguna, taksonomi, AI, dan integrasi"
           />
-          <div className="kw-reveal kw-stagger mb-8 grid grid-cols-2 gap-2 sm:gap-3 lg:gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7">
+          <div className="mb-8 grid grid-cols-2 gap-2.5 sm:gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7">
             {operasionalStats.map((stat) => (
               <PremiumStatCard key={stat.label} stat={stat} />
             ))}
@@ -1289,34 +1265,30 @@ export default function DashboardPage() {
               {visibleGroups.map((group) => {
                 const GIcon = group.icon;
                 return (
-                  <div key={group.id} className="kw-reveal rounded-xl border border-border bg-surface shadow-card overflow-hidden">
-                    <div className="flex items-center gap-2 border-b border-border bg-gradient-to-r from-surface-secondary/60 to-transparent px-4 py-2.5">
-                      <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary-light text-primary">
-                        <GIcon size={12} />
-                      </div>
+                  <div key={group.id} className="rounded-none border border-border bg-surface-container-lowest overflow-hidden">
+                    <div className="flex items-center gap-2 border-b border-border bg-surface-container-low px-4 py-2.5">
+                      <GIcon size={14} className="shrink-0 text-secondary" />
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-txt-primary tracking-tight truncate">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-on-surface truncate">
                           {group.title}
                         </p>
                         <p className="text-[10px] text-txt-muted truncate">{group.subtitle}</p>
                       </div>
                     </div>
-                    <div className="kw-stagger grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 lg:grid-cols-3">
+                    <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-3">
                       {group.actions.map((a) => {
                         const Icon = a.icon;
                         return (
                           <Link
                             key={a.href}
                             href={a.href}
-                            className="kw-fade-in-up group/action relative flex flex-col items-center gap-2 rounded-lg border border-border bg-surface p-3 text-center transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-md overflow-hidden"
+                            className="group/action flex flex-col items-center gap-1.5 bg-surface-container-lowest p-3 text-center transition-colors hover:bg-surface-container-low"
                             aria-label={a.label}
                           >
-                            {/* Hover gradient overlay */}
-                            <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${a.bg} opacity-0 group-hover/action:opacity-30 transition-opacity`} aria-hidden="true" />
-                            <div className={`relative flex h-10 w-10 items-center justify-center rounded-lg ${a.bg} ${a.color} ring-1 ring-inset ring-black/5 transition-all duration-300 group-hover/action:scale-110 group-hover/action:rotate-3 group-hover/action:shadow-md`}>
-                              <Icon size={18} strokeWidth={2.2} />
+                            <div className={`flex h-9 w-9 items-center justify-center rounded-none ${a.bg} ${a.color}`}>
+                              <Icon size={16} strokeWidth={2} />
                             </div>
-                            <span className="relative text-[11px] sm:text-xs font-semibold text-txt-secondary leading-tight group-hover/action:text-txt-primary transition-colors">
+                            <span className="text-[11px] font-semibold text-on-surface leading-tight group-hover/action:text-primary transition-colors">
                               {a.label}
                             </span>
                           </Link>
@@ -1331,16 +1303,14 @@ export default function DashboardPage() {
         );
       })()}
 
-      {/* Recent articles - full width, rich info */}
-      <div className="mb-6 rounded-xl border border-border bg-surface shadow-card overflow-hidden">
-        <div className="border-b border-border px-6 py-5 flex items-center justify-between">
-          <h2 className="flex items-center gap-2.5 text-base font-bold text-txt-primary">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50">
-              <FileText size={16} className="text-blue-500" />
-            </div>
+      {/* Recent articles - full width, crisp editorial table card */}
+      <div className="mb-6 rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest overflow-hidden">
+        <div className="border-b border-border px-5 py-4 flex items-center justify-between">
+          <h2 className="flex items-center gap-2 font-serif text-base font-bold text-on-surface">
+            <FileText size={16} className="text-secondary" />
             {isCreator ? "Artikel Saya Terbaru" : isEditorRole ? "Antrean Review" : "Artikel Terbaru"}
           </h2>
-          <Link href="/panel/artikel" className="text-sm font-semibold text-primary hover:text-primary-dark transition-colors">
+          <Link href="/panel/artikel" className="text-[11px] font-bold uppercase tracking-[0.08em] text-secondary hover:text-primary transition-colors">
             Lihat Semua &rarr;
           </Link>
         </div>
@@ -1407,14 +1377,14 @@ export default function DashboardPage() {
 
       {/* Cron health — admin/editor only */}
       {!isCreator && (
-        <div className="kw-reveal mt-6">
+        <div className="mt-6">
           <CronHealthWidget />
         </div>
       )}
 
       {/* Power Widgets — pipeline, pending, AI, top authors, backup */}
       {!isCreator && (
-        <div className="kw-reveal mt-6">
+        <div className="mt-6">
           <SectionHeader
             icon={Activity}
             title="Operasional Realtime"
@@ -1425,7 +1395,7 @@ export default function DashboardPage() {
       )}
 
       {/* Analytics Section */}
-      <div className="kw-reveal mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         {isCreator ? (
           <MyArticleStats articles={allArticles} />
         ) : (
