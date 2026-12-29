@@ -17,13 +17,12 @@ import sharp from "sharp";
 import { prisma } from "@/lib/prisma";
 import { generateReelQuotes } from "@/lib/social/ai-caption";
 import {
-  buildTiktokFrames,
-  TIKTOK_OPENING_SEC,
-  TIKTOK_CLOSING_SEC,
-  TIKTOK_INTRO_SEC,
-  TIKTOK_TEXT_LEAD_SEC,
-  TIKTOK_VOICED_HOLD_SEC,
-} from "./frame-builder";
+  renderSmoothTiktokVideo,
+  TIKTOK_SMOOTH_OPEN_SEC,
+  TIKTOK_SMOOTH_CLOSE_SEC,
+  TIKTOK_SMOOTH_SLIDE_HOLD_SEC,
+  TIKTOK_SMOOTH_XFADE_SEC,
+} from "./smooth-renderer";
 import { renderReelVideo } from "@/lib/social/video-renderer";
 import { isTtsConfigured, synthesizeIndonesianSpeech, silencePcm, pcmToWav } from "@/lib/social/tts";
 import type { ArticleForPublish } from "@/lib/social/types";
@@ -208,8 +207,8 @@ async function tryBuildTtsNarration(
     const chunks: Buffer[] = [];
     const segmentDurations: number[] = [];
 
-    // Lead-in silence matching opening + intro + text lead (seconds)
-    const leadSec = TIKTOK_OPENING_SEC + TIKTOK_INTRO_SEC + TIKTOK_TEXT_LEAD_SEC;
+    // Lead-in silence matching opening minus xfade overlap (seconds)
+    const leadSec = Math.max(0.5, TIKTOK_SMOOTH_OPEN_SEC - TIKTOK_SMOOTH_XFADE_SEC);
     chunks.push(silencePcm(leadSec));
 
     for (const seg of segments) {
@@ -219,11 +218,11 @@ async function tryBuildTtsNarration(
       }
       segmentDurations.push(ttsRes.durationSec);
       chunks.push(ttsRes.pcm);
-      chunks.push(silencePcm(TIKTOK_VOICED_HOLD_SEC));
+      chunks.push(silencePcm(TIKTOK_SMOOTH_SLIDE_HOLD_SEC));
     }
 
     // Trailing silence for closing clip (seconds)
-    chunks.push(silencePcm(TIKTOK_CLOSING_SEC));
+    chunks.push(silencePcm(TIKTOK_SMOOTH_CLOSE_SEC));
 
     return {
       voiceWav: pcmToWav(Buffer.concat(chunks)),
@@ -328,13 +327,7 @@ export async function renderTiktokContent(contentId: string): Promise<{
     const bgmPath = resolveLocalAudioPath(content.bgmUrl);
     const bgmVolume = Math.min(1, Math.max(0, content.bgmVolume ?? 0.35));
 
-    let frames: { buffer: Buffer; durationSec: number }[] = [];
-    let voiceWav: Buffer | null = null;
-    let usedTts = false;
-    let openingSec = 0;
-    let closingSec = 0;
-
-    // Mode 1: Kinetic news video (from linked article OR explicit slides in overlayJson)
+    // Mode 1: Native 30 FPS smooth broadcast-news video (from linked article OR explicit slides)
     const hasSlides = Array.isArray(overlay.slides) && overlay.slides.some((s) => Boolean(s?.trim()));
     if (content.sourceArticleId || hasSlides) {
       let articleTitle = overlay.hook || content.title;
@@ -373,21 +366,59 @@ export async function renderTiktokContent(contentId: string): Promise<{
       });
 
       const tts = await tryBuildTtsNarration(segments, Boolean(overlay.enableTts));
-      voiceWav = tts.voiceWav;
-      usedTts = Boolean(voiceWav);
-
-      frames = await buildTiktokFrames({
+      const smooth = await renderSmoothTiktokVideo({
         title: articleTitle,
         category,
         segments,
         featuredImage,
-        wpm: overlay.wpm ?? 235,
+        bgmPath,
+        bgmVolume,
+        voiceWav: tts.voiceWav,
         segmentDurations: tts.segmentDurations,
+        outDir: TIKTOK_VIDEOS_DIR,
       });
-      openingSec = TIKTOK_OPENING_SEC;
-      closingSec = TIKTOK_CLOSING_SEC;
-    } else if (content.slots.length > 0) {
-      // Mode 2: Manual image slots slideshow
+
+      const outputUrl = `/uploads/tiktok-videos/${smooth.mp4Filename}`;
+      const thumbnailUrl = `/uploads/tiktok-videos/${smooth.coverFilename}`;
+
+      await prisma.tiktokRenderJob.update({
+        where: { id: job.id },
+        data: {
+          status: "SUCCEEDED",
+          progress: 100,
+          outputUrl,
+          finishedAt: new Date(),
+        },
+      });
+
+      await prisma.tiktokContent.update({
+        where: { id: content.id },
+        data: {
+          outputUrl,
+          thumbnailUrl,
+          duration: smooth.durationSec,
+          status: "READY",
+          publishError: null,
+        },
+      });
+
+      return {
+        jobId: job.id,
+        outputUrl,
+        thumbnailUrl,
+        durationSec: smooth.durationSec,
+        usedTts: Boolean(tts.voiceWav),
+      };
+    }
+
+    // Mode 2: Manual image slots slideshow
+    let frames: { buffer: Buffer; durationSec: number }[] = [];
+    const voiceWav: Buffer | null = null;
+    const usedTts = false;
+    const openingSec = 0;
+    const closingSec = 0;
+
+    if (content.slots.length > 0) {
       frames = await buildSlotImageFrames(content.slots, content.title);
     }
 

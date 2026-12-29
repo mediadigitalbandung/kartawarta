@@ -74,7 +74,7 @@ function resolveFfmpegPath(): string {
 // One ffmpeg at a time. Concurrent video renders on a shared VPS risk OOM and
 // starve the web process; queueing trades a little latency for stability.
 let renderLock: Promise<unknown> = Promise.resolve();
-function withRenderLock<T>(fn: () => Promise<T>): Promise<T> {
+export function withRenderLock<T>(fn: () => Promise<T>): Promise<T> {
   const result = renderLock.then(fn, fn);
   renderLock = result.then(
     () => undefined,
