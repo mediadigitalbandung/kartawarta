@@ -19,6 +19,7 @@ import ArticleViewTracker from "@/components/artikel/ArticleViewTracker";
 import PrintButton from "@/components/artikel/PrintButton";
 import ShareBar from "@/components/artikel/ShareBar";
 import { FeaturedImage } from "@/components/artikel/FeaturedImage";
+import ProductImageFrame from "@/components/products/ProductImageFrame";
 import { ArticleImageFallback } from "@/components/artikel/ArticleImageFallback";
 import ArticlePaginatedContent from "@/components/artikel/ArticlePaginatedContent";
 import Sidebar from "@/components/layout/Sidebar";
@@ -618,7 +619,19 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
               {/* Featured Image */}
               {article.featuredImage && (
                 <div className="group relative">
-                  <FeaturedImage src={article.featuredImage} alt={article.title} priority />
+                  {!article.featuredImage.includes("/uploads/product-heroes/") &&
+                  (article.content.includes("Dukungan Usaha &amp; UMKM") ||
+                    article.content.includes("/produk/")) ? (
+                    <ProductImageFrame
+                      src={article.featuredImage}
+                      alt={article.title}
+                      category="Produk & UMKM"
+                      aspect="16/9"
+                      size="lg"
+                    />
+                  ) : (
+                    <FeaturedImage src={article.featuredImage} alt={article.title} priority />
+                  )}
                   {(() => {
                     let displayCredit = featuredImageCredit;
                     // Auto-generated drafts whose credit is missing or still

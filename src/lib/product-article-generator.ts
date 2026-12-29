@@ -11,6 +11,10 @@
  * daily advertorials don't flood Instagram/Facebook/Threads feeds.
  */
 
+import fs from "node:fs/promises";
+import path from "node:path";
+import crypto from "node:crypto";
+import sharp from "sharp";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { callAI } from "@/lib/ai-client";
@@ -163,6 +167,75 @@ function estimateReadTime(html: string): number {
   return Math.max(2, Math.round(words / 200));
 }
 
+/**
+ * Generates a real 1200×675 (16:9) editorial framed JPEG for product articles
+ * so cards on `/`, category pages, Google News/Discover, and WhatsApp OG
+ * previews NEVER awkwardly crop portrait/square/wide product photos.
+ */
+async function createFramedProductHero(
+  imageUrl: string | null | undefined,
+  category: string,
+): Promise<string | null> {
+  if (!imageUrl) return null;
+  try {
+    let rawBuf: Buffer | null = null;
+    if (imageUrl.startsWith("/")) {
+      const publicDir = path.resolve(process.cwd(), "public");
+      const rel = imageUrl.replace(/^\/+/, "");
+      const localPath = path.resolve(publicDir, rel);
+      if (localPath.startsWith(publicDir + path.sep)) {
+        rawBuf = await fs.readFile(localPath);
+      }
+    } else if (/^https?:\/\//i.test(imageUrl)) {
+      const res = await fetch(imageUrl, { signal: AbortSignal.timeout(10000) });
+      if (res.ok) rawBuf = Buffer.from(await res.arrayBuffer());
+    }
+    if (!rawBuf) return imageUrl;
+
+    const W = 1200;
+    const H = 675;
+    const blurredBg = await sharp(rawBuf)
+      .resize(W, H, { fit: "cover", position: "centre" })
+      .blur(26)
+      .modulate({ brightness: 1.04, saturation: 0.9 })
+      .toBuffer();
+
+    const contained = await sharp(rawBuf)
+      .resize(W - 140, H - 96, { fit: "contain", background: { r: 255, g: 255, b: 255, alpha: 0 } })
+      .png()
+      .toBuffer();
+
+    const cat = (category || "PRODUK & UMKM").toUpperCase().slice(0, 22);
+    const badgeW = Math.max(130, cat.length * 11 + 36);
+    const overlaySvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+      <rect x="0" y="0" width="${W}" height="${H}" fill="#faf9f6" fill-opacity="0.32" />
+      <rect x="14" y="14" width="${W - 28}" height="${H - 28}" fill="none" stroke="#002045" stroke-opacity="0.18" stroke-width="2" />
+      <rect x="0" y="0" width="${badgeW}" height="38" fill="#002045" />
+      <text x="18" y="25" font-family="'Work Sans','Helvetica',sans-serif" font-size="15" font-weight="700" fill="#ffffff" letter-spacing="1.5">${escapeHtml(cat)}</text>
+      <rect x="${W - 178}" y="${H - 46}" width="154" height="28" fill="#ffffff" fill-opacity="0.92" stroke="#d6d3cb" stroke-width="1" />
+      <rect x="${W - 166}" y="${H - 36}" width="8" height="8" fill="#b7102a" />
+      <text x="${W - 150}" y="${H - 27}" font-family="'Work Sans','Helvetica',sans-serif" font-size="12" font-weight="700" fill="#002045" letter-spacing="1.5">KARTAWARTA</text>
+    </svg>`;
+
+    const outDir = path.join(process.cwd(), "public", "uploads", "product-heroes");
+    await fs.mkdir(outDir, { recursive: true });
+    const filename = `hero-${Date.now()}-${crypto.randomBytes(4).toString("hex")}.jpg`;
+    const outPath = path.join(outDir, filename);
+
+    await sharp(blurredBg)
+      .composite([
+        { input: Buffer.from(overlaySvg), top: 0, left: 0 },
+        { input: contained, gravity: "center" },
+      ])
+      .jpeg({ quality: 88 })
+      .toFile(outPath);
+
+    return `/uploads/product-heroes/${filename}`;
+  } catch {
+    return imageUrl;
+  }
+}
+
 export async function generateDailyArticleForProduct(
   productId: string,
   opts?: { userId?: string; forceSameDay?: boolean },
@@ -282,6 +355,7 @@ export async function generateDailyArticleForProduct(
 
   const finalContent = `${parsed.contentHtml}\n\n${buildFooterCtaHtml(product)}`;
   const readTime = estimateReadTime(finalContent);
+  const framedHeroUrl = await createFramedProductHero(product.imageUrl, product.category);
   const now = new Date();
 
   const article = await prisma.article.create({
@@ -290,7 +364,7 @@ export async function generateDailyArticleForProduct(
       slug,
       content: finalContent,
       excerpt: parsed.excerpt,
-      featuredImage: product.imageUrl || null,
+      featuredImage: framedHeroUrl || product.imageUrl || null,
       status: "PUBLISHED",
       publishedAt: now,
       readTime,

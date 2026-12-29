@@ -6,7 +6,7 @@ interface ProductImageFrameProps {
   category?: string;
   badgeRight?: string;
   size?: "sm" | "md" | "lg";
-  aspect?: "4/3" | "square";
+  aspect?: "4/3" | "square" | "16/9";
   showStamp?: boolean;
   className?: string;
 }
@@ -30,7 +30,12 @@ export default function ProductImageFrame({
   showStamp = true,
   className = "",
 }: ProductImageFrameProps) {
-  const aspectClass = aspect === "square" ? "aspect-square" : "aspect-[4/3]";
+  const aspectClass =
+    aspect === "square"
+      ? "aspect-square"
+      : aspect === "16/9"
+        ? "aspect-[16/9]"
+        : "aspect-[4/3]";
   const padClass =
     size === "lg" ? "p-4 sm:p-6" : size === "sm" ? "p-2" : "p-3";
   const iconSize = size === "lg" ? 52 : size === "sm" ? 24 : 36;
