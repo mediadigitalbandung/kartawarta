@@ -523,7 +523,7 @@ export default function NewArticlePage() {
     <div className="mx-auto max-w-5xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg sm:text-2xl font-bold text-txt-primary">
+          <h1 className="font-serif text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
             Tulis Artikel Baru
           </h1>
           <p className="text-sm text-txt-secondary">
@@ -654,7 +654,7 @@ export default function NewArticlePage() {
 
       {/* Trending Suggestions */}
       {trendingSuggestions.length > 0 && showSuggestions && (
-        <div className="mb-4 rounded-lg border border-border bg-surface p-4 shadow-card">
+        <div className="mb-4 rounded-lg border border-border bg-surface p-4">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary-light">

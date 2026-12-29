@@ -218,7 +218,7 @@ function Section({
   const isOpen = tabbed ? true : open;
 
   return (
-    <div className="rounded-xl border border-border bg-surface shadow-card overflow-hidden">
+    <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest overflow-hidden">
       {tabbed ? (
         <div className="flex items-center gap-3 px-5 py-4">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-light text-primary">
@@ -1103,7 +1103,7 @@ export default function PengaturanPage() {
       <div className="mb-6">
         <div className="flex items-center gap-2">
           <Settings size={24} className="text-primary" />
-          <h1 className="text-xl sm:text-3xl font-bold text-txt-primary">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface tracking-tight">
             Pengaturan Sistem
           </h1>
         </div>

@@ -390,7 +390,7 @@ function SorotanContent() {
         <div>
           <div className="flex items-center gap-2">
             <Lightbulb size={24} className="text-primary" />
-            <h1 className="text-xl sm:text-3xl font-bold text-txt-primary">
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface tracking-tight">
               Sorotan
             </h1>
           </div>
@@ -482,7 +482,7 @@ function SorotanContent() {
 
       {/* Live progress bar for Generate All */}
       {genAllProgress && (genAllRunning || genAllProgress.remaining > 0 || genAllProgress.created > 0) && (
-        <div className="mb-6 rounded-xl border border-primary/30 bg-primary-light/40 p-4">
+        <div className="mb-6 rounded-none border border-primary/30 bg-primary-light/30 p-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
             <span className="flex items-center gap-2 font-semibold text-primary">
               {genAllRunning && <Loader2 size={14} className="animate-spin" />}
@@ -523,13 +523,13 @@ function SorotanContent() {
 
       {/* Summary */}
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:max-w-2xl">
-        <div className="rounded-xl border border-border bg-surface p-4 shadow-card">
+        <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-4">
           <p className="text-xs text-txt-secondary">Total Halaman Sorotan</p>
           <p className="mt-1 text-2xl font-extrabold text-txt-primary">
             {totalSorotan.toLocaleString("id-ID")}
           </p>
         </div>
-        <div className="rounded-xl border border-border bg-surface p-4 shadow-card">
+        <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-4">
           <p className="text-xs text-txt-secondary">
             {onlyWithSorotan ? "Artikel ber-Sorotan" : "Artikel Dipublikasi"}
           </p>
@@ -537,7 +537,7 @@ function SorotanContent() {
             {totalArticles.toLocaleString("id-ID")}
           </p>
         </div>
-        <div className="col-span-2 sm:col-span-1 rounded-xl border border-border bg-surface p-4 shadow-card">
+        <div className="col-span-2 sm:col-span-1 rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-4">
           <p className="text-xs text-txt-secondary">Belum Ber-Sorotan</p>
           <p
             className={`mt-1 text-2xl font-extrabold ${
@@ -551,7 +551,7 @@ function SorotanContent() {
 
       {/* Auto-generation panel — admin only */}
       {isAdmin && (
-        <div className="mb-6 rounded-xl border border-border bg-surface p-5 shadow-card">
+        <div className="mb-6 rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-5">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-light">
@@ -690,7 +690,7 @@ function SorotanContent() {
           <Loader2 size={24} className="mx-auto animate-spin text-primary" />
         </div>
       ) : articles.length === 0 ? (
-        <div className="rounded-xl border border-border bg-surface py-16 text-center shadow-card">
+        <div className="rounded-none border border-border bg-surface-container-lowest py-16 text-center">
           <p className="text-sm text-txt-secondary">
             {onlyWithSorotan
               ? "Belum ada artikel yang punya Sorotan. Klik “Generate Batch” atau pilih “Semua artikel” untuk membuat."
@@ -705,7 +705,7 @@ function SorotanContent() {
               return (
                 <div
                   key={a.id}
-                  className="overflow-hidden rounded-lg border border-border bg-surface shadow-card"
+                  className="overflow-hidden rounded-lg border border-border bg-surface"
                 >
                   <div className="flex items-center gap-2 px-3 py-3 sm:px-4">
                     <button

@@ -465,7 +465,7 @@ export default function SumberBeritaPage() {
       {/* Header */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-txt-primary sm:text-3xl">
+          <h1 className="flex items-center gap-2 font-serif text-2xl font-bold text-on-surface tracking-tight sm:text-3xl">
             <Globe size={26} />
             Sumber Berita
           </h1>
@@ -484,7 +484,7 @@ export default function SumberBeritaPage() {
             type="button"
             onClick={handleScrapeAll}
             disabled={scrapingAll || loading || sources.filter((s) => s.isActive).length === 0}
-            className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-sm font-bold text-white shadow-md transition-all hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 px-4 py-2 text-sm font-bold text-white shadow-md transition-all hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50"
             title="Ambil berita baru dari SELURUH sumber aktif sekaligus"
           >
             {scrapingAll && scrapeAllProgress ? (
@@ -548,7 +548,7 @@ export default function SumberBeritaPage() {
         <>
           {/* Live Progress Banner when Scrape All is running */}
           {scrapingAll && scrapeAllProgress && (
-            <div className="mb-6 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 shadow-sm">
+            <div className="mb-6 rounded-none border border-emerald-600/30 bg-emerald-50 p-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <Loader2 size={20} className="animate-spin text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -588,7 +588,7 @@ export default function SumberBeritaPage() {
           </div>
 
           {/* Auto Scrape & Auto Publish Control Panel */}
-          <div className="mb-6 rounded-xl border border-primary/20 bg-primary/5 p-5 shadow-sm">
+          <div className="mb-6 rounded-none border border-primary/20 bg-primary-light/25 p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2">
@@ -677,7 +677,7 @@ export default function SumberBeritaPage() {
               {sources.map((s) => (
                 <div
                   key={s.id}
-                  className="rounded-lg border border-border bg-surface p-5 shadow-card transition-shadow hover:shadow-card-hover"
+                  className="rounded-lg border border-border bg-surface p-5 transition-shadow hover:shadow-card-hover"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="space-y-1">
@@ -839,7 +839,7 @@ export default function SumberBeritaPage() {
         <div className="space-y-6">
           {/* Summary Stat Cards */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 shadow-sm">
+            <div className="rounded-none border border-emerald-600/25 bg-emerald-50/50 p-4 shadow-sm">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                   Sudah Selesai (Completed)
@@ -852,7 +852,7 @@ export default function SumberBeritaPage() {
               <p className="mt-0.5 text-xs text-txt-secondary">Artikel berhasil di-scrape & diterbitkan</p>
             </div>
 
-            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 shadow-sm">
+            <div className="rounded-none border border-amber-600/25 bg-amber-50/50 p-4 shadow-sm">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                   Sedang Berjalan (In Progress)
@@ -865,7 +865,7 @@ export default function SumberBeritaPage() {
               <p className="mt-0.5 text-xs text-txt-secondary">Proses generator AI & ekstraksi aktif</p>
             </div>
 
-            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 shadow-sm">
+            <div className="rounded-none border border-primary/20 bg-primary-light/25 p-4 shadow-sm">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-primary">
                   Sumber Berita Aktif
@@ -934,7 +934,7 @@ export default function SumberBeritaPage() {
               <Loader2 size={32} className="animate-spin text-primary" />
             </div>
           ) : progressItems.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border bg-surface p-12 text-center">
+            <div className="rounded-none border border-dashed border-border bg-surface p-12 text-center">
               <Sparkles size={40} className="mx-auto text-txt-muted/40" />
               <p className="mt-3 text-base font-semibold text-txt-primary">Belum ada riwayat generator progress</p>
               <p className="mt-1 text-xs text-txt-secondary">
@@ -946,7 +946,7 @@ export default function SumberBeritaPage() {
               {progressItems.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-xl border border-border bg-surface p-4 shadow-sm transition-all hover:border-primary/30"
+                  className="rounded-none border border-border bg-surface-container-lowest p-4 shadow-sm transition-all hover:border-primary/30"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="space-y-1 min-w-0 flex-1">

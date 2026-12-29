@@ -648,7 +648,7 @@ export default function AutoArtikelPage() {
         <div>
           <div className="flex items-center gap-2">
             <Bot size={24} className="text-primary" />
-            <h1 className="text-xl sm:text-3xl font-bold text-txt-primary">
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface tracking-tight">
               Auto Artikel
             </h1>
           </div>
@@ -683,7 +683,7 @@ export default function AutoArtikelPage() {
       </div>
 
       {/* Master Toggle */}
-      <div className="mb-6 rounded-xl border border-border bg-surface p-5 shadow-card">
+      <div className="mb-6 rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-5">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-light">
@@ -800,25 +800,25 @@ export default function AutoArtikelPage() {
 
       {/* Stats */}
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-border bg-surface p-4 shadow-card">
+        <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-4">
           <p className="text-xs text-txt-secondary">Total Auto</p>
           <p className="mt-1 text-2xl font-extrabold text-txt-primary">
             {stats.total}
           </p>
         </div>
-        <div className="rounded-xl border border-border bg-surface p-4 shadow-card">
+        <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-4">
           <p className="text-xs text-txt-secondary">Draf</p>
           <p className="mt-1 text-2xl font-extrabold text-txt-secondary">
             {stats.draft}
           </p>
         </div>
-        <div className="rounded-xl border border-border bg-surface p-4 shadow-card">
+        <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-4">
           <p className="text-xs text-txt-secondary">Review</p>
           <p className="mt-1 text-2xl font-extrabold text-yellow-600">
             {stats.review}
           </p>
         </div>
-        <div className="rounded-xl border border-border bg-surface p-4 shadow-card">
+        <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-4">
           <p className="text-xs text-txt-secondary">Dipublikasi</p>
           <p className="mt-1 text-2xl font-extrabold text-primary">
             {stats.published}
@@ -827,7 +827,7 @@ export default function AutoArtikelPage() {
       </div>
 
       {/* Target Keywords Manager */}
-      <div className="mb-6 rounded-xl border border-border bg-surface shadow-card overflow-hidden">
+      <div className="mb-6 rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest overflow-hidden">
         <div className="border-b border-border bg-surface-secondary px-5 py-4 flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-base font-bold text-txt-primary">
             <Hash size={16} className="text-primary" />
@@ -1063,7 +1063,7 @@ export default function AutoArtikelPage() {
       </div>
 
       {/* Trigger Info */}
-      <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 p-5">
+      <div className="mb-6 rounded-none border border-blue-200 bg-blue-50 p-5">
         <div className="flex items-start gap-3">
           <Terminal size={18} className="mt-0.5 text-blue-600 shrink-0" />
           <div className="flex-1">
@@ -1087,7 +1087,7 @@ export default function AutoArtikelPage() {
       </div>
 
       {/* Article list */}
-      <div className="rounded-xl border border-border bg-surface shadow-card overflow-hidden">
+      <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest overflow-hidden">
         <div className="border-b border-border bg-surface-secondary px-5 py-4 flex items-center justify-between flex-wrap gap-3">
           <h2 className="flex items-center gap-2 text-base font-bold text-txt-primary">
             <FileText size={16} className="text-primary" />

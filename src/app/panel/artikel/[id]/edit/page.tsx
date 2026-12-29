@@ -1222,7 +1222,7 @@ export default function EditArticlePage() {
             >
               <ArrowLeft size={14} /> Kembali ke Daftar Artikel
             </button>
-            <h1 className="text-lg sm:text-2xl font-bold text-txt-primary">
+            <h1 className="font-serif text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
               Review Artikel (Admin)
             </h1>
             <p className="text-sm text-txt-secondary">
@@ -1731,7 +1731,7 @@ export default function EditArticlePage() {
           >
             <ArrowLeft size={14} /> Kembali ke Daftar Artikel
           </button>
-          <h1 className="text-lg sm:text-2xl font-bold text-txt-primary">
+          <h1 className="font-serif text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
             Review Artikel
           </h1>
           <p className="text-sm text-txt-secondary">
@@ -2070,7 +2070,7 @@ export default function EditArticlePage() {
           >
             <ArrowLeft size={14} /> Kembali ke Daftar Artikel
           </button>
-          <h1 className="text-lg sm:text-2xl font-bold text-txt-primary">
+          <h1 className="font-serif text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
             Edit Artikel
           </h1>
           <p className="text-sm text-txt-secondary">
@@ -2256,7 +2256,7 @@ export default function EditArticlePage() {
 
       {/* Trending Suggestions */}
       {canJurnalisEdit && ["DRAFT", "REJECTED"].includes(currentStatus) && trendingSuggestions.length > 0 && showSuggestions && (
-        <div className="mb-4 rounded-lg border border-border bg-surface p-4 shadow-card">
+        <div className="mb-4 rounded-lg border border-border bg-surface p-4">
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary-light">
@@ -2608,7 +2608,7 @@ export default function EditArticlePage() {
             </div>
 
             {/* Catatan Riset */}
-            <div className="rounded-lg border border-border bg-surface shadow-card overflow-hidden">
+            <div className="rounded-lg border border-border bg-surface overflow-hidden">
               <button
                 onClick={() => setNotesOpen(!notesOpen)}
                 className="w-full flex items-center justify-between px-4 py-3 text-sm font-semibold text-txt-primary hover:bg-surface-secondary"
