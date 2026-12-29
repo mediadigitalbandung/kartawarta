@@ -208,3 +208,28 @@ export function cleanAILongText(raw: string | null | undefined): string {
 
   return s;
 }
+
+/**
+ * Convert HTML-wrapped AI output (e.g. "<p>Satu.</p>\n<p>Dua.</p>") into clean
+ * plain-text paragraphs separated by double newlines, decoding common entities.
+ * Used for plain-text surfaces like Sorotan pages and meta descriptions.
+ */
+export function htmlToPlainParagraphs(raw: string | null | undefined): string {
+  if (!raw) return "";
+  return String(raw)
+    .replace(/\r\n/g, "\n")
+    .replace(/<\/(p|div|h[1-6]|li|blockquote|tr)>/gi, "\n\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<(?:p|div|h[1-6]|li|ul|ol|blockquote|tr|td|th)\b[^>]*>/gi, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n[ \t]+/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}

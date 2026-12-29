@@ -4,6 +4,7 @@ import {
   sanitizeText,
   sanitizeEmail,
   cleanAIShortText,
+  htmlToPlainParagraphs,
 } from "../sanitize";
 
 describe("sanitizeHtml", () => {
@@ -121,5 +122,19 @@ describe("cleanAIShortText", () => {
 
   it("strips 'Title:' label prefix", () => {
     expect(cleanAIShortText("Title: Lorem ipsum")).toBe("Lorem ipsum");
+  });
+});
+
+describe("htmlToPlainParagraphs", () => {
+  it("strips paragraph and inline HTML tags while preserving paragraph breaks", () => {
+    const out = htmlToPlainParagraphs(
+      "<p>Paragraf <strong>pertama</strong>.</p>\n<p>Paragraf kedua &amp; ketiga.</p>",
+    );
+    expect(out).toBe("Paragraf pertama.\n\nParagraf kedua & ketiga.");
+  });
+
+  it("handles empty and null values", () => {
+    expect(htmlToPlainParagraphs(null)).toBe("");
+    expect(htmlToPlainParagraphs("")).toBe("");
   });
 });

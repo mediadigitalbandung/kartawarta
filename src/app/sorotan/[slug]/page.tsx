@@ -6,6 +6,7 @@ import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArrowRight, Sparkles, BookOpen, Eye } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { htmlToPlainParagraphs } from "@/lib/sanitize";
 import {
   articleJsonLd,
   breadcrumbJsonLd,
@@ -63,7 +64,8 @@ export async function generateMetadata({ params: paramsPromise }: {
   if (!sorotan) return { title: "Sorotan Tidak Ditemukan" };
 
   const title = `${ANGLE_LABEL[sorotan.angle] ?? sorotan.angle} — ${sorotan.article.title}`;
-  const description = sorotan.content.slice(0, 160).replace(/\s+/g, " ").trim();
+  const plainText = htmlToPlainParagraphs(sorotan.content);
+  const description = plainText.slice(0, 160).replace(/\s+/g, " ").trim();
 
   return {
     title,
@@ -165,8 +167,9 @@ export default async function SorotanDetailPage({ params: paramsPromise }: {
 
   const orgLd = organizationJsonLd();
 
-  // Split content into paragraphs for readable rendering.
-  const paragraphs = sorotan.content
+  // Strip any legacy HTML tags and split content into clean paragraphs.
+  const plainContent = htmlToPlainParagraphs(sorotan.content);
+  const paragraphs = plainContent
     .split(/\n\s*\n/)
     .map((p) => p.trim())
     .filter(Boolean);
@@ -272,7 +275,7 @@ export default async function SorotanDetailPage({ params: paramsPromise }: {
                 {paragraphs.length > 0 ? (
                   paragraphs.map((p, i) => <p key={i}>{p}</p>)
                 ) : (
-                  <p>{sorotan.content}</p>
+                  <p>{plainContent}</p>
                 )}
               </div>
 

@@ -12,7 +12,7 @@
 import { SorotanAngle } from "@prisma/client";
 import { callAI } from "@/lib/ai-client";
 import { prisma } from "@/lib/prisma";
-import { cleanAILongText } from "@/lib/sanitize";
+import { cleanAILongText, htmlToPlainParagraphs } from "@/lib/sanitize";
 
 // ANGLES = angle yang aktif diproduksi oleh generator. FAQ legacy enum
 // value tetap valid untuk read tapi tidak digenerate baru.
@@ -66,7 +66,7 @@ const ANGLE_PROMPTS: Record<SorotanAngle, string> = {
 };
 
 const SYSTEM_PROMPT =
-  "Kamu adalah editor senior Kartawarta — media berita digital Bandung dengan fokus bisnis, ekonomi, pemerintahan, dan hukum, plus topik general (olahraga, hiburan, teknologi, dll). Tugasmu menulis ringkasan sudut-pandang (sorotan) yang akurat, profesional, dan tidak menambah fakta baru. Output hanya teks artikel (tanpa judul, tanpa markdown header, tanpa list bullet kecuali ditulis dalam prosa).";
+  "Kamu adalah editor senior Kartawarta — media berita digital Bandung dengan fokus bisnis, ekonomi, pemerintahan, dan hukum, plus topik general (olahraga, hiburan, teknologi, dll). Tugasmu menulis ringkasan sudut-pandang (sorotan) yang akurat, profesional, dan tidak menambah fakta baru. Output HANYA teks polos berparagraf (tanpa judul, tanpa tag HTML seperti <p>/<h2>/<strong>, tanpa markdown header, tanpa list bullet kecuali ditulis dalam prosa).";
 
 export interface GenerateSorotanResult {
   articleId: string;
@@ -116,7 +116,7 @@ ${context}`;
       articleTitle: article.title,
     });
 
-    const content = cleanAILongText(result.text);
+    const content = htmlToPlainParagraphs(cleanAILongText(result.text));
     if (content.length < 200) {
       return { error: `Content too short (${content.length} chars)`, angle };
     }
