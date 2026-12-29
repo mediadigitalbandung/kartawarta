@@ -80,13 +80,16 @@ export async function POST(req: NextRequest) {
     // Distribute the requested clip count across chunks, asking for a couple
     // extra per chunk so the global score-cap has good candidates to choose from.
     const perChunk = Math.max(1, Math.ceil(data.count / chunks.length) + 1);
+    const maxSec = Math.max(15, Math.min(60, data.targetLengthSec ?? 45));
+    const minSec = Math.min(10, Math.max(5, Math.floor(maxSec / 3)));
 
     const all: ClipPlan[] = [];
     let provider: string | undefined;
     for (const chunkSegs of chunks) {
       const { system, user } = buildClipSelectionPrompt(chunkSegs, {
         count: perChunk,
-        maxSec: data.targetLengthSec,
+        minSec,
+        maxSec,
         videoTitle: data.videoTitle || undefined,
       });
       const result = await callAI({
@@ -94,8 +97,8 @@ export async function POST(req: NextRequest) {
         systemPrompt: system,
         userPrompt: user,
         // Scale output budget with the per-chunk ask so the JSON is never truncated.
-        maxTokens: Math.min(8000, 1000 + perChunk * 350),
-        temperature: 0.5,
+        maxTokens: Math.min(8000, 1200 + perChunk * 420),
+        temperature: 0.35,
         timeoutMs: 110_000,
         userId: data.userId,
       });
@@ -103,7 +106,11 @@ export async function POST(req: NextRequest) {
       const raw = parseClipSelection(result.text);
       const mapped = validateAndMapClips(raw, chunkSegs, {
         count: perChunk,
-        maxSec: data.targetLengthSec,
+        minSec,
+        maxSec,
+        snapToSegmentBoundary: true,
+        strictCoherence: true,
+        minScore: 55,
       });
       all.push(...mapped);
     }

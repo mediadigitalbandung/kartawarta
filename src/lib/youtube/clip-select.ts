@@ -30,6 +30,8 @@ export interface RawClipChoice {
   segmentEndIdx: number;
   hookCaption: string;
   viralityScore: number;
+  summary?: string;
+  coherent?: boolean;
   reason?: string;
 }
 
@@ -39,6 +41,7 @@ export interface ClipPlan {
   endMs: number;
   durationMs: number;
   hookCaption: string;
+  summary?: string;
   score: number; // 0..100
   reason: string;
 }
@@ -55,10 +58,17 @@ export interface ClipSelectionOptions {
   videoTitle?: string;
   /** Hard cap on returned clips (defaults to `count`). */
   maxClips?: number;
+  /** Snap endMs back to the last complete segment boundary instead of hard-chopping mid-sentence. */
+  snapToSegmentBoundary?: boolean;
+  /** Reject weak/filler/anomaly clips (low score or tiny word count). */
+  strictCoherence?: boolean;
+  /** Minimum virality/coherence score when strictCoherence is enabled (default 55). */
+  minScore?: number;
 }
 
 const HARD_MIN_MS = TIKTOK_SLOT_DURATION_MIN_MS; // 500
-const HARD_MAX_MS = TIKTOK_SLOT_DURATION_MAX_MS; // 30000
+const DEFAULT_HARD_MAX_MS = TIKTOK_SLOT_DURATION_MAX_MS; // 30000
+const EXTENDED_HARD_MAX_MS = 60_000; // standalone TikTok news clips up to 60s
 
 /**
  * System + user prompt for the selection call. The system prompt forces a
@@ -70,17 +80,19 @@ export function buildClipSelectionPrompt(
 ): { system: string; user: string } {
   const lang = opts.lang || "Indonesia";
   const minSec = opts.minSec ?? Math.ceil(HARD_MIN_MS / 1000);
-  const maxSec = opts.maxSec ?? Math.floor(HARD_MAX_MS / 1000);
+  const maxSec = opts.maxSec ?? Math.floor(DEFAULT_HARD_MAX_MS / 1000);
 
   const system = [
-    `Kamu adalah editor video viral untuk media berita. Tugasmu memilih ${opts.count} potongan TERBAIK dari transkrip video panjang untuk dijadikan klip pendek vertikal (TikTok/Reels/Shorts).`,
-    `Kriteria potongan bagus: punya hook kuat di awal, satu gagasan utuh (tidak terpotong di tengah kalimat), emosional/mengejutkan/informatif, dan berdiri sendiri tanpa konteks tambahan.`,
-    `Setiap klip harus berdurasi antara ${minSec} dan ${maxSec} detik.`,
-    `JANGAN mengarang timestamp. Rujuk HANYA nomor segmen [idx] yang diberikan. Pilih rentang segmen (segmentStartIdx..segmentEndIdx) yang total durasinya masuk rentang di atas.`,
-    `Tulis hookCaption dalam Bahasa ${lang}: 1 kalimat menarik (maks ~120 karakter) sebagai teks pembuka klip.`,
-    `Balas HANYA JSON valid (tanpa markdown, tanpa penjelasan di luar JSON) dengan bentuk:`,
-    `{"clips":[{"segmentStartIdx":<int>,"segmentEndIdx":<int>,"hookCaption":"<string>","viralityScore":<0-100>,"reason":"<maks 8 kata>"}]}`,
-    `Buat "reason" sangat singkat (maksimal 8 kata) agar respons tidak terlalu panjang.`,
+    `Kamu adalah editor video berita senior Kartawarta. Tugasmu memilih ${opts.count} potongan PALING NYAMBUNG, INFORMATIF, dan UTUH dari transkrip video untuk dijadikan video berita pendek TikTok.`,
+    `ATURAN KETAT (ANTI-ANOMALI & WAJIB NYAMBUNG):`,
+    `1. Setiap klip WAJIB berdiri sendiri (self-contained): punya pembuka/hook jelas, fakta/penjelasan inti, dan akhir kalimat yang tuntas — TIDAK terpotong di tengah gagasan.`,
+    `2. JANGAN mulai di tengah kalimat atau kata sambung menggantung (seperti "dan...", "tapi...", "jadi itu tadi...", "nah kalau itu...").`,
+    `3. TOLAK & LEWATI bagian tidak penting: salam pembuka/penutup kanal ("halo guys", "jangan lupa subscribe"), sponsor/iklan, basa-basi, tawa kosong, jeda panjang, atau potongan yang membingungkan tanpa konteks.`,
+    `4. Setiap klip berdurasi antara ${minSec} dan ${maxSec} detik. Jika lebih baik 0–1 klip daripada memaksakan klip jelek/anomali, pilih hanya yang benar-benar layak.`,
+    `5. JANGAN mengarang timestamp. Rujuk HANYA nomor segmen [idx] yang diberikan.`,
+    `6. Tulis hookCaption dalam Bahasa ${lang} (maks ~110 karakter, gaya headline berita yang menarik & faktual) dan summary (1 kalimat ringkasan fakta yang benar-benar diucapkan dalam klip).`,
+    `Balas HANYA JSON valid (tanpa markdown, tanpa teks di luar JSON) dengan bentuk:`,
+    `{"clips":[{"segmentStartIdx":<int>,"segmentEndIdx":<int>,"hookCaption":"<string>","summary":"<string>","viralityScore":<0-100>,"coherent":<true|false>,"reason":"<maks 10 kata alasan nyambung>"}]}`,
   ].join("\n");
 
   const lines: string[] = [];
@@ -144,6 +156,8 @@ export function parseClipSelection(text: string): RawClipChoice[] {
       segmentEndIdx: Math.trunc(segmentEndIdx),
       hookCaption,
       viralityScore: Number.isFinite(viralityScore) ? viralityScore : 0,
+      summary: typeof o.summary === "string" ? o.summary.trim() : "",
+      coherent: typeof o.coherent === "boolean" ? o.coherent : undefined,
       reason: typeof o.reason === "string" ? o.reason.trim() : "",
     });
   }
@@ -167,10 +181,15 @@ export function validateAndMapClips(
   for (const s of segments) byIdx.set(s.idx, s);
 
   const minMs = Math.max(HARD_MIN_MS, (opts.minSec ?? 0) * 1000 || HARD_MIN_MS);
-  const maxMs = Math.min(HARD_MAX_MS, (opts.maxSec ?? 0) * 1000 || HARD_MAX_MS);
+  const requestedMaxMs = opts.maxSec ? Math.min(EXTENDED_HARD_MAX_MS, opts.maxSec * 1000) : DEFAULT_HARD_MAX_MS;
+  const maxMs = Math.max(minMs, requestedMaxMs);
+  const minScore = opts.strictCoherence ? (opts.minScore ?? 55) : 0;
 
   const candidates: ClipPlan[] = [];
   for (const c of raw) {
+    // Respect explicit AI coherence rejection
+    if (c.coherent === false) continue;
+
     const lo = Math.min(c.segmentStartIdx, c.segmentEndIdx);
     const hi = Math.max(c.segmentStartIdx, c.segmentEndIdx);
     const startSeg = byIdx.get(lo);
@@ -178,24 +197,61 @@ export function validateAndMapClips(
     if (!startSeg || !endSeg) continue;
     if (!c.hookCaption) continue;
 
+    const score = Math.max(0, Math.min(100, Math.round(c.viralityScore)));
+    if (score < minScore) continue;
+
     const startMs = Math.round(startSeg.start * 1000);
     let endMs = Math.round(endSeg.end * 1000);
     if (endMs <= startMs) continue;
 
-    // Clamp duration into [minMs, maxMs] by trimming the END (keep the hook).
+    let finalEndIdx = hi;
     let durationMs = endMs - startMs;
     if (durationMs > maxMs) {
-      endMs = startMs + maxMs;
-      durationMs = maxMs;
+      if (opts.snapToSegmentBoundary) {
+        // Snap back to the LAST complete segment end inside maxMs (never cut mid-sentence!)
+        let snappedEndMs = startMs;
+        let snappedIdx = lo;
+        for (let k = hi; k >= lo; k--) {
+          const seg = byIdx.get(k);
+          if (!seg) continue;
+          const candidateEnd = Math.round(seg.end * 1000);
+          if (candidateEnd - startMs <= maxMs && candidateEnd > startMs) {
+            snappedEndMs = candidateEnd;
+            snappedIdx = k;
+            break;
+          }
+        }
+        if (snappedEndMs > startMs) {
+          endMs = snappedEndMs;
+          finalEndIdx = snappedIdx;
+          durationMs = endMs - startMs;
+        } else {
+          endMs = startMs + maxMs;
+          durationMs = maxMs;
+        }
+      } else {
+        endMs = startMs + maxMs;
+        durationMs = maxMs;
+      }
     }
     if (durationMs < minMs) continue; // too short to be a clip
 
-    const score = Math.max(0, Math.min(100, Math.round(c.viralityScore)));
+    if (opts.strictCoherence) {
+      // Reject empty/noise segments (e.g., music-only or single filler word)
+      const spokenWords: string[] = [];
+      for (let k = lo; k <= finalEndIdx; k++) {
+        const seg = byIdx.get(k);
+        if (seg?.text) spokenWords.push(...seg.text.trim().split(/\s+/).filter(Boolean));
+      }
+      if (spokenWords.length < 10) continue;
+    }
+
     candidates.push({
       startMs,
       endMs,
       durationMs,
       hookCaption: c.hookCaption.slice(0, 150),
+      summary: c.summary ? c.summary.slice(0, 320) : undefined,
       score,
       reason: c.reason || "",
     });

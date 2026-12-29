@@ -17,7 +17,7 @@
 
 import { PrismaClient } from "@prisma/client";
 import { spawn } from "node:child_process";
-import { mkdir, rm, readFile, stat } from "node:fs/promises";
+import { mkdir, rm, readFile, stat, readdir } from "node:fs/promises";
 import { randomBytes, createDecipheriv } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
@@ -253,19 +253,132 @@ async function deepgramTranscribe(wavPath, key) {
   }
 }
 
-async function selectClips(deepgramJson, job) {
+/**
+ * Extract timestamped Indonesian/English subtitles via yt-dlp (FREE, no Deepgram key needed!).
+ * Parses YouTube/web `json3` subtitle events into clean sentence-ish TranscriptSegments.
+ * Returns [] if no subtitles are available for this URL.
+ */
+async function extractSubtitlesAsSegments(url, workDir) {
+  const subDir = path.join(workDir, "subs");
+  await mkdir(subDir, { recursive: true });
+  try {
+    const args = [
+      "--skip-download",
+      "--no-playlist",
+      "--write-auto-sub",
+      "--write-sub",
+      "--sub-lang", "id,id-orig,en",
+      "--sub-format", "json3",
+      "-o", path.join(subDir, "sub.%(ext)s"),
+    ];
+    if (process.env.YTDLP_COOKIES) args.push("--cookies", process.env.YTDLP_COOKIES);
+    args.push("--", url);
+    await run(YTDLP, args, { timeoutMs: 60_000 });
+  } catch (err) {
+    log("subtitle extraction skipped:", err instanceof Error ? err.message.slice(0, 180) : err);
+    return [];
+  }
+
+  const files = await readdir(subDir).catch(() => []);
+  // Prefer Indonesian manual > Indonesian auto > English
+  const preferred =
+    files.find((f) => /\.id\.json3$/i.test(f)) ||
+    files.find((f) => /\.id-orig\.json3$/i.test(f)) ||
+    files.find((f) => /\.en\.json3$/i.test(f)) ||
+    files.find((f) => f.endsWith(".json3"));
+  if (!preferred) return [];
+
+  try {
+    const raw = JSON.parse(await readFile(path.join(subDir, preferred), "utf8"));
+    const events = Array.isArray(raw?.events) ? raw.events : [];
+    const lines = [];
+    for (const ev of events) {
+      if (!ev || !Array.isArray(ev.segs)) continue;
+      const tStartMs = Number(ev.tStartMs);
+      const dDurationMs = Number(ev.dDurationMs) || 2500;
+      if (!Number.isFinite(tStartMs)) continue;
+      const text = ev.segs
+        .map((s) => (typeof s?.utf8 === "string" ? s.utf8 : ""))
+        .join("")
+        .replace(/\[(?:Musik|Music|Applause|Tepuk tangan|Tertawa)\]/gi, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!text) continue;
+      lines.push({
+        start: tStartMs / 1000,
+        end: (tStartMs + Math.max(800, dDurationMs)) / 1000,
+        text,
+      });
+    }
+    if (!lines.length) return [];
+
+    // Deduplicate rolling YouTube auto-caption repeats & group into ~6-8s coherent chunks
+    const segments = [];
+    let idx = 0;
+    let curStart = 0;
+    let curEnd = 0;
+    let curText = "";
+
+    const flush = () => {
+      const cleaned = curText.replace(/\s+/g, " ").trim();
+      if (cleaned.length >= 4) {
+        segments.push({ idx, start: curStart, end: curEnd, text: cleaned });
+        idx += 1;
+      }
+      curText = "";
+    };
+
+    let lastLine = "";
+    for (const l of lines) {
+      if (l.text === lastLine) continue;
+      // Skip substring prefix repetition common in rolling auto-captions
+      if (lastLine && l.text.startsWith(lastLine)) {
+        const added = l.text.slice(lastLine.length).trim();
+        lastLine = l.text;
+        if (!added) continue;
+        curEnd = Math.max(curEnd, l.end);
+        curText = `${curText} ${added}`.trim();
+      } else {
+        lastLine = l.text;
+        if (!curText) {
+          curStart = l.start;
+          curEnd = l.end;
+          curText = l.text;
+        } else {
+          curEnd = Math.max(curEnd, l.end);
+          curText = `${curText} ${l.text}`.trim();
+        }
+      }
+      const endsSentence = /[.?!]$/.test(curText);
+      const longEnough = curEnd - curStart >= 6.5;
+      if (endsSentence || longEnough) flush();
+    }
+    flush();
+
+    return segments;
+  } catch {
+    return [];
+  }
+}
+
+async function selectClips({ deepgramJson, segments }, job) {
   const secret = process.env.CRON_SECRET;
   if (!secret) throw new Error("CRON_SECRET not set on the worker host");
+  const payload = {
+    count: job.requestedClips,
+    targetLengthSec: job.targetLengthSec ?? undefined,
+    videoTitle: job.videoTitle ?? undefined,
+    userId: job.requestedById,
+  };
+  if (Array.isArray(segments) && segments.length > 0) {
+    payload.segments = segments;
+  } else {
+    payload.deepgram = deepgramJson;
+  }
   const res = await fetch(`${APP_URL}/api/internal/youtube/select-clips`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
-    body: JSON.stringify({
-      deepgram: deepgramJson,
-      count: job.requestedClips,
-      targetLengthSec: job.targetLengthSec ?? undefined,
-      videoTitle: job.videoTitle ?? undefined,
-      userId: job.requestedById,
-    }),
+    body: JSON.stringify(payload),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.success) {
@@ -418,8 +531,9 @@ async function processJob(job) {
       baseTitle = (await fetchVideoTitle(job.sourceUrl)) || `Klip ${sourceCredit}`;
     }
 
-    // 2) DETERMINE WINDOWS (DIRECT fast trim OR INHOUSE Deepgram+AI)
+    // 2) DETERMINE WINDOWS (DIRECT fast trim OR INHOUSE AI Auto-Clip via free subtitles / Deepgram)
     let windows = [];
+    let transcriptSource = "direct";
     if (engine === "DIRECT") {
       const startSec = Math.max(0, Math.min(totalDurSec - 1, Number(opts.startSec) || 0));
       const requestedEnd = opts.endSec !== null && opts.endSec !== undefined ? Number(opts.endSec) : null;
@@ -433,19 +547,42 @@ async function processJob(job) {
           startMs: Math.round(startSec * 1000),
           durationMs: Math.round(durationSec * 1000),
           hookCaption: baseTitle,
+          summary: "",
+          reason: "",
+          score: null,
         },
       ];
       await setStage(job.id, "CUTTING", 55);
     } else {
       await setStage(job.id, "TRANSCRIBING", 35);
-      await run(FFMPEG, ["-y", "-i", sourcePath, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", audioPath]);
-      const dgKey = await getDeepgramKey();
-      const deepgramJson = await deepgramTranscribe(audioPath, dgKey);
+      // Try FREE timestamped subtitles first (zero API key required!)
+      const subtitleSegments = await extractSubtitlesAsSegments(job.sourceUrl, workDir);
+      let deepgramJson = null;
+
+      if (subtitleSegments.length >= 3) {
+        transcriptSource = "subtitles";
+        log(`job ${job.id}: extracted ${subtitleSegments.length} subtitle segments (FREE)`);
+      } else {
+        const dgKey = await getDeepgramKey();
+        if (!dgKey) {
+          throw new Error(
+            "Video ini tidak memiliki subtitle/auto-caption bawaan dan DEEPGRAM_API_KEY belum diset. Gunakan mode Potong Cepat atau isi DEEPGRAM_API_KEY.",
+          );
+        }
+        transcriptSource = "deepgram";
+        await run(FFMPEG, ["-y", "-i", sourcePath, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", audioPath]);
+        deepgramJson = await deepgramTranscribe(audioPath, dgKey);
+      }
 
       await setStage(job.id, "SELECTING", 60);
-      const clips = await selectClips(deepgramJson, job);
+      const clips = await selectClips(
+        transcriptSource === "subtitles"
+          ? { segments: subtitleSegments }
+          : { deepgramJson },
+        job,
+      );
       if (!clips.length) {
-        throw new Error("AI tidak menemukan potongan layak dari transkrip video ini.");
+        throw new Error("AI tidak menemukan potongan yang cukup nyambung & layak berita dari video ini.");
       }
       windows = clips;
       await setStage(job.id, "CUTTING", 72);
@@ -455,8 +592,14 @@ async function processJob(job) {
     const cut = [];
     for (let i = 0; i < windows.length; i++) {
       const c = windows[i];
-      const startSec = Math.max(0, (c.startMs || 0) / 1000);
-      const durationSec = Math.max(2, Math.min(90, (c.durationMs || 30000) / 1000));
+      // Slight natural breath padding so first/last syllables aren't clipped
+      const rawStartSec = Math.max(0, (c.startMs || 0) / 1000 - (engine === "INHOUSE" ? 0.2 : 0));
+      const rawEndSec = Math.min(
+        totalDurSec,
+        (c.startMs || 0) / 1000 + Math.max(2, Math.min(90, (c.durationMs || 30000) / 1000)) + (engine === "INHOUSE" ? 0.35 : 0),
+      );
+      const startSec = rawStartSec;
+      const durationSec = Math.max(2, Math.min(90, rawEndSec - rawStartSec));
       const headline = (c.hookCaption || baseTitle).slice(0, 140);
       const slugId = `${Date.now()}-${randomBytes(5).toString("hex")}`;
       const mp4Name = `clip-${slugId}.mp4`;
@@ -503,6 +646,9 @@ async function processJob(job) {
         durationSec: Math.round(durationSec),
         size: st.size,
         headline,
+        summary: c.summary || "",
+        reason: c.reason || "",
+        score: c.score ?? null,
       });
     }
 
@@ -513,7 +659,13 @@ async function processJob(job) {
     for (let i = 0; i < cut.length; i++) {
       const c = cut[i];
       const titleSuffix = cut.length > 1 ? ` — Klip ${i + 1}` : "";
-      const caption = `${c.headline}\n\nSumber: ${sourceCredit}\nSelengkapnya di kartawarta.com`;
+      const caption = [
+        c.headline,
+        c.summary || "",
+        `Sumber: ${sourceCredit}\nSelengkapnya di kartawarta.com`,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
       const content = await prisma.tiktokContent.create({
         data: {
           title: `${baseTitle.slice(0, 120)}${titleSuffix}`,
@@ -527,6 +679,15 @@ async function processJob(job) {
           accountId: job.accountId || null,
           sourceVideoUrl: job.sourceUrl,
           sourceClipJobId: job.id,
+          overlayJson: {
+            hook: c.headline,
+            category: categoryLabel,
+            sourceCredit,
+            transcriptSource,
+            aiSummary: c.summary || undefined,
+            aiReason: c.reason || undefined,
+            aiScore: c.score,
+          },
           createdById: job.requestedById,
           createdByName: job.requestedByName || "video-clipper",
           slots: {

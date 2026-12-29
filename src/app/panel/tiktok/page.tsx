@@ -355,7 +355,7 @@ function YoutubeImportModal({
   onDone: () => void;
 }) {
   const [url, setUrl] = useState("");
-  const [mode, setMode] = useState<"DIRECT" | "INHOUSE">("DIRECT");
+  const [mode, setMode] = useState<"DIRECT" | "INHOUSE">("INHOUSE");
   const [frameStyle, setFrameStyle] = useState<"NEWS_FRAME" | "FULL_VERTICAL">("NEWS_FRAME");
   const [startSec, setStartSec] = useState(0);
   const [targetLength, setTargetLength] = useState(30);
@@ -514,18 +514,6 @@ function YoutubeImportModal({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setMode("DIRECT")}
-                  className={`rounded-lg border p-2.5 text-left transition ${
-                    mode === "DIRECT"
-                      ? "border-primary bg-primary/5 ring-1 ring-primary/20"
-                      : "border-stone-200 hover:bg-stone-50"
-                  }`}
-                >
-                  <p className="text-xs font-bold text-txt-primary">Potong Cepat &amp; Frame Berita</p>
-                  <p className="text-[10px] text-txt-muted mt-0.5">Langsung jalan • Tanpa Deepgram</p>
-                </button>
-                <button
-                  type="button"
                   onClick={() => setMode("INHOUSE")}
                   className={`rounded-lg border p-2.5 text-left transition ${
                     mode === "INHOUSE"
@@ -534,14 +522,26 @@ function YoutubeImportModal({
                   }`}
                 >
                   <p className="text-xs font-bold text-txt-primary flex items-center gap-1">
-                    AI Auto-Clip Multi
-                    {deepgramReady === false && (
-                      <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] text-amber-800">Butuh Key</span>
-                    )}
+                    AI Auto-Clip (Rekomendasi)
+                    <span className="rounded bg-emerald-100 px-1 py-0.5 text-[9px] text-emerald-800">AI</span>
                   </p>
                   <p className="text-[10px] text-txt-muted mt-0.5">
-                    {deepgramReady ? "Deepgram siap • pilih otomatis" : "Perlu DEEPGRAM_API_KEY di VPS"}
+                    {deepgramReady
+                      ? "Subtitle YT / Deepgram • anti-potong kalimat"
+                      : "Subtitle YT Gratis • filter bagian nyambung"}
                   </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode("DIRECT")}
+                  className={`rounded-lg border p-2.5 text-left transition ${
+                    mode === "DIRECT"
+                      ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+                      : "border-stone-200 hover:bg-stone-50"
+                  }`}
+                >
+                  <p className="text-xs font-bold text-txt-primary">Potong Cepat Manual</p>
+                  <p className="text-[10px] text-txt-muted mt-0.5">Pilih detik mulai &amp; durasi sendiri</p>
                 </button>
               </div>
 
@@ -754,7 +754,7 @@ function YoutubeImportModal({
               </button>
               <button
                 onClick={submit}
-                disabled={submitting || (mode === "INHOUSE" && deepgramReady === false)}
+                disabled={submitting}
                 className="btn-primary flex items-center gap-1.5 text-sm disabled:opacity-50"
               >
                 {submitting ? <Loader2 size={14} className="animate-spin" /> : <Scissors size={14} />}
