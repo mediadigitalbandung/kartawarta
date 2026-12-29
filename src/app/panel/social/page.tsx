@@ -473,7 +473,7 @@ function PostsTab() {
     <div>
       {/* Alert Banner for Expired Meta Token */}
       {hasTokenExpiredError && (
-        <div className="mb-5 rounded-none border-l-4 border-secondary border-y border-r border-red-200 bg-red-50 p-4 text-sm text-red-900 shadow-sm">
+        <div className="mb-5 rounded-lg border border-red-200 bg-red-50/80 p-4 text-sm text-red-900 shadow-sm">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="mt-0.5 text-red-600 shrink-0" size={18} />
             <div className="space-y-1">
@@ -619,7 +619,7 @@ function PostsTab() {
           <Loader2 size={24} className="mx-auto animate-spin text-primary" />
         </div>
       ) : posts.length === 0 ? (
-        <div className="py-16 text-center rounded-none border border-border bg-surface-container-lowest">
+        <div className="py-16 text-center rounded-lg border border-stone-200/80 bg-white">
           <Share2 size={40} className="mx-auto text-border mb-3" />
           <p className="text-sm text-txt-secondary">Belum ada post.</p>
         </div>
@@ -630,7 +630,7 @@ function PostsTab() {
             return (
               <div
                 key={p.id}
-                className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-4"
+                className="rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] p-4"
               >
                 <div className="flex items-start gap-4">
                   {/* Image / video thumbnail */}
@@ -1361,7 +1361,7 @@ function TemplatesTab() {
           <Loader2 size={24} className="mx-auto animate-spin text-primary" />
         </div>
       ) : templates.length === 0 ? (
-        <div className="py-16 text-center rounded-none border border-border bg-surface-container-lowest">
+        <div className="py-16 text-center rounded-lg border border-stone-200/80 bg-white">
           <ImageIcon size={40} className="mx-auto text-border mb-3" />
           <p className="text-sm text-txt-secondary">Belum ada template.</p>
         </div>
@@ -1372,7 +1372,7 @@ function TemplatesTab() {
             return (
               <div
                 key={t.id}
-                className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest overflow-hidden"
+                className="rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] overflow-hidden"
               >
                 <div className="relative w-full h-40 bg-surface-secondary">
                   {t.backgroundUrl && (
@@ -2167,7 +2167,7 @@ function TemplatesTab() {
       {/* Preview modal */}
       {previewOpen && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-4">
-          <div className="bg-surface rounded-none shadow-2xl border border-border max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
+          <div className="bg-surface rounded-lg shadow-2xl border border-border max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
             <h3 className="text-xl font-bold text-txt-primary mb-4">
               Preview Template
             </h3>
@@ -2399,7 +2399,7 @@ function SettingsTab() {
   if (error && !loading) {
     return (
       <div className="py-16 text-center max-w-md mx-auto space-y-4">
-        <div className="p-6 rounded-none border-l-4 border-secondary border-y border-r border-red-200 bg-red-50 space-y-3">
+        <div className="p-6 rounded-lg border border-red-200 bg-red-50/80 space-y-3">
           <span className="text-3xl">⚠️</span>
           <h4 className="font-bold text-txt-primary text-sm">
             Gagal Memuat Pengaturan
@@ -2443,7 +2443,7 @@ function SettingsTab() {
     <div className="space-y-6">
       {/* Expiry Warning Alert Banner */}
       {(isIgExpired || isFbExpired || isIgExpiringSoon || isFbExpiringSoon) && (
-        <div className="rounded-none border-l-4 border-secondary border-y border-r border-red-200 bg-red-50/70 backdrop-blur p-5 text-sm text-red-800">
+        <div className="rounded-lg border border-red-200 bg-red-50/80/70 backdrop-blur p-5 text-sm text-red-800">
           <div className="flex items-start gap-3">
             <span className="text-2xl mt-0.5">⚠️</span>
             <div className="space-y-1">
@@ -2463,7 +2463,7 @@ function SettingsTab() {
       )}
 
       {/* Guide Accordion */}
-      <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest overflow-hidden">
+      <div className="rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] overflow-hidden">
         <button
           type="button"
           onClick={() => setShowGuide(!showGuide)}
@@ -2535,7 +2535,7 @@ function SettingsTab() {
       </div>
 
       {/* Global */}
-      <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-5">
+      <div className="rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] p-5">
         <h3 className="text-base font-bold text-txt-primary mb-4">Global</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <label className="flex items-center gap-2 text-sm">
@@ -2732,7 +2732,7 @@ function SettingsTab() {
       </div>
 
       {/* Instagram */}
-      <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-5">
+      <div className="rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] p-5">
         <div className="flex items-center gap-2 mb-2 flex-wrap">
           <h3 className="text-base font-bold text-txt-primary flex items-center gap-2">
             <Instagram size={16} className="text-pink-500" />
@@ -2951,7 +2951,7 @@ function SettingsTab() {
       </div>
 
       {/* Facebook */}
-      <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-5">
+      <div className="rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] p-5">
         <div className="flex items-center gap-2 mb-2 flex-wrap">
           <h3 className="text-base font-bold text-txt-primary flex items-center gap-2">
             <Facebook size={16} className="text-blue-600" />
@@ -3142,7 +3142,7 @@ function SettingsTab() {
       </div>
 
       {/* Threads */}
-      <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest p-5">
+      <div className="rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] p-5">
         <div className="flex items-center gap-2 mb-2 flex-wrap">
           <h3 className="text-base font-bold text-txt-primary flex items-center gap-2">
             <Share2 size={16} className="text-emerald-500" />

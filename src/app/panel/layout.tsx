@@ -12,7 +12,6 @@ import {
   Flag,
   FolderOpen,
   History,
-  ChevronLeft,
   Menu,
   X,
   ClipboardCheck,
@@ -41,6 +40,7 @@ import {
   Video,
   RadioTower,
   Layers,
+  ExternalLink,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { roleLabelsMap, EDITOR_ROLES } from "@/lib/roles";
@@ -49,9 +49,9 @@ interface MenuItem {
   name: string;
   href: string;
   icon: React.ElementType;
-  adminOnly?: boolean; // SUPER_ADMIN only
-  managementOnly?: boolean; // SUPER_ADMIN | CHIEF_EDITOR
-  editorOnly?: boolean; // SUPER_ADMIN | CHIEF_EDITOR | EDITOR
+  adminOnly?: boolean;
+  managementOnly?: boolean;
+  editorOnly?: boolean;
 }
 
 interface MenuGroup {
@@ -136,7 +136,7 @@ const NOTIF_ICON_MAP: Record<NotifIconType, { icon: React.ElementType; bg: strin
   article_in_review: { icon: ClipboardCheck, bg: "bg-amber-50", color: "text-amber-700" },
   article_approved: { icon: CheckCircle, bg: "bg-emerald-50", color: "text-emerald-700" },
   article_published: { icon: CheckCircle, bg: "bg-primary-light", color: "text-primary" },
-  default: { icon: Bell, bg: "bg-surface-container", color: "text-txt-muted" },
+  default: { icon: Bell, bg: "bg-stone-100", color: "text-stone-500" },
 };
 
 function getNotifIcon(type: string) {
@@ -181,8 +181,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
         g.items.some((i) => pathname === i.href || pathname.startsWith(i.href + "/"))
       )
     : undefined;
-  const CurrentIcon = currentNav?.icon ?? LayoutDashboard;
-  const currentTitle = currentNav?.name ?? "Panel Redaksi";
+  const currentTitle = currentNav?.name ?? "Dashboard";
 
   const fetchNotifications = useCallback(async () => {
     if (!session?.user) return;
@@ -194,7 +193,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
         setUnreadCount(json.data?.unreadCount || 0);
       }
     } catch {
-      // Silently fail — notifications are non-critical
+      // non-critical
     }
   }, [session?.user]);
 
@@ -253,8 +252,8 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
 
   if (status === "loading" || !session || isSessionInvalid) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center bg-surface">
-        <div className="h-7 w-7 animate-spin rounded-none border-2 border-primary border-t-transparent" />
+      <div className="flex min-h-[60vh] items-center justify-center bg-[#faf9f6]">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary/25 border-t-primary" />
       </div>
     );
   }
@@ -287,42 +286,45 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
 
   const sidebarContent = (
     <div className="flex h-full flex-col overflow-hidden">
-      {/* Brand header */}
-      <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
-        <Link href="/panel/dashboard" className="min-w-0 leading-none">
-          <span className="block font-serif text-lg font-bold tracking-tight text-white">
-            Kartawarta
+      {/* Calm brand header */}
+      <div className="flex h-15 shrink-0 items-center justify-between px-4 pt-4 pb-3">
+        <Link href="/panel/dashboard" className="min-w-0 leading-none group">
+          <span className="flex items-center gap-2">
+            <span className="inline-block h-2 w-2 rounded-full bg-secondary" aria-hidden />
+            <span className="font-serif text-[19px] font-bold tracking-tight text-primary">
+              Kartawarta
+            </span>
           </span>
-          <span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[0.18em] text-white/45">
-            Newsroom CMS
+          <span className="mt-1 block pl-4 text-[11px] font-medium text-stone-500">
+            Meja Redaksi
           </span>
         </Link>
         <button
           onClick={() => setSidebarOpen(false)}
-          className="rounded-none border border-white/15 p-1.5 text-white/60 hover:text-white lg:hidden"
+          className="rounded-md p-1.5 text-stone-500 hover:bg-black/5 hover:text-stone-900 lg:hidden"
           aria-label="Tutup sidebar"
         >
-          <X size={16} />
+          <X size={18} />
         </button>
       </div>
 
       {/* Quick menu search */}
-      <div className="shrink-0 border-b border-white/10 px-3 py-2.5">
+      <div className="shrink-0 px-3 pb-3">
         <div className="relative">
-          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-white/40" aria-hidden />
+          <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400" aria-hidden />
           <input
             type="text"
             value={menuQuery}
             onChange={(e) => setMenuQuery(e.target.value)}
             placeholder="Cari menu..."
             aria-label="Cari menu CMS"
-            className="w-full rounded-none border border-white/15 bg-white/5 py-1.5 pl-8 pr-7 text-[12px] text-white placeholder:text-white/35 focus:border-secondary focus:bg-white/10 focus:outline-none"
+            className="w-full rounded-md border border-stone-200/90 bg-white/80 py-1.5 pl-8 pr-7 text-[12.5px] text-stone-800 placeholder:text-stone-400 transition-colors focus:border-primary/40 focus:bg-white focus:outline-none"
           />
           {menuQuery && (
             <button
               type="button"
               onClick={() => setMenuQuery("")}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-white/45 hover:text-white"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
               aria-label="Hapus pencarian menu"
             >
               <X size={12} />
@@ -332,15 +334,15 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
       </div>
 
       {/* Grouped navigation */}
-      <nav className="flex-1 overflow-y-auto overscroll-contain px-2.5 py-3 space-y-4">
+      <nav className="flex-1 overflow-y-auto overscroll-contain px-2.5 pb-4 space-y-5">
         {filteredGroups.length === 0 ? (
-          <p className="px-3 py-4 text-center text-[11px] text-white/40">
+          <p className="px-3 py-6 text-center text-xs text-stone-400">
             Menu tidak ditemukan
           </p>
         ) : (
           filteredGroups.map((group) => (
             <div key={group.label}>
-              <p className="px-2.5 pb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-white/40">
+              <p className="px-2.5 pb-1.5 text-[11px] font-medium text-stone-400">
                 {group.label}
               </p>
               <div className="space-y-0.5">
@@ -354,13 +356,20 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
                       href={item.href}
                       onClick={() => setSidebarOpen(false)}
                       className={cn(
-                        "flex items-center gap-2.5 rounded-none px-2.5 py-2 text-[13px] font-medium transition-colors border-l-2",
+                        "group flex items-center gap-2.5 rounded-md px-2.5 py-[7px] text-[13px] transition-all duration-150",
                         isActive
-                          ? "border-l-secondary bg-white/10 text-white font-semibold"
-                          : "border-l-transparent text-white/60 hover:bg-white/5 hover:text-white/95"
+                          ? "bg-white font-semibold text-primary shadow-[0_1px_2px_rgba(20,22,24,0.06)] ring-1 ring-stone-200/80"
+                          : "font-medium text-stone-600 hover:bg-black/[0.04] hover:text-stone-900"
                       )}
                     >
-                      <Icon size={15} className={isActive ? "text-secondary" : "text-white/45"} />
+                      <Icon
+                        size={15}
+                        strokeWidth={isActive ? 2.1 : 1.75}
+                        className={cn(
+                          "shrink-0 transition-colors",
+                          isActive ? "text-secondary" : "text-stone-400 group-hover:text-stone-600"
+                        )}
+                      />
                       <span className="truncate">{item.name}</span>
                     </Link>
                   );
@@ -369,66 +378,67 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
             </div>
           ))
         )}
-
-        <div className="border-t border-white/10 pt-3">
-          <a
-            href="/"
-            className="flex items-center gap-2 rounded-none px-2.5 py-2 text-[12px] font-medium text-white/50 hover:bg-white/5 hover:text-white transition-colors"
-          >
-            <ChevronLeft size={14} />
-            Kembali ke Situs
-          </a>
-        </div>
       </nav>
 
-      {/* User footer */}
-      <div className="shrink-0 border-t border-white/10 bg-black/20 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+      {/* Calm user footer */}
+      <div className="shrink-0 border-t border-stone-200/80 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <Link
           href="/panel/profil"
           onClick={() => setSidebarOpen(false)}
-          className="group flex items-center gap-2.5 rounded-none px-1.5 py-1.5 transition-colors hover:bg-white/5"
+          className="group flex items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-black/[0.04]"
           aria-label="Buka profil saya"
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-none bg-secondary font-serif text-sm font-bold text-white">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-white">
             {session.user.name?.charAt(0)?.toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[12px] font-semibold text-white/90">
+            <p className="truncate text-[13px] font-semibold text-stone-800">
               {session.user.name}
             </p>
-            <p className="truncate text-[10px] uppercase tracking-[0.06em] text-white/45">
+            <p className="truncate text-[11px] text-stone-500">
               {roleLabelsMap[session.user.role] || session.user.role.replace(/_/g, " ")}
             </p>
           </div>
-          <ChevronRight size={14} className="text-white/30 group-hover:text-white/75" />
+          <ChevronRight size={14} className="text-stone-400 group-hover:text-stone-700" />
         </Link>
-        <button
-          onClick={async () => {
-            try {
-              await fetch("/api/auth/logout", { method: "POST" });
-            } catch {
-              /* ignore logout endpoint failure */
-            } finally {
-              await signOut({ callbackUrl: "/login" });
-            }
-          }}
-          className="mt-1.5 flex w-full items-center gap-2 rounded-none px-1.5 py-1.5 text-[12px] text-white/50 transition-colors hover:bg-white/5 hover:text-red-300"
-          aria-label="Keluar"
-        >
-          <LogOut size={14} />
-          Keluar
-        </button>
+        <div className="mt-1 flex items-center gap-1 px-1">
+          <a
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex flex-1 items-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] font-medium text-stone-500 transition-colors hover:bg-black/[0.04] hover:text-primary"
+          >
+            <ExternalLink size={13} />
+            Lihat situs
+          </a>
+          <button
+            onClick={async () => {
+              try {
+                await fetch("/api/auth/logout", { method: "POST" });
+              } catch {
+                /* ignore */
+              } finally {
+                await signOut({ callbackUrl: "/login" });
+              }
+            }}
+            className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] font-medium text-stone-500 transition-colors hover:bg-red-50 hover:text-secondary"
+            aria-label="Keluar"
+          >
+            <LogOut size={13} />
+            Keluar
+          </button>
+        </div>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-surface">
+    <div className="min-h-screen bg-[#faf9f6]">
       <div className="flex">
         {/* Mobile sidebar overlay */}
         {sidebarOpen && (
           <div
-            className="fixed inset-0 z-40 bg-black/60 lg:hidden"
+            className="fixed inset-0 z-40 bg-stone-900/40 backdrop-blur-[1px] lg:hidden"
             onClick={() => setSidebarOpen(false)}
             aria-label="Tutup menu"
             role="button"
@@ -437,13 +447,13 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
           />
         )}
 
-        {/* Sidebar */}
+        {/* Warm light editorial sidebar */}
         <aside
           id="panel-sidebar"
           role="navigation"
           aria-label="Navigasi panel"
           className={cn(
-            "fixed left-0 top-0 z-50 h-[100dvh] w-60 bg-primary text-white transition-transform duration-200 overflow-hidden border-r border-primary-dark",
+            "fixed left-0 top-0 z-50 h-[100dvh] w-60 border-r border-stone-200/80 bg-[#f4f2ec] transition-transform duration-200 overflow-hidden",
             "lg:translate-x-0 lg:z-40",
             sidebarOpen ? "translate-x-0" : "-translate-x-full"
           )}
@@ -451,69 +461,61 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
           {sidebarContent}
         </aside>
 
-        {/* Main content */}
+        {/* Main workspace */}
         <main className="flex-1 lg:ml-60 min-w-0">
-          {/* Top bar — crisp editorial paper header */}
-          <div className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border-strong bg-surface-container-lowest px-4 sm:px-6">
-            <div className="flex min-w-0 items-center gap-3">
+          {/* Calm sticky top bar */}
+          <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-stone-200/80 bg-[#faf9f6]/95 px-4 sm:px-6 backdrop-blur-sm">
+            <div className="flex min-w-0 items-center gap-2.5 text-sm">
               <button
                 onClick={() => setSidebarOpen(true)}
-                className="rounded-none border border-border p-2 text-on-surface hover:bg-surface-container-low lg:hidden"
+                className="rounded-md p-1.5 text-stone-600 hover:bg-black/5 lg:hidden"
                 aria-label="Buka menu navigasi panel"
                 aria-expanded={sidebarOpen}
                 aria-controls="panel-sidebar"
               >
                 <Menu size={20} />
               </button>
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-none bg-primary text-white">
-                <CurrentIcon size={16} />
-              </div>
-              <div className="min-w-0 leading-tight">
-                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-secondary">
-                  {currentGroup?.label || "Panel Redaksi"}
-                </div>
-                <div className="truncate font-serif text-base font-bold text-on-surface">
-                  {currentTitle}
-                </div>
-              </div>
+              <span className="hidden text-stone-400 sm:inline">
+                {currentGroup?.label || "Redaksi"}
+              </span>
+              <span className="hidden text-stone-300 sm:inline" aria-hidden>/</span>
+              <span className="truncate font-semibold text-stone-900">
+                {currentTitle}
+              </span>
             </div>
 
-            {/* Right side */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <a
-                href="/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hidden items-center gap-1.5 rounded-none border border-border px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] text-on-surface transition-colors hover:border-primary hover:text-primary sm:inline-flex"
-                title="Lihat situs publik"
+            <div className="flex items-center gap-2">
+              <Link
+                href="/panel/artikel/baru"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-primary-dark"
               >
-                <Globe size={13} />
-                Lihat Situs
-              </a>
+                <FileText size={13} />
+                Tulis artikel
+              </Link>
 
               {/* Notification bell */}
               <div className="relative" ref={notifRef}>
                 <button
                   onClick={() => setNotifOpen(!notifOpen)}
-                  className="relative rounded-none border border-transparent p-2 text-txt-secondary hover:border-border hover:bg-surface-container-low hover:text-on-surface transition-colors"
+                  className="relative rounded-md p-2 text-stone-500 transition-colors hover:bg-black/[0.04] hover:text-stone-900"
                   aria-label="Notifikasi"
                 >
                   <Bell size={18} />
                   {unreadCount > 0 && (
-                    <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-none bg-secondary px-1 text-[9px] font-bold text-white">
+                    <span className="absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-secondary px-1 text-[9px] font-bold text-white">
                       {unreadCount > 99 ? "99+" : unreadCount}
                     </span>
                   )}
                 </button>
 
                 {notifOpen && (
-                  <div className="absolute right-0 top-full mt-1.5 w-80 overflow-hidden rounded-none border border-border-strong bg-white shadow-card-hover">
-                    <div className="border-b border-border px-4 py-3 flex items-center justify-between">
-                      <h3 className="text-xs font-bold uppercase tracking-[0.1em] text-on-surface">Notifikasi</h3>
+                  <div className="absolute right-0 top-full mt-1.5 w-80 overflow-hidden rounded-lg border border-stone-200 bg-white shadow-[0_8px_24px_-6px_rgba(20,22,24,0.12)]">
+                    <div className="flex items-center justify-between border-b border-stone-100 px-4 py-3">
+                      <h3 className="text-sm font-semibold text-stone-900">Notifikasi</h3>
                       {unreadCount > 0 && (
                         <button
                           onClick={markAllRead}
-                          className="text-[11px] font-semibold text-primary hover:text-secondary transition-colors"
+                          className="text-xs font-medium text-primary hover:underline"
                         >
                           Tandai dibaca
                         </button>
@@ -522,11 +524,11 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
 
                     {notifications.length === 0 ? (
                       <div className="px-4 py-8 text-center">
-                        <Bell size={28} className="mx-auto text-border-strong mb-2" />
-                        <p className="text-xs text-txt-muted">Tidak ada notifikasi baru</p>
+                        <Bell size={24} className="mx-auto mb-2 text-stone-300" />
+                        <p className="text-xs text-stone-500">Belum ada notifikasi baru</p>
                       </div>
                     ) : (
-                      <div className="max-h-80 overflow-y-auto divide-y divide-border">
+                      <div className="max-h-80 overflow-y-auto divide-y divide-stone-100">
                         {notifications.map((notif) => {
                           const config = getNotifIcon(notif.type);
                           const Icon = config.icon;
@@ -539,24 +541,24 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
                                 setNotifOpen(false);
                               }}
                               className={cn(
-                                "flex items-start gap-3 px-4 py-3 hover:bg-surface-container-low transition-colors",
-                                !notif.isRead && "bg-primary-light/30"
+                                "flex items-start gap-3 px-4 py-3 transition-colors hover:bg-stone-50",
+                                !notif.isRead && "bg-primary-light/25"
                               )}
                             >
-                              <div className={cn("flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-none", config.bg)}>
+                              <div className={cn("flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md", config.bg)}>
                                 <Icon size={15} className={config.color} />
                               </div>
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-2">
-                                  <p className="text-xs font-semibold text-on-surface truncate">{notif.title}</p>
+                                  <p className="truncate text-xs font-semibold text-stone-900">{notif.title}</p>
                                   {!notif.isRead && (
-                                    <span className="h-1.5 w-1.5 bg-secondary flex-shrink-0" />
+                                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-secondary" />
                                   )}
                                 </div>
-                                <p className="text-xs text-txt-secondary mt-0.5 line-clamp-2">{notif.message}</p>
-                                <div className="flex items-center gap-1 mt-1">
-                                  <Clock size={10} className="text-txt-muted" />
-                                  <span className="text-[10px] text-txt-muted">{timeAgo(notif.createdAt)}</span>
+                                <p className="mt-0.5 line-clamp-2 text-xs text-stone-500">{notif.message}</p>
+                                <div className="mt-1 flex items-center gap-1">
+                                  <Clock size={10} className="text-stone-400" />
+                                  <span className="text-[10px] text-stone-400">{timeAgo(notif.createdAt)}</span>
                                 </div>
                               </div>
                             </Link>
@@ -567,39 +569,20 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
                   </div>
                 )}
               </div>
-
-              {/* User chip */}
-              <Link
-                href="/panel/profil"
-                className="flex items-center gap-2 rounded-none border border-transparent p-1 transition-colors hover:border-border hover:bg-surface-container-low sm:pr-2.5"
-                title="Profil saya"
-              >
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-none bg-secondary font-serif text-xs font-bold text-white">
-                  {(session.user.name || "?").charAt(0).toUpperCase()}
-                </span>
-                <span className="hidden max-w-[140px] text-left leading-tight sm:block">
-                  <span className="block truncate text-xs font-semibold text-on-surface">
-                    {session.user.name}
-                  </span>
-                  <span className="block truncate text-[10px] uppercase tracking-[0.06em] text-txt-muted">
-                    {roleLabelsMap[session.user.role] || session.user.role.replace(/_/g, " ")}
-                  </span>
-                </span>
-              </Link>
             </div>
           </div>
 
           {!!((session as unknown as Record<string, boolean>)?.loginAttempt) && (
-            <div className="mx-4 mt-4 sm:mx-6 rounded-none border-l-4 border-amber-500 border-y border-r border-amber-200 bg-amber-50 px-4 py-3 flex items-start gap-3">
-              <AlertCircle size={18} className="text-amber-700 mt-0.5 flex-shrink-0" />
+            <div className="mx-4 mt-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-3 sm:mx-6">
+              <AlertCircle size={18} className="mt-0.5 flex-shrink-0 text-amber-700" />
               <div>
                 <p className="text-sm font-semibold text-amber-900">Percobaan login dari perangkat lain</p>
-                <p className="text-xs text-amber-800 mt-0.5">Seseorang mencoba masuk ke akun Anda dari perangkat lain. Jika bukan Anda, segera ubah password.</p>
+                <p className="mt-0.5 text-xs text-amber-800">Seseorang mencoba masuk ke akun Anda dari perangkat lain. Jika bukan Anda, segera ubah password.</p>
               </div>
             </div>
           )}
 
-          <div className="p-4 sm:p-6">{children}</div>
+          <div className="p-4 sm:p-6 lg:p-8">{children}</div>
         </main>
       </div>
     </div>

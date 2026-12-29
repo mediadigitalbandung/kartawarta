@@ -218,7 +218,7 @@ function Section({
   const isOpen = tabbed ? true : open;
 
   return (
-    <div className="rounded-none border border-border border-t-2 border-t-primary bg-surface-container-lowest overflow-hidden">
+    <div className="rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] overflow-hidden">
       {tabbed ? (
         <div className="flex items-center gap-3 px-5 py-4">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-light text-primary">

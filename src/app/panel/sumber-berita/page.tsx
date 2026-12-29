@@ -548,7 +548,7 @@ export default function SumberBeritaPage() {
         <>
           {/* Live Progress Banner when Scrape All is running */}
           {scrapingAll && scrapeAllProgress && (
-            <div className="mb-6 rounded-none border border-emerald-600/30 bg-emerald-50 p-4 shadow-sm">
+            <div className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50/70 p-4 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <Loader2 size={20} className="animate-spin text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -588,7 +588,7 @@ export default function SumberBeritaPage() {
           </div>
 
           {/* Auto Scrape & Auto Publish Control Panel */}
-          <div className="mb-6 rounded-none border border-primary/20 bg-primary-light/25 p-5 shadow-sm">
+          <div className="mb-6 rounded-lg border border-primary/20 bg-primary-light/20 p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2">
@@ -817,7 +817,7 @@ export default function SumberBeritaPage() {
 
           {/* Cron trigger info — SUPER_ADMIN only */}
           {isSuperAdmin && (
-            <div className="mt-8 rounded-lg bg-surface-container-low p-5 text-sm text-txt-secondary">
+            <div className="mt-8 rounded-lg bg-stone-50 p-5 text-sm text-txt-secondary">
               <div className="flex items-start gap-2">
                 <RefreshCw size={16} className="mt-0.5 text-primary flex-shrink-0" />
                 <div>
@@ -839,7 +839,7 @@ export default function SumberBeritaPage() {
         <div className="space-y-6">
           {/* Summary Stat Cards */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-none border border-emerald-600/25 bg-emerald-50/50 p-4 shadow-sm">
+            <div className="rounded-lg border border-emerald-200/80 bg-emerald-50/40 p-4 shadow-sm">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                   Sudah Selesai (Completed)
@@ -852,7 +852,7 @@ export default function SumberBeritaPage() {
               <p className="mt-0.5 text-xs text-txt-secondary">Artikel berhasil di-scrape & diterbitkan</p>
             </div>
 
-            <div className="rounded-none border border-amber-600/25 bg-amber-50/50 p-4 shadow-sm">
+            <div className="rounded-lg border border-amber-200/80 bg-amber-50/40 p-4 shadow-sm">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                   Sedang Berjalan (In Progress)
@@ -865,7 +865,7 @@ export default function SumberBeritaPage() {
               <p className="mt-0.5 text-xs text-txt-secondary">Proses generator AI & ekstraksi aktif</p>
             </div>
 
-            <div className="rounded-none border border-primary/20 bg-primary-light/25 p-4 shadow-sm">
+            <div className="rounded-lg border border-primary/20 bg-primary-light/20 p-4 shadow-sm">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-primary">
                   Sumber Berita Aktif
@@ -934,7 +934,7 @@ export default function SumberBeritaPage() {
               <Loader2 size={32} className="animate-spin text-primary" />
             </div>
           ) : progressItems.length === 0 ? (
-            <div className="rounded-none border border-dashed border-border bg-surface p-12 text-center">
+            <div className="rounded-lg border border-dashed border-border bg-surface p-12 text-center">
               <Sparkles size={40} className="mx-auto text-txt-muted/40" />
               <p className="mt-3 text-base font-semibold text-txt-primary">Belum ada riwayat generator progress</p>
               <p className="mt-1 text-xs text-txt-secondary">
@@ -946,7 +946,7 @@ export default function SumberBeritaPage() {
               {progressItems.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-none border border-border bg-surface-container-lowest p-4 shadow-sm transition-all hover:border-primary/30"
+                  className="rounded-lg border border-stone-200/80 bg-white p-4 shadow-sm transition-all hover:border-primary/30"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="space-y-1 min-w-0 flex-1">
@@ -1263,7 +1263,7 @@ function SourceFormModal({
           </div>
 
           {/* Headless toggle — for SPA / JS-rendered sites */}
-          <div className="rounded-md border border-border bg-surface-container-low p-3">
+          <div className="rounded-md border border-border bg-stone-50 p-3">
             <label className="flex items-start gap-2 cursor-pointer">
               <input
                 type="checkbox"
@@ -1300,7 +1300,7 @@ function SourceFormModal({
           </div>
 
           {/* Deep crawl — follow sub-category links */}
-          <div className="rounded-md border border-border bg-surface-container-low p-3">
+          <div className="rounded-md border border-border bg-stone-50 p-3">
             <label className="flex items-start gap-2 cursor-pointer">
               <input
                 type="checkbox"
@@ -1355,7 +1355,7 @@ function SourceFormModal({
           </div>
 
           {showAdvanced && (
-            <div className="grid grid-cols-2 gap-3 rounded-md bg-surface-container-low p-3">
+            <div className="grid grid-cols-2 gap-3 rounded-md bg-stone-50 p-3">
               <div>
                 <label className="mb-1 block text-[11px] font-semibold text-txt-primary">
                   Article Card Selector
@@ -1408,7 +1408,7 @@ function SourceFormModal({
           )}
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-border bg-surface-container-low px-5 py-3">
+        <div className="flex justify-end gap-2 border-t border-border bg-stone-50 px-5 py-3">
           <button
             type="button"
             onClick={onClose}
