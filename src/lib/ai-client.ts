@@ -68,7 +68,7 @@ const QWEN_DEFAULT_ENDPOINT =
   "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions";
 const OMNIROUTE_DEFAULT_BASE_URL =
   process.env.OMNIROUTE_BASE_URL || "http://127.0.0.1:20128/v1";
-const OMNIROUTE_DEFAULT_MODEL = process.env.OMNIROUTE_MODEL || "auto/best-free";
+const OMNIROUTE_DEFAULT_MODEL = process.env.OMNIROUTE_MODEL || "auto";
 const DEFAULT_SYSTEM_PROMPT =
   "Kamu adalah asisten AI untuk Kartawarta — media berita digital Bandung dengan fokus bisnis, ekonomi, pemerintahan, dan hukum, plus topik general (olahraga, hiburan, teknologi, pendidikan, kesehatan, lingkungan). Jawab dalam Bahasa Indonesia.";
 

@@ -513,7 +513,7 @@ export default function PengaturanPage() {
   const [omnirouteEnabled, setOmnirouteEnabled] = useState(false);
   const [omnirouteBaseUrl, setOmnirouteBaseUrl] = useState("http://127.0.0.1:20128/v1");
   const [omnirouteApiKey, setOmnirouteApiKey] = useState("");
-  const [omnirouteModel, setOmnirouteModel] = useState("auto/best-free");
+  const [omnirouteModel, setOmnirouteModel] = useState("auto");
   const [geminiKey, setGeminiKey] = useState("");
   const [perplexityKey, setPerplexityKey] = useState("");
   const [perplexityInstructions, setPerplexityInstructions] = useState("");
@@ -622,7 +622,7 @@ export default function PengaturanPage() {
         setOmnirouteEnabled(map.omniroute_enabled === "true");
         setOmnirouteBaseUrl(map.omniroute_base_url || "http://127.0.0.1:20128/v1");
         setOmnirouteApiKey(map.omniroute_api_key || "");
-        setOmnirouteModel(map.omniroute_model || "auto/best-free");
+        setOmnirouteModel(map.omniroute_model || "auto");
         setGeminiKey(map.gemini_api_key || "");
         setPerplexityKey(map.perplexity_api_key || "");
         setPerplexityInstructions(map.perplexity_instructions || "");
@@ -1859,13 +1859,13 @@ export default function PengaturanPage() {
                 </Field>
                 <Field
                   label="Model / Combo Alias"
-                  hint="Nama model atau combo di OmniRoute (mis. auto/best-free, atau model provider yang aktif di dashboard OmniRoute)."
+                  hint="Default: auto. Combo bawaan OmniRoute v3.8.56: auto/gemini, auto/glm, auto/gpt, auto/llama, auto/minimax, auto/kimi — atau nama model provider yang sudah dihubungkan di dashboard OmniRoute."
                 >
                   <input
                     className="input"
                     value={omnirouteModel}
                     onChange={(e) => { setOmnirouteModel(e.target.value); markDirty("ai"); }}
-                    placeholder="auto/best-free"
+                    placeholder="auto"
                   />
                 </Field>
                 <Field
