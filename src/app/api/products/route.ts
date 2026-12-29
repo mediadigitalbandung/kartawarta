@@ -34,6 +34,7 @@ const createProductSchema = z.object({
   location: z.string().trim().max(80).default("Bandung"),
   isFeatured: z.boolean().optional().default(false),
   isActive: z.boolean().optional().default(true),
+  dailyArticleEnabled: z.boolean().optional().default(false),
   order: z.number().int().min(0).max(9999).optional().default(0),
 });
 
@@ -83,6 +84,10 @@ export async function POST(req: NextRequest) {
       location: data.location || "Bandung",
       isFeatured: data.isFeatured,
       isActive: data.isActive,
+      dailyArticleEnabled: data.dailyArticleEnabled,
+      lastArticleDate: null,
+      lastArticleSlug: null,
+      articleCount: 0,
       order: data.order,
       clicks: 0,
       createdAt: now,

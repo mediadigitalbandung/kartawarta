@@ -36,6 +36,10 @@ export interface ProductItem {
   location: string;
   isFeatured: boolean;
   isActive: boolean;
+  dailyArticleEnabled?: boolean;
+  lastArticleDate?: string | null; // YYYY-MM-DD WIB
+  lastArticleSlug?: string | null;
+  articleCount?: number;
   order: number;
   clicks: number;
   createdAt: string;

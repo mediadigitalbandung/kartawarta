@@ -32,6 +32,7 @@ const updateProductSchema = z.object({
   location: z.string().trim().max(80).optional(),
   isFeatured: z.boolean().optional(),
   isActive: z.boolean().optional(),
+  dailyArticleEnabled: z.boolean().optional(),
   order: z.number().int().min(0).max(9999).optional(),
 });
 
@@ -85,6 +86,7 @@ export async function PUT(
       ...(data.location !== undefined ? { location: data.location } : {}),
       ...(data.isFeatured !== undefined ? { isFeatured: data.isFeatured } : {}),
       ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+      ...(data.dailyArticleEnabled !== undefined ? { dailyArticleEnabled: data.dailyArticleEnabled } : {}),
       ...(data.order !== undefined ? { order: data.order } : {}),
       updatedAt: new Date().toISOString(),
     };

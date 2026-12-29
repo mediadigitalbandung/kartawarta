@@ -18,6 +18,8 @@ import {
   Eye,
   EyeOff,
   MousePointerClick,
+  Sparkles,
+  FileText,
 } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 
@@ -36,6 +38,10 @@ interface ProductItem {
   location: string;
   isFeatured: boolean;
   isActive: boolean;
+  dailyArticleEnabled?: boolean;
+  lastArticleDate?: string | null;
+  lastArticleSlug?: string | null;
+  articleCount?: number;
   order: number;
   clicks: number;
   createdAt: string;
@@ -79,6 +85,7 @@ interface FormState {
   location: string;
   isFeatured: boolean;
   isActive: boolean;
+  dailyArticleEnabled: boolean;
 }
 
 const EMPTY_FORM: FormState = {
@@ -94,6 +101,7 @@ const EMPTY_FORM: FormState = {
   location: "Bandung",
   isFeatured: true,
   isActive: true,
+  dailyArticleEnabled: true,
 };
 
 export default function PanelProdukPage() {
@@ -108,6 +116,7 @@ export default function PanelProdukPage() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [generatingId, setGeneratingId] = useState<string | null>(null);
 
   const fetchItems = useCallback(async () => {
     try {
@@ -181,6 +190,7 @@ export default function PanelProdukPage() {
       location: p.location || "Bandung",
       isFeatured: p.isFeatured,
       isActive: p.isActive,
+      dailyArticleEnabled: Boolean(p.dailyArticleEnabled),
     });
     setModalOpen(true);
   };
@@ -224,6 +234,7 @@ export default function PanelProdukPage() {
         location: form.location.trim() || "Bandung",
         isFeatured: form.isFeatured,
         isActive: form.isActive,
+        dailyArticleEnabled: form.dailyArticleEnabled,
       };
 
       const isEdit = Boolean(form.id);
@@ -257,6 +268,27 @@ export default function PanelProdukPage() {
       setItems((prev) => prev.map((it) => (it.id === p.id ? json.data : it)));
     } catch (e) {
       showError(e instanceof Error ? e.message : "Gagal update status.");
+    }
+  };
+
+  const handleGenerateArticle = async (p: ProductItem) => {
+    try {
+      setGeneratingId(p.id);
+      const res = await fetch(`/api/products/${p.id}/generate-article`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ forceSameDay: true }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Gagal membuat artikel SEO");
+      }
+      showSuccess(`Artikel terbit (${json.data.angle}): ${json.data.title}`);
+      await fetchItems();
+    } catch (e) {
+      showError(e instanceof Error ? e.message : "Gagal membuat artikel SEO.");
+    } finally {
+      setGeneratingId(null);
     }
   };
 
@@ -421,16 +453,48 @@ export default function PanelProdukPage() {
                   <p className="text-xs text-txt-secondary line-clamp-2">{p.description}</p>
                 )}
 
-                <div className="flex items-center gap-3 pt-1 text-[11px] text-txt-muted">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-[11px] text-txt-muted">
                   <span className="inline-flex items-center gap-1 tabular-nums">
                     <MousePointerClick size={12} /> {p.clicks || 0} klik
                   </span>
+                  <span className="inline-flex items-center gap-1 tabular-nums">
+                    <FileText size={12} /> {p.articleCount || 0} artikel
+                  </span>
+                  {p.dailyArticleEnabled && (
+                    <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
+                      SEO Harian ON
+                    </span>
+                  )}
                   {p.whatsapp && (
                     <span className="inline-flex items-center gap-1 text-emerald-700">
                       <MessageCircle size={12} /> WA
                     </span>
                   )}
                 </div>
+
+                {p.lastArticleSlug && (
+                  <Link
+                    href={`/berita/${p.lastArticleSlug}`}
+                    target="_blank"
+                    className="text-[11px] text-primary hover:underline truncate"
+                  >
+                    Artikel terakhir ({p.lastArticleDate || "-"}) ↗
+                  </Link>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => handleGenerateArticle(p)}
+                  disabled={generatingId === p.id}
+                  className="mt-1 inline-flex items-center justify-center gap-1.5 rounded-md border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10 disabled:opacity-50 transition"
+                >
+                  {generatingId === p.id ? (
+                    <Loader2 size={12} className="animate-spin" />
+                  ) : (
+                    <Sparkles size={12} />
+                  )}
+                  {generatingId === p.id ? "Menulis Artikel SEO..." : "Buat Artikel SEO Sekarang"}
+                </button>
 
                 <div className="mt-auto flex items-center justify-between border-t border-stone-100 pt-3">
                   <div className="flex items-center gap-1">
@@ -664,6 +728,20 @@ export default function PanelProdukPage() {
                     className="h-4 w-4 rounded border-border"
                   />
                   Tampilkan di Beranda Utama
+                </label>
+                <label className="flex items-start gap-2 font-medium text-txt-primary cursor-pointer w-full pt-1 border-t border-stone-200/70">
+                  <input
+                    type="checkbox"
+                    checked={form.dailyArticleEnabled}
+                    onChange={(e) => setForm({ ...form, dailyArticleEnabled: e.target.checked })}
+                    className="mt-0.5 h-4 w-4 rounded border-border"
+                  />
+                  <span>
+                    Auto Artikel SEO Harian (rotasi 7 sudut unik agar aman dari duplikat Google)
+                    <span className="block text-[10px] font-normal text-txt-muted">
+                      Terbit otomatis tiap 08:00 WIB dengan tautan internal ke halaman produk &amp; ping Google Indexing.
+                    </span>
+                  </span>
                 </label>
               </div>
             </div>
