@@ -8,7 +8,7 @@
  * open its public Sorotan page. Generate Sorotan per article or in batch.
  */
 
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useSession } from "next-auth/react";
 import { redirect, useSearchParams } from "next/navigation";
 import {
@@ -22,8 +22,10 @@ import {
   ChevronDown,
   ChevronRight,
   Search as SearchIcon,
+  Square,
 } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { EDITOR_ROLES } from "@/lib/roles";
 
 interface SorotanItem {
@@ -68,6 +70,7 @@ function SorotanContent() {
   const userRole = session?.user?.role || "";
   const isEditor = EDITOR_ROLES.includes(userRole);
   const { success: showSuccess, error: showError } = useToast();
+  const { confirm } = useConfirm();
 
   const initialStatusParam = searchParams.get("sorotanStatus");
   const indexStatusParam = searchParams.get("indexStatus");
@@ -96,6 +99,16 @@ function SorotanContent() {
 
   const [batchGenerating, setBatchGenerating] = useState(false);
   const [singleProcessing, setSingleProcessing] = useState<string | null>(null);
+  const [missingCount, setMissingCount] = useState<number>(0);
+  const [genAllRunning, setGenAllRunning] = useState(false);
+  const [genAllProgress, setGenAllProgress] = useState<{
+    initialTotal: number;
+    processed: number;
+    created: number;
+    errors: number;
+    remaining: number;
+  } | null>(null);
+  const stopGenAllRef = useRef(false);
 
   // Auto-generation settings (sorotan_*) — admin only
   const [autoEnabled, setAutoEnabled] = useState(false);
@@ -120,13 +133,22 @@ function SorotanContent() {
         onlyWithSorotan: String(onlyWithSorotan),
       });
       if (debouncedSearch) params.set("search", debouncedSearch);
-      const res = await fetch(`/api/seo/sorotan-by-article?${params}`);
+      const [res, countRes] = await Promise.all([
+        fetch(`/api/seo/sorotan-by-article?${params}`),
+        fetch("/api/seo/generate-sorotan"),
+      ]);
       if (res.ok) {
         const json = await res.json();
         setArticles(json.data?.articles || []);
         setTotalSorotan(json.data?.totalSorotan || 0);
         setTotalArticles(json.data?.pagination?.total || 0);
         setTotalPages(json.data?.pagination?.totalPages || 1);
+      }
+      if (countRes.ok) {
+        const cj = await countRes.json();
+        if (typeof cj.data?.missingCount === "number") {
+          setMissingCount(cj.data.missingCount);
+        }
       }
     } catch {
       /* */
@@ -237,10 +259,13 @@ function SorotanContent() {
       const res = await fetch("/api/seo/generate-sorotan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ limit: 5 }),
+        body: JSON.stringify({ limit: 5, mode: "missing" }),
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.error || "Gagal");
+      if (typeof json.data?.remainingMissing === "number") {
+        setMissingCount(json.data.remainingMissing);
+      }
       showSuccess(
         `Diproses ${json.data?.targets ?? 0} artikel — ${json.data?.totalCreated ?? 0} sorotan dibuat, ${json.data?.totalErrors ?? 0} error.`,
       );
@@ -249,6 +274,78 @@ function SorotanContent() {
       showError(err instanceof Error ? err.message : "Gagal batch generate");
     } finally {
       setBatchGenerating(false);
+    }
+  }
+
+  async function handleGenerateAllMissing() {
+    if (missingCount <= 0) {
+      showSuccess("Semua artikel dipublikasi sudah memiliki Sorotan.");
+      return;
+    }
+    const ok = await confirm({
+      title: "Generate All Sorotan",
+      message: `Akan memproses ${missingCount.toLocaleString("id-ID")} artikel yang belum punya Sorotan secara bertahap (5 artikel/batch, 10 sudut per artikel). Proses bisa dihentikan kapan saja. Lanjutkan?`,
+      variant: "warning",
+    });
+    if (!ok) return;
+
+    stopGenAllRef.current = false;
+    setGenAllRunning(true);
+    const initialTotal = missingCount;
+    let processed = 0;
+    let created = 0;
+    let errors = 0;
+    let remaining = missingCount;
+    let stagnantBatches = 0;
+
+    setGenAllProgress({ initialTotal, processed, created, errors, remaining });
+
+    try {
+      while (!stopGenAllRef.current && remaining > 0) {
+        const res = await fetch("/api/seo/generate-sorotan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ limit: 5, mode: "missing" }),
+        });
+        const json = await res.json();
+        if (!json.success) {
+          throw new Error(json.error || "Batch gagal diproses");
+        }
+        const d = json.data || {};
+        const targets = Number(d.targets ?? 0);
+        const batchCreated = Number(d.totalCreated ?? 0);
+        const batchErrors = Number(d.totalErrors ?? 0);
+        const nextRemaining =
+          typeof d.remainingMissing === "number" ? d.remainingMissing : Math.max(0, remaining - targets);
+
+        processed += targets;
+        created += batchCreated;
+        errors += batchErrors;
+        remaining = nextRemaining;
+        setMissingCount(nextRemaining);
+        setGenAllProgress({ initialTotal, processed, created, errors, remaining });
+
+        if (targets === 0 || batchCreated === 0) {
+          stagnantBatches++;
+          if (stagnantBatches >= 2) {
+            showError("Dihentikan otomatis karena 2 batch berturut-turut tidak membuat Sorotan baru.");
+            break;
+          }
+        } else {
+          stagnantBatches = 0;
+        }
+      }
+
+      if (stopGenAllRef.current) {
+        showSuccess(`Dihentikan — ${processed} artikel diproses, ${created} Sorotan dibuat, sisa ${remaining}.`);
+      } else if (remaining === 0) {
+        showSuccess(`Selesai! Semua artikel kini punya Sorotan (${created} dibuat, ${errors} error).`);
+      }
+      fetchData();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Gagal Generate All Sorotan");
+    } finally {
+      setGenAllRunning(false);
     }
   }
 
@@ -323,8 +420,8 @@ function SorotanContent() {
           </button>
           <button
             onClick={handleBatchGenerate}
-            disabled={batchGenerating}
-            className="btn-primary flex items-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
+            disabled={batchGenerating || genAllRunning || missingCount === 0}
+            className="btn-ghost flex items-center gap-2 rounded-md border border-border px-3.5 py-2.5 text-sm font-medium disabled:opacity-50"
           >
             {batchGenerating ? (
               <Loader2 size={14} className="animate-spin" />
@@ -333,6 +430,27 @@ function SorotanContent() {
             )}
             Generate Batch (5)
           </button>
+          {genAllRunning ? (
+            <button
+              onClick={() => {
+                stopGenAllRef.current = true;
+              }}
+              className="flex items-center gap-2 rounded-md bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700"
+            >
+              <Square size={14} />
+              Hentikan
+            </button>
+          ) : (
+            <button
+              onClick={handleGenerateAllMissing}
+              disabled={batchGenerating || missingCount === 0}
+              className="btn-primary flex items-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
+              title="Generate Sorotan (10 sudut) untuk semua artikel dipublikasi yang belum punya Sorotan"
+            >
+              <Sparkles size={14} />
+              Generate All ({missingCount.toLocaleString("id-ID")})
+            </button>
+          )}
         </div>
       </div>
 
@@ -362,8 +480,49 @@ function SorotanContent() {
         ))}
       </div>
 
-      {/* Summary — total saja, tanpa status index */}
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:max-w-md">
+      {/* Live progress bar for Generate All */}
+      {genAllProgress && (genAllRunning || genAllProgress.remaining > 0 || genAllProgress.created > 0) && (
+        <div className="mb-6 rounded-xl border border-primary/30 bg-primary-light/40 p-4">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span className="flex items-center gap-2 font-semibold text-primary">
+              {genAllRunning && <Loader2 size={14} className="animate-spin" />}
+              {genAllRunning
+                ? "Sedang generate semua artikel yang belum punya Sorotan..."
+                : genAllProgress.remaining === 0
+                  ? "Selesai — semua artikel sudah memiliki Sorotan"
+                  : "Proses Generate All berhenti"}
+            </span>
+            <span className="text-xs font-medium text-txt-secondary">
+              Diproses: <strong>{genAllProgress.processed}</strong> • Sorotan dibuat:{" "}
+              <strong>{genAllProgress.created}</strong> • Error:{" "}
+              <strong>{genAllProgress.errors}</strong> • Sisa:{" "}
+              <strong>{genAllProgress.remaining}</strong>
+            </span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-white/80">
+            <div
+              className="h-full rounded-full bg-primary transition-all duration-300"
+              style={{
+                width: `${
+                  genAllProgress.initialTotal > 0
+                    ? Math.min(
+                        100,
+                        Math.round(
+                          ((genAllProgress.initialTotal - genAllProgress.remaining) /
+                            genAllProgress.initialTotal) *
+                            100,
+                        ),
+                      )
+                    : 100
+                }%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Summary */}
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:max-w-2xl">
         <div className="rounded-xl border border-border bg-surface p-4 shadow-card">
           <p className="text-xs text-txt-secondary">Total Halaman Sorotan</p>
           <p className="mt-1 text-2xl font-extrabold text-txt-primary">
@@ -376,6 +535,16 @@ function SorotanContent() {
           </p>
           <p className="mt-1 text-2xl font-extrabold text-primary">
             {totalArticles.toLocaleString("id-ID")}
+          </p>
+        </div>
+        <div className="col-span-2 sm:col-span-1 rounded-xl border border-border bg-surface p-4 shadow-card">
+          <p className="text-xs text-txt-secondary">Belum Ber-Sorotan</p>
+          <p
+            className={`mt-1 text-2xl font-extrabold ${
+              missingCount > 0 ? "text-amber-600" : "text-emerald-600"
+            }`}
+          >
+            {missingCount.toLocaleString("id-ID")}
           </p>
         </div>
       </div>
