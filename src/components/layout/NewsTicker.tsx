@@ -31,18 +31,6 @@ function fmtPrice(p: number, sym: string): string {
   return p.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function fmtChange(c: number, sym: string): string {
-  // Big absolute changes (Rp puluhan ribu+ for converted commodities & USD/IDR)
-  // → integer with locale separators. Small (saham, %) → 2 decimals.
-  const sign = c >= 0 ? "+" : "";
-  const isLargeIdr = ["BTC", "EMAS", "MINYAK", "USD/IDR"].includes(sym);
-  if (isLargeIdr) {
-    if (Math.abs(c) >= 1_000_000) return sign + (c / 1_000_000).toFixed(2) + " jt";
-    return sign + Math.round(c).toLocaleString("id-ID");
-  }
-  return sign + c.toFixed(2);
-}
-
 /* ── Hooks ── */
 function useStocks() {
   const [stocks, setStocks] = useState<StockItem[]>([]);

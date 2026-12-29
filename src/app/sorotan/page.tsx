@@ -147,11 +147,11 @@ export default async function SorotanListPage({ searchParams: searchParamsPromis
           </p>
         </div>
 
-        {/* Angle filter — all 10 editorial angles, horizontally scrollable on mobile */}
-        <div className="mb-6 flex overflow-x-auto scrollbar-hide gap-0 border-b border-border-strong">
+        {/* Angle filter — all 10 editorial angles, scrollable on mobile, wrapped/all visible on desktop */}
+        <div className="mb-6 flex overflow-x-auto lg:flex-wrap scrollbar-hide gap-0 border-b border-border-strong">
           <Link
             href={buildUrl({ page: 1, angle: null })}
-            className={`shrink-0 px-3.5 py-2.5 text-[11px] sm:text-[12px] font-bold uppercase tracking-[0.08em] transition-colors border-b-2 whitespace-nowrap ${
+            className={`shrink-0 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.07em] transition-colors border-b-2 whitespace-nowrap ${
               !validAngle
                 ? "border-secondary text-secondary"
                 : "border-transparent text-txt-secondary hover:text-primary"
@@ -163,7 +163,7 @@ export default async function SorotanListPage({ searchParams: searchParamsPromis
             <Link
               key={a}
               href={buildUrl({ page: 1, angle: a })}
-              className={`shrink-0 px-3.5 py-2.5 text-[11px] sm:text-[12px] font-bold uppercase tracking-[0.08em] transition-colors border-b-2 whitespace-nowrap ${
+              className={`shrink-0 px-3 py-2.5 text-[11px] font-bold uppercase tracking-[0.07em] transition-colors border-b-2 whitespace-nowrap ${
                 validAngle === a
                   ? "border-secondary text-secondary"
                   : "border-transparent text-txt-secondary hover:text-primary"

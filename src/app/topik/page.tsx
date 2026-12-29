@@ -3,7 +3,6 @@ export const revalidate = 600;
 import Link from "next/link";
 import { Metadata } from "next";
 import {
-  ChevronRight,
   Compass,
   Scale,
   Briefcase,

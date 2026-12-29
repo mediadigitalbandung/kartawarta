@@ -7,7 +7,7 @@ export async function generateStaticParams() {
 
 import Link from "next/link";
 import Image from "next/image";
-import { ChevronRight, Vote } from "lucide-react";
+import { Vote } from "lucide-react";
 import ArticleCard from "@/components/artikel/ArticleCard";
 import PaginatedArticles from "@/components/artikel/PaginatedArticles";
 import SearchableArticleList from "@/components/artikel/SearchableArticleList";
