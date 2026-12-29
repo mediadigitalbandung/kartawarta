@@ -38,6 +38,11 @@ const ALLOWED_KEYS = [
   "qwen_api_key",
   "qwen_endpoint",
   "qwen_model",
+  // OmniRoute — self-hosted local AI gateway (OpenAI-compatible on 127.0.0.1:20128)
+  "omniroute_enabled",
+  "omniroute_base_url",
+  "omniroute_api_key",
+  "omniroute_model",
   // Local / self-hosted AI (OpenAI-compatible, e.g. Ollama/LM Studio on a Mac
   // mini over Tailscale) — extra drafting engine alongside Perplexity.
   "localai_enabled",

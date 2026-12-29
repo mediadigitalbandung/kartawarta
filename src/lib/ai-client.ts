@@ -37,7 +37,7 @@ export interface CallAIOptions {
   temperature?: number;
   userId?: string;
   articleTitle?: string;
-  forceProvider?: "anthropic" | "deepseek" | "qwen";
+  forceProvider?: "anthropic" | "deepseek" | "qwen" | "omniroute";
   /** Override the 60s default per-call timeout (ms). */
   timeoutMs?: number;
   /** Enable web search grounding (supported by Qwen & DashScope). */
@@ -48,7 +48,7 @@ export interface CallAIOptions {
 
 export interface CallAIResult {
   text: string;
-  provider: "anthropic" | "deepseek" | "qwen";
+  provider: "anthropic" | "deepseek" | "qwen" | "omniroute";
   model?: string;
   inputTokens: number;
   outputTokens: number;
@@ -66,10 +66,13 @@ const DEEPSEEK_ENDPOINT = "https://api.deepseek.com/chat/completions";
 const QWEN_MODEL = process.env.QWEN_MODEL || "qwen-max";
 const QWEN_DEFAULT_ENDPOINT =
   "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions";
+const OMNIROUTE_DEFAULT_BASE_URL =
+  process.env.OMNIROUTE_BASE_URL || "http://127.0.0.1:20128/v1";
+const OMNIROUTE_DEFAULT_MODEL = process.env.OMNIROUTE_MODEL || "auto/best-free";
 const DEFAULT_SYSTEM_PROMPT =
   "Kamu adalah asisten AI untuk Kartawarta — media berita digital Bandung dengan fokus bisnis, ekonomi, pemerintahan, dan hukum, plus topik general (olahraga, hiburan, teknologi, pendidikan, kesehatan, lingkungan). Jawab dalam Bahasa Indonesia.";
 
-type Provider = "anthropic" | "deepseek" | "qwen";
+type Provider = "anthropic" | "deepseek" | "qwen" | "omniroute";
 
 /**
  * Decide whether an Anthropic error should trigger DeepSeek fallback.
@@ -126,12 +129,16 @@ async function getApiKey(provider: Provider): Promise<string | null> {
       ? "anthropic_api_key"
       : provider === "deepseek"
       ? "deepseek_api_key"
+      : provider === "omniroute"
+      ? "omniroute_api_key"
       : "qwen_api_key";
   const envKey =
     provider === "anthropic"
       ? "ANTHROPIC_API_KEY"
       : provider === "deepseek"
       ? "DEEPSEEK_API_KEY"
+      : provider === "omniroute"
+      ? "OMNIROUTE_API_KEY"
       : "QWEN_API_KEY";
 
   try {
@@ -184,6 +191,61 @@ async function getQwenModel(): Promise<string> {
   return QWEN_MODEL;
 }
 
+interface OmniRouteConfig {
+  enabled: boolean;
+  baseUrl: string;
+  apiKey: string | null;
+  model: string;
+}
+
+function normalizeChatCompletionsUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (!trimmed) return `${OMNIROUTE_DEFAULT_BASE_URL}/chat/completions`;
+  if (trimmed.endsWith("/chat/completions")) return trimmed;
+  if (trimmed.endsWith("/v1")) return `${trimmed}/chat/completions`;
+  return `${trimmed}/v1/chat/completions`;
+}
+
+async function getOmniRouteConfig(): Promise<OmniRouteConfig> {
+  let enabled = process.env.OMNIROUTE_ENABLED === "true";
+  let baseUrl = OMNIROUTE_DEFAULT_BASE_URL;
+  let model = OMNIROUTE_DEFAULT_MODEL;
+  let apiKey: string | null = process.env.OMNIROUTE_API_KEY?.trim() || null;
+
+  try {
+    const rows = await prisma.systemSetting.findMany({
+      where: {
+        key: {
+          in: [
+            "omniroute_enabled",
+            "omniroute_base_url",
+            "omniroute_api_key",
+            "omniroute_model",
+          ],
+        },
+      },
+    });
+    const map = new Map(rows.map((r) => [r.key, r.value?.trim() || ""]));
+    if (map.has("omniroute_enabled")) {
+      enabled = map.get("omniroute_enabled") === "true";
+    }
+    if (map.get("omniroute_base_url")) {
+      baseUrl = map.get("omniroute_base_url")!;
+    }
+    if (map.get("omniroute_model")) {
+      model = map.get("omniroute_model")!;
+    }
+    const rawKey = map.get("omniroute_api_key");
+    if (rawKey) {
+      apiKey = decryptSecret(rawKey);
+    }
+  } catch {
+    // DB unavailable — keep env defaults
+  }
+
+  return { enabled, baseUrl, apiKey, model };
+}
+
 export async function getPrimaryProvider(): Promise<Provider> {
   try {
     const setting = await prisma.systemSetting.findUnique({
@@ -191,7 +253,12 @@ export async function getPrimaryProvider(): Promise<Provider> {
     });
     if (setting?.value && setting.value.trim().length > 0) {
       const val = setting.value.trim().toLowerCase();
-      if (val === "qwen" || val === "deepseek" || val === "anthropic") {
+      if (
+        val === "omniroute" ||
+        val === "qwen" ||
+        val === "deepseek" ||
+        val === "anthropic"
+      ) {
         return val as Provider;
       }
     }
@@ -199,7 +266,12 @@ export async function getPrimaryProvider(): Promise<Provider> {
     // ignore
   }
   const envVal = (process.env.AI_PRIMARY_PROVIDER || "").trim().toLowerCase();
-  if (envVal === "qwen" || envVal === "deepseek" || envVal === "anthropic") {
+  if (
+    envVal === "omniroute" ||
+    envVal === "qwen" ||
+    envVal === "deepseek" ||
+    envVal === "anthropic"
+  ) {
     return envVal as Provider;
   }
   return "anthropic";
@@ -479,6 +551,82 @@ export async function callQwen(
 }
 
 /**
+ * Call OmniRoute (self-hosted local AI gateway, OpenAI-compatible).
+ */
+export async function callOmniRoute(
+  opts: CallAIOptions,
+  cfg?: OmniRouteConfig,
+): Promise<CallAIResult> {
+  const start = Date.now();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+
+  const [resolvedCfg, system, maxTokens] = await Promise.all([
+    cfg ? Promise.resolve(cfg) : getOmniRouteConfig(),
+    getGeneralSystemPrompt(opts.systemPrompt),
+    opts.maxTokens ?? getMaxTokens(),
+  ]);
+
+  const model = opts.modelOverride || resolvedCfg.model || OMNIROUTE_DEFAULT_MODEL;
+  const endpoint = normalizeChatCompletionsUrl(resolvedCfg.baseUrl);
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (resolvedCfg.apiKey) {
+    headers.Authorization = `Bearer ${resolvedCfg.apiKey}`;
+  }
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      signal: controller.signal,
+      headers,
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: opts.userPrompt },
+        ],
+        max_tokens: maxTokens,
+        temperature: opts.temperature ?? DEFAULT_TEMPERATURE,
+      }),
+    });
+
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      throw new Error(
+        `OmniRoute HTTP ${response.status}: ${body.slice(0, 300)}`,
+      );
+    }
+
+    const data = (await response.json()) as {
+      model?: string;
+      choices?: Array<{ message?: { content?: string } }>;
+      usage?: { prompt_tokens?: number; completion_tokens?: number };
+    };
+
+    const text = data.choices?.[0]?.message?.content?.trim() ?? "";
+    if (!text) {
+      throw new Error("OmniRoute returned an empty response");
+    }
+    const inputTokens = data.usage?.prompt_tokens ?? 0;
+    const outputTokens = data.usage?.completion_tokens ?? 0;
+
+    return {
+      text,
+      provider: "omniroute",
+      model: data.model || model,
+      inputTokens,
+      outputTokens,
+      totalTokens: inputTokens + outputTokens,
+      durationMs: Date.now() - start,
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
  * Fire-and-forget log to AIUsageLog. Errors are swallowed — logging must
  * never block or fail the caller.
  */
@@ -489,6 +637,8 @@ function logUsage(opts: CallAIOptions, result: CallAIResult): void {
       ? ANTHROPIC_MODEL
       : result.provider === "deepseek"
       ? DEEPSEEK_MODEL
+      : result.provider === "omniroute"
+      ? OMNIROUTE_DEFAULT_MODEL
       : QWEN_MODEL);
   // Route through the shared chokepoint so these rows ALSO get a frozen costIdr +
   // usdIdrRate (previously only Perplexity rows did), keeping the AI stats'
@@ -545,29 +695,44 @@ export async function callAI(opts: CallAIOptions): Promise<CallAIResult> {
     logUsage(opts, result);
     return result;
   }
+  if (opts.forceProvider === "omniroute") {
+    const cfg = await getOmniRouteConfig();
+    if (!cfg.baseUrl) {
+      throw new Error(
+        "AI provider 'omniroute' forced but no Base URL configured",
+      );
+    }
+    const result = await callOmniRoute(opts, cfg);
+    logUsage(opts, result);
+    return result;
+  }
 
   // Default path: dynamic primary provider order with fallback chain.
-  const primary = await getPrimaryProvider();
+  const [primary, anthropicKey, deepseekKey, qwenKey, omniRouteCfg] =
+    await Promise.all([
+      getPrimaryProvider(),
+      getApiKey("anthropic"),
+      getApiKey("deepseek"),
+      getApiKey("qwen"),
+      getOmniRouteConfig(),
+    ]);
+
   const providerOrder: Provider[] =
-    primary === "qwen"
-      ? ["qwen", "anthropic", "deepseek"]
+    primary === "omniroute"
+      ? ["omniroute", "deepseek", "anthropic", "qwen"]
+      : primary === "qwen"
+      ? ["qwen", "omniroute", "anthropic", "deepseek"]
       : primary === "deepseek"
-      ? ["deepseek", "anthropic", "qwen"]
-      : ["anthropic", "deepseek", "qwen"];
+      ? ["deepseek", "omniroute", "anthropic", "qwen"]
+      : ["anthropic", "omniroute", "deepseek", "qwen"];
 
-  const [anthropicKey, deepseekKey, qwenKey] = await Promise.all([
-    getApiKey("anthropic"),
-    getApiKey("deepseek"),
-    getApiKey("qwen"),
-  ]);
-
-  const keys: Record<Provider, string | null> = {
+  const keys: Record<Exclude<Provider, "omniroute">, string | null> = {
     anthropic: anthropicKey,
     deepseek: deepseekKey,
     qwen: qwenKey,
   };
 
-  const callers: Record<Provider, (opts: CallAIOptions, key: string) => Promise<CallAIResult>> = {
+  const callers: Record<Exclude<Provider, "omniroute">, (opts: CallAIOptions, key: string) => Promise<CallAIResult>> = {
     anthropic: callAnthropic,
     deepseek: callDeepSeek,
     qwen: callQwen,
@@ -576,6 +741,27 @@ export async function callAI(opts: CallAIOptions): Promise<CallAIResult> {
   const errors: string[] = [];
 
   for (const provider of providerOrder) {
+    if (provider === "omniroute") {
+      if (!omniRouteCfg.enabled) {
+        if (primary === "omniroute") {
+          errors.push("omniroute: disabled in settings");
+        }
+        continue;
+      }
+      try {
+        const result = await callOmniRoute(opts, omniRouteCfg);
+        logUsage(opts, result);
+        return result;
+      } catch (err) {
+        if (!isRetryable(err)) {
+          throw err;
+        }
+        const msg = err instanceof Error ? err.message : String(err);
+        errors.push(`omniroute: ${msg}`);
+      }
+      continue;
+    }
+
     const key = keys[provider];
     if (key) {
       try {

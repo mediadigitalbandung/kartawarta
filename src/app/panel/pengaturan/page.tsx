@@ -509,6 +509,11 @@ export default function PengaturanPage() {
   const [qwenKey, setQwenKey] = useState("");
   const [qwenEndpoint, setQwenEndpoint] = useState("https://ws-0yaoz0jn6a2nc9ah.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1");
   const [qwenModel, setQwenModel] = useState("qwen-max");
+  // OmniRoute — self-hosted AI gateway on localhost:20128
+  const [omnirouteEnabled, setOmnirouteEnabled] = useState(false);
+  const [omnirouteBaseUrl, setOmnirouteBaseUrl] = useState("http://127.0.0.1:20128/v1");
+  const [omnirouteApiKey, setOmnirouteApiKey] = useState("");
+  const [omnirouteModel, setOmnirouteModel] = useState("auto/best-free");
   const [geminiKey, setGeminiKey] = useState("");
   const [perplexityKey, setPerplexityKey] = useState("");
   const [perplexityInstructions, setPerplexityInstructions] = useState("");
@@ -614,6 +619,10 @@ export default function PengaturanPage() {
         setQwenKey(map.qwen_api_key || "");
         setQwenEndpoint(map.qwen_endpoint || "https://ws-0yaoz0jn6a2nc9ah.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1");
         setQwenModel(map.qwen_model || "qwen-max");
+        setOmnirouteEnabled(map.omniroute_enabled === "true");
+        setOmnirouteBaseUrl(map.omniroute_base_url || "http://127.0.0.1:20128/v1");
+        setOmnirouteApiKey(map.omniroute_api_key || "");
+        setOmnirouteModel(map.omniroute_model || "auto/best-free");
         setGeminiKey(map.gemini_api_key || "");
         setPerplexityKey(map.perplexity_api_key || "");
         setPerplexityInstructions(map.perplexity_instructions || "");
@@ -810,10 +819,18 @@ export default function PengaturanPage() {
       }
       const r = json.data?.results;
       if (r) {
+        const om = r.omniroute;
         const qwen = r.qwen;
         const ant = r.anthropic;
         const ds = r.deepseek;
         const parts: string[] = [];
+        if (om) {
+          parts.push(
+            om.success
+              ? `OmniRoute OK (${om.durationMs}ms)`
+              : `OmniRoute FAIL: ${om.error?.slice(0, 60) || "?"}`,
+          );
+        }
         if (qwen) {
           parts.push(
             qwen.success
@@ -833,7 +850,7 @@ export default function PengaturanPage() {
         );
         setTest("ai", {
           loading: false,
-          success: Boolean(qwen?.success || ant?.success || ds?.success),
+          success: Boolean(om?.success || qwen?.success || ant?.success || ds?.success),
           message: parts.join(" · "),
         });
       } else {
@@ -915,6 +932,32 @@ export default function PengaturanPage() {
       });
     } catch (err) {
       setTest("qwen", {
+        loading: false,
+        success: false,
+        message: err instanceof Error ? err.message : "Network error",
+      });
+    }
+  }
+
+  async function handleTestOmniRoute() {
+    setTest("omniroute", { loading: true });
+    try {
+      const res = await fetch("/api/ai/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: "omniroute" }),
+      });
+      const json = await res.json();
+      const d = json.data;
+      setTest("omniroute", {
+        loading: false,
+        success: !!(json.success && d?.success),
+        message: d?.success
+          ? `Sukses (${d?.durationMs}ms${d?.model ? ` · ${d.model}` : ""}): ${d?.response}`
+          : d?.error || json.error || "Test OmniRoute gagal",
+      });
+    } catch (err) {
+      setTest("omniroute", {
         loading: false,
         success: false,
         message: err instanceof Error ? err.message : "Network error",
@@ -1276,6 +1319,7 @@ export default function PengaturanPage() {
               }}
               className="input font-semibold text-primary"
             >
+              <option value="omniroute">OmniRoute — AI Gateway Lokal (Auto-Fallback / Multi-Provider)</option>
               <option value="qwen">Qwen — Alibaba Cloud Model Studio (Disarankan / Utama)</option>
               <option value="anthropic">Anthropic — Claude Haiku</option>
               <option value="deepseek">DeepSeek — DeepSeek Chat</option>
@@ -1785,6 +1829,77 @@ export default function PengaturanPage() {
             )}
           </div>
 
+          {/* OmniRoute — self-hosted local AI gateway */}
+          <div className="space-y-3 rounded-lg border border-border bg-surface-secondary p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-txt-primary">OmniRoute (AI Gateway Lokal VPS)</p>
+                <p className="text-xs text-txt-muted">
+                  Router multi-provider lokal di <code className="rounded bg-surface px-1 py-0.5 text-[11px]">127.0.0.1:20128</code> untuk auto-fallback antar API/akun AI. Akses dashboard lewat SSH tunnel agar tetap aman.
+                </p>
+              </div>
+              <ToggleSwitch
+                checked={omnirouteEnabled}
+                onChange={(v) => { setOmnirouteEnabled(v); markDirty("ai"); }}
+              />
+            </div>
+
+            {omnirouteEnabled && (
+              <div className="space-y-3">
+                <Field
+                  label="Base URL OmniRoute"
+                  hint="Default lokal VPS: http://127.0.0.1:20128/v1 (jangan ekspos port ini ke publik)."
+                >
+                  <input
+                    className="input"
+                    value={omnirouteBaseUrl}
+                    onChange={(e) => { setOmnirouteBaseUrl(e.target.value); markDirty("ai"); }}
+                    placeholder="http://127.0.0.1:20128/v1"
+                  />
+                </Field>
+                <Field
+                  label="Model / Combo Alias"
+                  hint="Nama model atau combo di OmniRoute (mis. auto/best-free, atau model provider yang aktif di dashboard OmniRoute)."
+                >
+                  <input
+                    className="input"
+                    value={omnirouteModel}
+                    onChange={(e) => { setOmnirouteModel(e.target.value); markDirty("ai"); }}
+                    placeholder="auto/best-free"
+                  />
+                </Field>
+                <Field
+                  label="API Key OmniRoute (opsional)"
+                  hint="Kosongkan jika OmniRoute lokal tidak mewajibkan API key, atau tempel key dari dashboard OmniRoute."
+                >
+                  <SecretInput
+                    value={omnirouteApiKey}
+                    onChange={(v) => { setOmnirouteApiKey(v); markDirty("ai"); }}
+                    placeholder="(opsional)"
+                  />
+                </Field>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleTestOmniRoute}
+                    disabled={testResults.omniroute?.loading}
+                    className="btn-secondary flex items-center gap-2 text-xs"
+                  >
+                    {testResults.omniroute?.loading ? <Loader2 size={14} className="animate-spin" /> : <PlugZap size={14} />}
+                    Tes Koneksi OmniRoute
+                  </button>
+                  {testResults.omniroute && !testResults.omniroute.loading && (
+                    <span className={`inline-flex items-center gap-1 text-xs ${testResults.omniroute.success ? "text-green-600" : "text-red-600"}`}>
+                      {testResults.omniroute.success ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
+                      {testResults.omniroute.message}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] text-txt-muted">Simpan dulu sebelum tes (tes memakai konfigurasi tersimpan).</p>
+              </div>
+            )}
+          </div>
+
           <div className="flex items-center justify-between rounded-lg border border-border bg-surface-secondary px-4 py-3">
             <div>
               <p className="text-sm font-medium text-txt-primary">
@@ -1813,6 +1928,10 @@ export default function PengaturanPage() {
                 ["qwen_api_key", qwenKey],
                 ["qwen_endpoint", qwenEndpoint],
                 ["qwen_model", qwenModel],
+                ["omniroute_enabled", omnirouteEnabled ? "true" : "false"],
+                ["omniroute_base_url", omnirouteBaseUrl],
+                ["omniroute_api_key", omnirouteApiKey],
+                ["omniroute_model", omnirouteModel],
                 ["gemini_api_key", geminiKey],
                 ["perplexity_api_key", perplexityKey],
                 ["perplexity_instructions", perplexityInstructions],
@@ -1877,6 +1996,7 @@ export default function PengaturanPage() {
               placeholder='{"type":"service_account","project_id":"...","private_key":"-----BEGIN PRIVATE KEY-----\\n...","client_email":"..."}'
             />
           </Field>
+
           <div className="flex items-center justify-between rounded-lg border border-border bg-surface-secondary px-4 py-3">
             <div>
               <p className="text-sm font-medium text-txt-primary">

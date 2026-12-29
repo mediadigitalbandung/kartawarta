@@ -1,9 +1,9 @@
 /**
  * POST /api/ai/test
  * Test AI provider connectivity by issuing a tiny prompt.
- * Body: { provider?: "anthropic" | "deepseek" }
+ * Body: { provider?: "anthropic" | "deepseek" | "qwen" | "omniroute" }
  *   - If provider is set: tests only that provider (force).
- *   - If omitted: tests both providers separately and returns per-provider status.
+ *   - If omitted: tests configured providers separately and returns per-provider status.
  *
  * Auth: SUPER_ADMIN
  */
@@ -20,30 +20,32 @@ import { callAI } from "@/lib/ai-client";
 export const dynamic = "force-dynamic";
 
 const bodySchema = z.object({
-  provider: z.enum(["anthropic", "deepseek", "qwen"]).optional(),
+  provider: z.enum(["anthropic", "deepseek", "qwen", "omniroute"]).optional(),
 });
 
 interface ProviderResult {
   success: boolean;
-  provider: "anthropic" | "deepseek" | "qwen";
+  provider: "anthropic" | "deepseek" | "qwen" | "omniroute";
+  model?: string;
   response?: string;
   durationMs?: number;
   error?: string;
 }
 
 async function runOne(
-  provider: "anthropic" | "deepseek" | "qwen",
+  provider: "anthropic" | "deepseek" | "qwen" | "omniroute",
 ): Promise<ProviderResult> {
   try {
     const result = await callAI({
       feature: "test",
       userPrompt: "Reply with one short word: OK",
-      maxTokens: 10,
+      maxTokens: 16,
       forceProvider: provider,
     });
     return {
       success: true,
       provider,
+      model: result.model,
       response: result.text,
       durationMs: result.durationMs,
     };
@@ -67,16 +69,17 @@ export async function POST(req: NextRequest) {
       return successResponse(r);
     }
 
-    // No provider given — test all three
-    const [anthropic, deepseek, qwen] = await Promise.all([
+    // No provider given — test all providers
+    const [anthropic, deepseek, qwen, omniroute] = await Promise.all([
       runOne("anthropic"),
       runOne("deepseek"),
       runOne("qwen"),
+      runOne("omniroute"),
     ]);
 
     return successResponse({
-      success: anthropic.success || deepseek.success || qwen.success,
-      results: { anthropic, deepseek, qwen },
+      success: anthropic.success || deepseek.success || qwen.success || omniroute.success,
+      results: { anthropic, deepseek, qwen, omniroute },
     });
   } catch (err) {
     return errorResponse(err);
