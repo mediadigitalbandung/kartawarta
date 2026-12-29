@@ -5,52 +5,53 @@ import {
   errorResponse,
   logAudit,
   requireAuth,
+  successResponse,
 } from "@/lib/api-utils";
 import { canManageTiktok, ownsTiktok } from "@/lib/tiktok/specs";
+import { renderTiktokContent } from "@/lib/tiktok/video-generator";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 /**
  * POST /api/tiktok/contents/:id/render
  *
- * PHASE 2 STUB.
- *
- * When implemented, this endpoint will:
- *   1. Validate slots ≥ template.minSlots and ≤ template.maxSlots
- *   2. Insert TiktokRenderJob row (status=QUEUED)
- *   3. Either trigger an in-process render (small queue), or push to a
- *      separate Hyperframes worker process via PM2 / a Postgres queue.
- *   4. Return the job id; client polls GET /api/tiktok/contents/:id for
- *      content.renderJobs[0] progress + outputUrl.
- *
- * Why it isn't implemented yet (see docs/TIKTOK_AUTOMATION.md):
- *   - VPS needs Node 22+, FFmpeg, Chromium installed
- *   - Hyperframes templates need to be authored
- *   - A render worker process needs to exist
- *
- * For now this returns 501 with a clear message so the UI can show "coming soon".
+ * Renders the TikTok 9:16 MP4 (1080×1920) using the existing sharp +
+ * ffmpeg-static kinetic typography pipeline with TikTok Safe Zone clearance.
+ * Stores output under `/uploads/tiktok-videos/` and sets status to `READY`.
  */
-export async function POST(_req: NextRequest, { params: paramsPromise }: { params: Promise<{ id: string }> }) {
+export async function POST(
+  _req: NextRequest,
+  { params: paramsPromise }: { params: Promise<{ id: string }> },
+) {
   const params = await paramsPromise;
   try {
     const session = await requireAuth();
     if (!canManageTiktok(session.user.role)) throw new ApiError("Forbidden", 403);
 
-    const exists = await prisma.tiktokContent.findUnique({ where: { id: params.id } });
+    const exists = await prisma.tiktokContent.findUnique({
+      where: { id: params.id },
+      select: { id: true, createdById: true, status: true },
+    });
     if (!exists) throw new ApiError("Konten tidak ditemukan", 404);
     if (!ownsTiktok(session.user.role, exists.createdById, session.user.id)) {
       throw new ApiError("Konten tidak ditemukan", 404);
     }
+    if (exists.status === "RENDERING") {
+      throw new ApiError("Video sedang dirender. Tunggu beberapa saat.", 409);
+    }
 
-    // Audit render attempt even for stub
-    await logAudit(session.user.id, "TIKTOK_RENDER_ATTEMPT", "tiktok_content", params.id, "Render attempted (Phase 2 stub — 501)");
+    const result = await renderTiktokContent(params.id);
 
-    return errorResponse(
-      new ApiError(
-        "Render otomatis (Hyperframes) belum aktif di Fase 1. Saat ini gunakan Export untuk edit manual di CapCut, atau hubungi admin untuk meng-aktifkan render worker.",
-        501,
-      ),
+    await logAudit(
+      session.user.id,
+      "TIKTOK_RENDER",
+      "tiktok_content",
+      params.id,
+      `Rendered TikTok MP4 (${result.durationSec}s, tts=${result.usedTts})`,
     );
+
+    return successResponse(result);
   } catch (error) {
     return errorResponse(error);
   }

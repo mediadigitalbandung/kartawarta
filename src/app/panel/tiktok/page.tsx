@@ -123,7 +123,7 @@ export default function TiktokListPage() {
   }, [fetchContents]);
 
   const userRole = session?.user?.role || "";
-  const canManage = ["SUPER_ADMIN", "CHIEF_EDITOR", "EDITOR"].includes(userRole);
+  const canManage = ["SUPER_ADMIN", "EDITOR"].includes(userRole);
 
   if (!canManage && !loading) {
     return (
@@ -157,9 +157,13 @@ export default function TiktokListPage() {
             <Youtube size={16} className="text-red-600" />
             Import YouTube
           </button>
-          <Link href="/panel/tiktok/baru" className="btn-primary flex items-center gap-1.5 text-sm">
-            <Plus size={16} />
-            Buat Konten
+          <Link href="/panel/tiktok/baru?mode=article" className="btn-primary flex items-center gap-1.5 text-sm">
+            <Sparkles size={14} />
+            Buat dari Artikel
+          </Link>
+          <Link href="/panel/tiktok/baru?mode=manual" className="btn-secondary flex items-center gap-1.5 text-sm">
+            <Plus size={14} />
+            Manual
           </Link>
         </div>
       </div>

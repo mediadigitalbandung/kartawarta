@@ -54,7 +54,17 @@ export async function GET(_req: NextRequest, { params: paramsPromise }: { params
     const content = await prisma.tiktokContent.findUnique({
       where: { id: params.id },
       include: {
-        account: true,
+        account: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            avatarUrl: true,
+            status: true,
+            platformUserId: true,
+            expiresAt: true,
+          },
+        },
         slots: { orderBy: { order: "asc" } },
         renderJobs: { orderBy: { createdAt: "desc" }, take: 5 },
       },

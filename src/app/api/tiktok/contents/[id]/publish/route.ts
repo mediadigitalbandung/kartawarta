@@ -5,51 +5,57 @@ import {
   errorResponse,
   logAudit,
   requireAuth,
+  successResponse,
 } from "@/lib/api-utils";
 import { canManageTiktok, ownsTiktok } from "@/lib/tiktok/specs";
+import { publishTiktokContent } from "@/lib/tiktok/client";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 180;
 
 /**
  * POST /api/tiktok/contents/:id/publish
  *
- * PHASE 3 STUB.
- *
- * When implemented:
- *   1. Refresh accessToken via TiktokAccount.refreshToken if expired
- *   2. POST the rendered MP4 (content.outputUrl) to TikTok Content Posting API
- *      `/v2/post/publish/video/init/` with privacy=PUBLIC_TO_EVERYONE (or
- *      PRIVATE_DRAFT for unaudited apps)
- *   3. Stream-upload chunks per the Media Transfer Guide
- *   4. Poll the publish_id status; persist platformPostId
- *   5. Set status=PUBLISHED + publishedAt; emit notification to creator
- *
- * Hard prerequisite: TikTok app must pass the `video.publish` audit. Until
- * then, all posts created via API are restricted to PRIVATE mode.
- *
- * Until that's wired up, return 501.
+ * Publishes a rendered MP4 to TikTok via Content Posting API v2.
+ * Supports `INBOX_DRAFT` (Creator Inbox, works before audit) and
+ * `DIRECT_POST` (public publish after TikTok audit approval).
+ * Always enforces anti-ban limits & quiet hours.
  */
-export async function POST(_req: NextRequest, { params: paramsPromise }: { params: Promise<{ id: string }> }) {
+export async function POST(
+  _req: NextRequest,
+  { params: paramsPromise }: { params: Promise<{ id: string }> },
+) {
   const params = await paramsPromise;
   try {
     const session = await requireAuth();
     if (!canManageTiktok(session.user.role)) throw new ApiError("Forbidden", 403);
 
-    const exists = await prisma.tiktokContent.findUnique({ where: { id: params.id } });
+    const exists = await prisma.tiktokContent.findUnique({
+      where: { id: params.id },
+      select: { id: true, createdById: true, outputUrl: true, accountId: true },
+    });
     if (!exists) throw new ApiError("Konten tidak ditemukan", 404);
     if (!ownsTiktok(session.user.role, exists.createdById, session.user.id)) {
       throw new ApiError("Konten tidak ditemukan", 404);
     }
+    if (!exists.outputUrl) {
+      throw new ApiError("Video belum dirender. Klik Render Video terlebih dahulu.", 400);
+    }
+    if (!exists.accountId) {
+      throw new ApiError("Pilih akun TikTok terlebih dahulu di tab Publikasi.", 400);
+    }
 
-    // Audit attempt even for stub — signals intent for compliance trail
-    await logAudit(session.user.id, "TIKTOK_PUBLISH_ATTEMPT", "tiktok_content", params.id, "Publish attempted (Phase 3 stub — 501)");
+    const result = await publishTiktokContent(params.id);
 
-    return errorResponse(
-      new ApiError(
-        "Posting otomatis ke TikTok belum aktif (Fase 3). Aplikasi TikTok kami perlu lulus audit Content Posting API terlebih dahulu. Sementara, gunakan Export untuk post manual.",
-        501,
-      ),
+    await logAudit(
+      session.user.id,
+      "TIKTOK_PUBLISH",
+      "tiktok_content",
+      params.id,
+      `Published to TikTok (mode=${result.mode}, publishId=${result.publishId})`,
     );
+
+    return successResponse(result);
   } catch (error) {
     return errorResponse(error);
   }

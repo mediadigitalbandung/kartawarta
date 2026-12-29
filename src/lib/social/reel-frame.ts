@@ -171,6 +171,67 @@ export interface ReelKineticInput {
    * tracks the spoken audio) instead of using `wpm`.
    */
   segmentDurations?: number[];
+  /**
+   * Layout safe-zone preset.
+   * - "default": Instagram Reels layout (unchanged).
+   * - "tiktok": Extra bottom (~320px) & right (~140px) clearance so text never
+   *   collides with TikTok's caption overlay or Like/Comment/Share buttons.
+   */
+  safeZone?: "default" | "tiktok";
+}
+
+interface LayoutMetrics {
+  imgH: number;
+  badgeY: number;
+  titleY: number;
+  titleFont: number;
+  titleLh: number;
+  titleMaxChars: number;
+  titleMaxLines: number;
+  descFont: number;
+  descLh: number;
+  descMaxChars: number;
+  descMaxLines: number;
+  descGap: number;
+  brandBarY: number;
+  brandBarH: number;
+}
+
+function getLayoutMetrics(safeZone: "default" | "tiktok" = "default"): LayoutMetrics {
+  if (safeZone === "tiktok") {
+    return {
+      imgH: 960,
+      badgeY: 940,
+      titleY: 1054,
+      titleFont: 48,
+      titleLh: 58,
+      titleMaxChars: 25,
+      titleMaxLines: 3,
+      descFont: 34,
+      descLh: 44,
+      descMaxChars: 33,
+      descMaxLines: 6,
+      descGap: 36,
+      brandBarY: 1525,
+      brandBarH: 76,
+    };
+  }
+  return {
+    imgH: IMG_H,
+    badgeY: BADGE_Y,
+    titleY: TITLE_Y,
+    titleFont: TITLE_FONT,
+    titleLh: TITLE_LH,
+    titleMaxChars: TITLE_MAX_CHARS,
+    titleMaxLines: TITLE_MAX_LINES,
+    descFont: DESC_FONT,
+    descLh: DESC_LH,
+    descMaxChars: DESC_MAX_CHARS,
+    descMaxLines: DESC_MAX_LINES,
+    descGap: DESC_GAP,
+    brandBarY: BRAND_BAR_Y,
+    brandBarH: 170,
+  };
 }
 
 /** Persistent layer: gradient + category badge + title header + brand bar. */
@@ -178,14 +239,16 @@ function buildBaseSvg({
   category,
   titleLines,
   hasImage,
+  m,
 }: {
   category: string;
   titleLines: string[];
   hasImage: boolean;
+  m: LayoutMetrics;
 }): string {
   const badgeWidth = Math.max(120, category.length * 18 + 32);
   const titleTspans = titleLines
-    .map((line, i) => `<tspan x="60" dy="${i === 0 ? 0 : TITLE_LH}">${escapeXml(line)}</tspan>`)
+    .map((line, i) => `<tspan x="60" dy="${i === 0 ? 0 : m.titleLh}">${escapeXml(line)}</tspan>`)
     .join("");
 
   const background = hasImage
@@ -196,21 +259,24 @@ function buildBaseSvg({
           <stop offset="100%" stop-color="#001530" stop-opacity="1" />
         </linearGradient>
       </defs>
-      <rect x="0" y="0" width="${WIDTH}" height="${IMG_H}" fill="url(#imgGrad)" />
-      <rect x="0" y="${IMG_H}" width="${WIDTH}" height="${HEIGHT - IMG_H}" fill="#001530" />`
+      <rect x="0" y="0" width="${WIDTH}" height="${m.imgH}" fill="url(#imgGrad)" />
+      <rect x="0" y="${m.imgH}" width="${WIDTH}" height="${HEIGHT - m.imgH}" fill="#001530" />`
     : `<rect x="0" y="0" width="${WIDTH}" height="${HEIGHT}" fill="#001530" />`;
+
+  const accentY = m.brandBarY + Math.round((m.brandBarH - 36) / 2);
+  const brandTextY = accentY + 29;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">
   ${background}
-  <rect x="60" y="${BADGE_Y}" rx="6" ry="6" width="${badgeWidth}" height="44" fill="#b7102a" />
-  <text x="76" y="${BADGE_Y + 31}" font-family="'Work Sans','Helvetica',sans-serif" font-size="22" font-weight="700" fill="#ffffff" letter-spacing="2">${escapeXml(category.toUpperCase())}</text>
-  <text font-family="'Newsreader','Georgia',serif" font-size="${TITLE_FONT}" font-weight="800" fill="#ffffff" letter-spacing="-0.5">
-    <tspan x="60" y="${TITLE_Y}">${titleTspans}</tspan>
+  <rect x="60" y="${m.badgeY}" rx="6" ry="6" width="${badgeWidth}" height="44" fill="#b7102a" />
+  <text x="76" y="${m.badgeY + 31}" font-family="'Work Sans','Helvetica',sans-serif" font-size="22" font-weight="700" fill="#ffffff" letter-spacing="2">${escapeXml(category.toUpperCase())}</text>
+  <text font-family="'Newsreader','Georgia',serif" font-size="${m.titleFont}" font-weight="800" fill="#ffffff" letter-spacing="-0.5">
+    <tspan x="60" y="${m.titleY}">${titleTspans}</tspan>
   </text>
-  <rect x="0" y="${BRAND_BAR_Y}" width="${WIDTH}" height="170" fill="#000000" fill-opacity="0.35" />
-  <rect x="60" y="${BRAND_BAR_Y + 56}" width="6" height="38" fill="#b7102a" />
-  <text x="84" y="${BRAND_BAR_Y + 86}" font-family="'Newsreader','Georgia',serif" font-size="36" font-weight="800" fill="#ffffff" letter-spacing="1">KARTAWARTA</text>
+  <rect x="0" y="${m.brandBarY}" width="${WIDTH}" height="${m.brandBarH}" fill="#000000" fill-opacity="0.35" />
+  <rect x="60" y="${accentY}" width="6" height="36" fill="#b7102a" />
+  <text x="84" y="${brandTextY}" font-family="'Newsreader','Georgia',serif" font-size="34" font-weight="800" fill="#ffffff" letter-spacing="1">KARTAWARTA</text>
 </svg>`;
 }
 
@@ -219,14 +285,20 @@ function buildBaseSvg({
  * `fadeWord` + `fadeOpacity` are given, the trailing word renders dimmed — this
  * is what produces the per-word fade-in across two consecutive frames.
  */
-function buildDescSvg(text: string, descY: number, fadeWord?: string, fadeOpacity?: number): string {
-  const lines = wrapText(text, DESC_MAX_CHARS, DESC_MAX_LINES);
+function buildDescSvg(
+  text: string,
+  descY: number,
+  m: LayoutMetrics,
+  fadeWord?: string,
+  fadeOpacity?: number,
+): string {
+  const lines = wrapText(text, m.descMaxChars, m.descMaxLines);
   const lastIdx = lines.length - 1;
   const fade = fadeWord && fadeOpacity !== undefined && fadeOpacity < 1;
 
   const tspans = lines
     .map((line, i) => {
-      const pos = i === 0 ? `x="60" y="${descY}"` : `x="60" dy="${DESC_LH}"`;
+      const pos = i === 0 ? `x="60" y="${descY}"` : `x="60" dy="${m.descLh}"`;
       if (fade && i === lastIdx) {
         if (line === fadeWord) {
           return `<tspan ${pos} fill-opacity="${fadeOpacity}">${escapeXml(line)}</tspan>`;
@@ -243,7 +315,7 @@ function buildDescSvg(text: string, descY: number, fadeWord?: string, fadeOpacit
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">
-  <text xml:space="preserve" font-family="'Work Sans','Helvetica',sans-serif" font-size="${DESC_FONT}" font-weight="400" fill="#ffffff">${tspans}</text>
+  <text xml:space="preserve" font-family="'Work Sans','Helvetica',sans-serif" font-size="${m.descFont}" font-weight="400" fill="#ffffff">${tspans}</text>
 </svg>`;
 }
 
@@ -346,14 +418,19 @@ export async function renderReelKineticFrames(input: ReelKineticInput): Promise<
     .slice(0, 5);
   if (segments.length === 0) segments.push((input.title || "").trim());
 
-  const imageBuffer = await loadFeaturedImage(input.featuredImage);
-  const titleLines = wrapText(input.title || "", TITLE_MAX_CHARS, TITLE_MAX_LINES);
-  const descY = TITLE_Y + (titleLines.length - 1) * TITLE_LH + DESC_GAP + DESC_FONT;
+  const m = getLayoutMetrics(input.safeZone);
+  const rawImageBuffer = await loadFeaturedImage(input.featuredImage);
+  const imageBuffer =
+    rawImageBuffer && m.imgH !== IMG_H
+      ? await sharp(rawImageBuffer).resize(WIDTH, m.imgH, { fit: "cover", position: "centre" }).toBuffer()
+      : rawImageBuffer;
+  const titleLines = wrapText(input.title || "", m.titleMaxChars, m.titleMaxLines);
+  const descY = m.titleY + (titleLines.length - 1) * m.titleLh + m.descGap + m.descFont;
 
   const baseComposites: sharp.OverlayOptions[] = [];
   if (imageBuffer) baseComposites.push({ input: imageBuffer, top: 0, left: 0 });
   baseComposites.push({
-    input: Buffer.from(buildBaseSvg({ category, titleLines, hasImage: imageBuffer !== null })),
+    input: Buffer.from(buildBaseSvg({ category, titleLines, hasImage: imageBuffer !== null, m })),
     top: 0,
     left: 0,
   });
@@ -367,7 +444,7 @@ export async function renderReelKineticFrames(input: ReelKineticInput): Promise<
   const composeDesc = async (text: string, fadeWord?: string, fadeOpacity?: number): Promise<Buffer> => {
     if (!text) return sharp(baseBuffer).jpeg({ quality: 88 }).toBuffer(); // intro: title only
     return sharp(baseBuffer)
-      .composite([{ input: Buffer.from(buildDescSvg(text, descY, fadeWord, fadeOpacity)), top: 0, left: 0 }])
+      .composite([{ input: Buffer.from(buildDescSvg(text, descY, m, fadeWord, fadeOpacity)), top: 0, left: 0 }])
       .jpeg({ quality: 88 })
       .toBuffer();
   };

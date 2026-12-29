@@ -204,7 +204,39 @@ export async function POST(req: NextRequest) {
       // best-effort — never fail the cron on filesystem cleanup
     }
 
-    const summary = { auditLogPurged, pollVoteAnonymized, contactPurged, reportPurged, subscriberIpAnonymized, clipJobsPurged, orphanMediaDeleted, reelFilesDeleted, perplexityImagesDeleted };
+    // 10. Delete orphaned rendered TikTok videos (public/uploads/tiktok-videos)
+    //     older than 30 days no longer referenced by any TiktokContent row.
+    let tiktokVideosDeleted = 0;
+    try {
+      const dir = path.join(process.cwd(), "public", "uploads", "tiktok-videos");
+      const files = await readdir(dir).catch(() => [] as string[]);
+      if (files.length) {
+        const rows = await prisma.tiktokContent.findMany({
+          where: { OR: [{ outputUrl: { not: null } }, { thumbnailUrl: { not: null } }] },
+          select: { outputUrl: true, thumbnailUrl: true },
+        });
+        const referenced = new Set<string>();
+        for (const r of rows) {
+          for (const u of [r.outputUrl, r.thumbnailUrl]) {
+            if (u) referenced.add(u.split("/").pop() as string);
+          }
+        }
+        const cutoff = subDays(now, 30).getTime();
+        for (const f of files) {
+          if (referenced.has(f)) continue;
+          const full = path.join(dir, f);
+          const st = await stat(full).catch(() => null);
+          if (st && st.isFile() && st.mtimeMs < cutoff) {
+            await unlink(full).catch(() => {});
+            tiktokVideosDeleted++;
+          }
+        }
+      }
+    } catch {
+      // best-effort — never fail the cron on filesystem cleanup
+    }
+
+    const summary = { auditLogPurged, pollVoteAnonymized, contactPurged, reportPurged, subscriberIpAnonymized, clipJobsPurged, orphanMediaDeleted, reelFilesDeleted, perplexityImagesDeleted, tiktokVideosDeleted };
 
     // Audit the purge itself using a system sentinel. The logAudit helper requires
     // a valid userId FK — find the first SUPER_ADMIN to attach it to. If none

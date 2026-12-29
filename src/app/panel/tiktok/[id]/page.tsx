@@ -70,6 +70,10 @@ interface Content {
   scheduledAt: string | null;
   publishedAt: string | null;
   outputUrl: string | null;
+  thumbnailUrl?: string | null;
+  duration?: number | null;
+  publishError?: string | null;
+  sourceArticleId?: string | null;
   account: Account | null;
   accountId: string | null;
   slots: Slot[];
@@ -125,6 +129,11 @@ export default function TiktokEditorPage() {
   const [overlayJson, setOverlayJson] = useState("");
   const [scheduledAt, setScheduledAt] = useState("");
   const [status, setStatus] = useState("DRAFT");
+  const [showSafeZone, setShowSafeZone] = useState(true);
+  const [bgmTracks, setBgmTracks] = useState<Array<{ url: string; name: string }>>([]);
+  const [hookText, setHookText] = useState("");
+  const [slideTexts, setSlideTexts] = useState<string[]>([]);
+  const [enableTts, setEnableTts] = useState(false);
 
   const slotInputRef = useRef<HTMLInputElement>(null);
   const bgmInputRef = useRef<HTMLInputElement>(null);
@@ -153,7 +162,11 @@ export default function TiktokEditorPage() {
       setAspectRatio(data.aspectRatio);
       setBgmUrl(data.bgmUrl);
       setBgmVolume(data.bgmVolume);
+      const ov = (data.overlayJson || {}) as Record<string, unknown>;
       setOverlayJson(data.overlayJson ? JSON.stringify(data.overlayJson, null, 2) : "");
+      setHookText(typeof ov.hook === "string" ? ov.hook : "");
+      setSlideTexts(Array.isArray(ov.slides) ? ov.slides.map((s) => String(s ?? "")) : []);
+      setEnableTts(Boolean(ov.enableTts));
       setScheduledAt(data.scheduledAt ? data.scheduledAt.slice(0, 16) : "");
       setStatus(data.status);
     } catch (e) {
@@ -169,6 +182,10 @@ export default function TiktokEditorPage() {
       .then((r) => r.json())
       .then((j) => setAccounts(j?.data || []))
       .catch(() => {});
+    fetch("/api/social/reels/audio-library")
+      .then((r) => r.json())
+      .then((j) => setBgmTracks(j?.data?.tracks || []))
+      .catch(() => {});
   }, [fetchContent]);
 
   const flashToast = (msg: string) => {
@@ -180,16 +197,22 @@ export default function TiktokEditorPage() {
     setSaving(true);
     setError("");
     try {
-      let parsedOverlay: unknown = undefined;
+      let parsedOverlay: Record<string, unknown> = {};
       if (overlayJson.trim()) {
         try {
-          parsedOverlay = JSON.parse(overlayJson);
+          parsedOverlay = JSON.parse(overlayJson) as Record<string, unknown>;
         } catch {
           throw new Error("Overlay JSON tidak valid");
         }
-      } else {
-        parsedOverlay = null;
       }
+      const cleanSlides = slideTexts.map((s) => s.trim()).filter(Boolean);
+      const mergedOverlay: Record<string, unknown> = {
+        ...parsedOverlay,
+        ...(hookText.trim() ? { hook: hookText.trim() } : {}),
+        ...(cleanSlides.length > 0 ? { slides: cleanSlides } : {}),
+        enableTts,
+      };
+      const finalOverlay = Object.keys(mergedOverlay).length > 0 ? mergedOverlay : null;
 
       const body: Record<string, unknown> = {
         title,
@@ -199,7 +222,7 @@ export default function TiktokEditorPage() {
         aspectRatio,
         bgmUrl,
         bgmVolume,
-        overlayJson: parsedOverlay,
+        overlayJson: finalOverlay,
         scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null,
         ...overrides,
       };
@@ -353,18 +376,46 @@ export default function TiktokEditorPage() {
 
   const tryRender = async () => {
     setSaving(true);
+    setError("");
     try {
+      // Auto-save current edits (script, hook, BGM, TTS) before rendering
+      let baseOverlay: Record<string, unknown> = {};
+      if (overlayJson.trim()) {
+        try {
+          baseOverlay = JSON.parse(overlayJson) as Record<string, unknown>;
+        } catch {
+          baseOverlay = {};
+        }
+      }
+      const cleanSlides = slideTexts.map((s) => s.trim()).filter(Boolean);
+      const nextOverlay: Record<string, unknown> = {
+        ...baseOverlay,
+        ...(hookText.trim() ? { hook: hookText.trim() } : {}),
+        ...(cleanSlides.length > 0 ? { slides: cleanSlides } : {}),
+        enableTts,
+      };
+      await fetch(`/api/tiktok/contents/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          caption: caption || null,
+          hashtags,
+          accountId: accountId || null,
+          aspectRatio,
+          bgmUrl,
+          bgmVolume,
+          overlayJson: Object.keys(nextOverlay).length > 0 ? nextOverlay : null,
+        }),
+      });
+
       const res = await fetch(`/api/tiktok/contents/${id}/render`, { method: "POST" });
       const json = await res.json();
-      if (res.status === 501) {
-        setError(json.error || "Render belum aktif");
-        return;
-      }
-      if (!res.ok) throw new Error(json.error || "Gagal render");
-      flashToast("Render dimulai");
+      if (!res.ok || !json.success) throw new Error(json.error || "Gagal render video");
+      flashToast(`Video berhasil dirender (${json.data?.durationSec ?? "?"}s)`);
       await fetchContent();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal render");
+      setError(e instanceof Error ? e.message : "Gagal render video");
     } finally {
       setSaving(false);
     }
@@ -372,21 +423,46 @@ export default function TiktokEditorPage() {
 
   const tryPublish = async () => {
     setSaving(true);
+    setError("");
     try {
+      if (accountId && accountId !== content?.accountId) {
+        await saveContent({ accountId });
+      }
       const res = await fetch(`/api/tiktok/contents/${id}/publish`, { method: "POST" });
       const json = await res.json();
-      if (res.status === 501) {
-        setError(json.error || "Posting otomatis belum aktif");
-        return;
-      }
-      if (!res.ok) throw new Error(json.error || "Gagal posting");
-      flashToast("Posting dimulai");
+      if (!res.ok || !json.success) throw new Error(json.error || "Gagal posting ke TikTok");
+      flashToast(
+        json.data?.mode === "DIRECT_POST"
+          ? "Berhasil dipublish ke TikTok!"
+          : "Berhasil dikirim ke Draft Inbox TikTok!",
+      );
       await fetchContent();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal posting");
+      setError(e instanceof Error ? e.message : "Gagal posting ke TikTok");
     } finally {
       setSaving(false);
     }
+  };
+
+  const scheduleContent = async () => {
+    if (!scheduledAt) {
+      setError("Isi tanggal & jam jadwal tayang terlebih dahulu.");
+      return;
+    }
+    if (!content?.outputUrl) {
+      setError("Render video terlebih dahulu sebelum menjadwalkan tayang.");
+      return;
+    }
+    if (!accountId) {
+      setError("Pilih akun TikTok terlebih dahulu.");
+      return;
+    }
+    await saveContent({
+      status: "SCHEDULED",
+      scheduledAt: new Date(scheduledAt).toISOString(),
+      accountId,
+    });
+    flashToast("Konten dijadwalkan untuk auto-publish TikTok");
   };
 
   const deleteContent = async () => {
@@ -651,10 +727,23 @@ export default function TiktokEditorPage() {
         {/* Center — preview (4 cols) */}
         <div className="lg:col-span-4">
           <div className="rounded-lg border border-border bg-surface p-4 shadow-card">
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-txt-primary">
-              <Pencil size={14} className="text-primary" />
-              Preview
-            </h2>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-txt-primary">
+                <Pencil size={14} className="text-primary" />
+                Preview {content.duration ? `(${content.duration}s)` : ""}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowSafeZone((v) => !v)}
+                className={`rounded-md border px-2 py-1 text-[10px] font-semibold transition ${
+                  showSafeZone
+                    ? "border-primary/40 bg-primary/10 text-primary"
+                    : "border-border bg-surface-container-low text-txt-muted"
+                }`}
+              >
+                {showSafeZone ? "Safe Zone: ON" : "Safe Zone: OFF"}
+              </button>
+            </div>
             <div
               className={`relative ${aspectClass} mx-auto max-w-[280px] overflow-hidden rounded-md bg-black`}
             >
@@ -672,14 +761,61 @@ export default function TiktokEditorPage() {
                   <video src={content.slots[0].url} controls className="h-full w-full object-cover" />
                 )
               ) : (
-                <div className="flex h-full items-center justify-center text-xs text-white/40">
-                  Tambah slot media untuk preview
+                <div className="flex h-full items-center justify-center px-4 text-center text-xs text-white/50">
+                  Klik Render Video untuk membuat preview MP4 9:16
+                </div>
+              )}
+
+              {/* TikTok Safe Zone simulation overlay */}
+              {showSafeZone && (
+                <div className="pointer-events-none absolute inset-0">
+                  {/* Right action icons zone */}
+                  <div className="absolute right-2 bottom-20 flex flex-col items-center gap-2.5 text-[9px] text-white/75">
+                    <div className="h-7 w-7 rounded-full border border-white/50 bg-black/35 flex items-center justify-center">♥</div>
+                    <div className="h-7 w-7 rounded-full border border-white/50 bg-black/35 flex items-center justify-center">💬</div>
+                    <div className="h-7 w-7 rounded-full border border-white/50 bg-black/35 flex items-center justify-center">↗</div>
+                  </div>
+                  {/* Bottom caption & audio zone */}
+                  <div className="absolute inset-x-0 bottom-0 h-[17%] border-t border-dashed border-amber-300/70 bg-black/35 px-2.5 pt-2">
+                    <p className="text-[9px] font-semibold text-amber-200/90 truncate">
+                      Zona UI Caption TikTok (hindari teks di sini)
+                    </p>
+                  </div>
                 </div>
               )}
             </div>
-            <p className="mt-3 text-center text-[11px] text-txt-muted">
-              Preview tampilan slot 1. Render final tersedia di Fase 2.
+
+            {content.outputUrl && (
+              <div className="mt-3 flex justify-center gap-2">
+                <a
+                  href={content.outputUrl}
+                  download={`tiktok-${id}.mp4`}
+                  className="btn-secondary inline-flex items-center gap-1.5 text-xs"
+                >
+                  <Download size={12} />
+                  Download MP4
+                </a>
+                <button
+                  type="button"
+                  onClick={tryRender}
+                  disabled={saving}
+                  className="btn-ghost inline-flex items-center gap-1.5 text-xs border border-border"
+                >
+                  <Sparkles size={12} />
+                  Re-render
+                </button>
+              </div>
+            )}
+            <p className="mt-2.5 text-center text-[11px] text-txt-muted">
+              {content.outputUrl
+                ? "Video MP4 siap di-preview, dijadwalkan, atau diupload ke TikTok."
+                : "Belum dirender — gunakan tombol Render Video di tab Publikasi."}
             </p>
+            {content.publishError && (
+              <div className="mt-2.5 rounded-md border border-red-200 bg-red-50 p-2 text-[11px] text-red-700">
+                <strong>Error terakhir:</strong> {content.publishError}
+              </div>
+            )}
             {captionFinal.trim() && (
               <div className="mt-3 max-h-32 overflow-y-auto rounded-md bg-surface-container-low p-2 text-xs text-txt-secondary">
                 <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-txt-muted">
@@ -809,29 +945,111 @@ export default function TiktokEditorPage() {
                       className="w-full"
                     />
                   </div>
-                  <p className="rounded-md bg-yellow-50 p-2 text-[10px] text-yellow-800">
-                    Catatan: BGM hanya akan ter-mix saat render otomatis aktif (Fase 2). Sebelum itu,
-                    file BGM tetap tersimpan dan ikut terbawa di paket Export.
+                  {bgmTracks.length > 0 && (
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-txt-primary">
+                        Pilih dari Library Musik
+                      </label>
+                      <select
+                        value={bgmTracks.some((t) => t.url === bgmUrl) ? bgmUrl || "" : ""}
+                        onChange={(e) => setBgmUrl(e.target.value || null)}
+                        className="input w-full text-sm"
+                      >
+                        <option value="">— Pilih track siap pakai —</option>
+                        {bgmTracks.map((t) => (
+                          <option key={t.url} value={t.url}>
+                            {t.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <p className="rounded-md bg-emerald-50 p-2 text-[10px] text-emerald-800">
+                    BGM otomatis ter-mix (dengan fade-in/out &amp; ducking saat TTS aktif) ketika tombol Render Video dijalankan.
                   </p>
                 </div>
               )}
 
               {tab === "overlay" && (
                 <div className="space-y-3">
-                  <p className="text-[11px] text-txt-secondary">
-                    Definisikan overlay teks atau efek per slot dengan JSON. Skema bebas — akan
-                    diparse oleh template Hyperframes di Fase 2.
-                  </p>
-                  <textarea
-                    value={overlayJson}
-                    onChange={(e) => setOverlayJson(e.target.value)}
-                    rows={10}
-                    placeholder={`{\n  "intro": {"text": "BREAKING", "color": "#b7102a"},\n  "outro": {"text": "Selengkapnya di kartawarta.com"}\n}`}
-                    className="input w-full resize-none font-mono text-[11px]"
-                  />
-                  <p className="text-[10px] text-txt-muted">
-                    Kosongkan jika tidak ada overlay. Harus JSON valid.
-                  </p>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-txt-primary">
+                      Hook / Judul Layar Video
+                    </label>
+                    <input
+                      type="text"
+                      value={hookText}
+                      onChange={(e) => setHookText(e.target.value)}
+                      placeholder="Headline singkat penarik perhatian (2–3 detik awal)"
+                      className="input w-full text-sm"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-txt-primary">
+                        Slide Naskah Narasi ({slideTexts.length}/5)
+                      </label>
+                      {slideTexts.length < 5 && (
+                        <button
+                          type="button"
+                          onClick={() => setSlideTexts([...slideTexts, ""])}
+                          className="text-[11px] font-semibold text-primary hover:underline"
+                        >
+                          + Tambah Slide
+                        </button>
+                      )}
+                    </div>
+                    {slideTexts.length === 0 ? (
+                      <p className="rounded-md border border-dashed border-border p-3 text-[11px] text-txt-muted">
+                        Belum ada slide naskah manual. Klik <strong>+ Tambah Slide</strong> atau biarkan otomatis mengambil ringkasan artikel saat render.
+                      </p>
+                    ) : (
+                      slideTexts.map((st, idx) => (
+                        <div key={idx} className="flex gap-1.5 items-start">
+                          <textarea
+                            rows={2}
+                            value={st}
+                            onChange={(e) => {
+                              const next = [...slideTexts];
+                              next[idx] = e.target.value;
+                              setSlideTexts(next);
+                            }}
+                            placeholder={`Bagian ${idx + 1} (maks 2 kalimat)`}
+                            className="input flex-1 text-xs resize-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setSlideTexts(slideTexts.filter((_, i) => i !== idx))}
+                            className="p-1.5 text-red-500 hover:bg-red-50 rounded"
+                            title="Hapus slide"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <label className="flex items-center gap-2 text-xs text-txt-primary cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={enableTts}
+                      onChange={(e) => setEnableTts(e.target.checked)}
+                      className="h-4 w-4 rounded border-border"
+                    />
+                    Aktifkan Narasi TTS Indonesia saat render
+                  </label>
+                  <details className="border-t border-border pt-2">
+                    <summary className="cursor-pointer text-[11px] font-medium text-txt-muted">
+                      JSON Lanjutan (opsional)
+                    </summary>
+                    <textarea
+                      value={overlayJson}
+                      onChange={(e) => setOverlayJson(e.target.value)}
+                      rows={6}
+                      placeholder={`{"hook": "...", "slides": ["..."]}`}
+                      className="input mt-2 w-full resize-none font-mono text-[11px]"
+                    />
+                  </details>
                 </div>
               )}
 
@@ -893,8 +1111,17 @@ export default function TiktokEditorPage() {
                       disabled={saving}
                       className="btn-secondary flex w-full items-center justify-center gap-1.5 text-sm disabled:opacity-50"
                     >
-                      <Sparkles size={14} />
-                      Render Otomatis (Fase 2)
+                      {saving ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                      {content.outputUrl ? "Re-render Video 9:16" : "Render Video 9:16"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={scheduleContent}
+                      disabled={saving}
+                      className="btn-secondary flex w-full items-center justify-center gap-1.5 text-sm disabled:opacity-50"
+                    >
+                      <CalendarClock size={14} />
+                      Jadwalkan Auto-Publish
                     </button>
                     <button
                       type="button"
@@ -902,14 +1129,15 @@ export default function TiktokEditorPage() {
                       disabled={saving}
                       className="btn-primary flex w-full items-center justify-center gap-1.5 text-sm disabled:opacity-50"
                     >
-                      <Send size={14} />
-                      Posting ke TikTok (Fase 3)
+                      {saving ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                      Publish ke TikTok Sekarang
                     </button>
-                    <p className="rounded-md bg-yellow-50 p-2 text-[10px] text-yellow-800">
-                      Kedua tombol di atas akan menampilkan pesan &quot;belum aktif&quot; sampai
-                      Fase 2 (render worker) dan Fase 3 (audit TikTok) selesai. Saat ini gunakan
-                      tombol <strong>Export</strong> di pojok kanan atas untuk dapat manifest JSON
-                      dengan semua media + caption final, lalu post manual.
+                    <p className="rounded-md bg-[#faf9f6] border border-stone-200/80 p-2 text-[10px] text-txt-secondary leading-relaxed">
+                      <strong>Alur disarankan:</strong> Render &amp; cek preview dengan Safe Zone, lalu Jadwalkan atau Publish. Mode <em>Inbox Draft / Direct Post</em> &amp; batas anti-ban diatur di{" "}
+                      <Link href="/panel/tiktok/akun" className="text-primary underline font-semibold">
+                        Akun &amp; API TikTok
+                      </Link>
+                      .
                     </p>
                   </div>
 
