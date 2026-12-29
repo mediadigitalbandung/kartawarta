@@ -1,26 +1,18 @@
 /**
- * Kartawarta — YouTube auto-clip worker (PM2 process: kartawarta-youtube-worker).
+ * Kartawarta — Multi-Platform Video Clipper Worker (PM2: kartawarta-youtube-worker).
  *
- * Polls YoutubeClipJob (status=QUEUED), then for each job:
- *   DOWNLOADING     yt-dlp  → source.mp4
- *   TRANSCRIBING    ffmpeg  → mono 16k wav → Deepgram → transcript JSON
- *   SELECTING       POST /api/internal/youtube/select-clips (tested TS libs +
- *                   callAI: normalise transcript + AI-pick highlight windows)
- *   CUTTING         ffmpeg  → one vertical 9:16 clip mp4 per highlight
- *   CREATING_CONTENTS  prisma → one DRAFT TiktokContent + slot per clip
+ * Supports two engines via YoutubeClipJob.engine:
+ *   - "DIRECT"  (default, zero Deepgram key needed): downloads video via yt-dlp,
+ *     trims startSec..endSec (or first targetLengthSec), wraps in Kartawarta's
+ *     9:16 Broadcast News Frame (blurred live backdrop + crisp headline +
+ *     category badge + "Sumber: ..." credit + safe-zone footer), extracts
+ *     thumbnail JPG, and creates a READY TiktokContent with outputUrl!
+ *   - "INHOUSE" (AI multi-clip, requires Deepgram API key): downloads →
+ *     transcribes (Deepgram Indonesian) → AI highlight selection → cuts each
+ *     window → wraps each clip in Kartawarta 9:16 News Frame → READY contents!
  *
- * Design: this worker is PURE I/O + DB. All "smart" logic (transcript
- * normalisation, AI selection, index→ms mapping) lives in the tested TS libs
- * behind the internal route, so it is never duplicated in plain JS here.
- *
- * Runs OUTSIDE Next.js (separate PM2 app) because download+transcode is heavy.
- *
- * Required env (VPS .env):
- *   DATABASE_URL        prisma connection
- *   DEEPGRAM_API_KEY    speech-to-text (Indonesian)
- *   CRON_SECRET         to call the internal select-clips route
- *   APP_URL             base URL of the running app (default http://127.0.0.1:3000)
- * Optional: YTDLP_PATH, FFMPEG_PATH (default: rely on PATH).
+ * Accepts any safe public video URL supported by yt-dlp (YouTube, Shorts,
+ * TikTok, Instagram Reels, Facebook Video, X/Twitter, Vimeo, direct MP4).
  */
 
 import { PrismaClient } from "@prisma/client";
@@ -29,49 +21,95 @@ import { mkdir, rm, readFile, stat } from "node:fs/promises";
 import { randomBytes, createDecipheriv } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
+import sharp from "sharp";
 
-// This worker is a plain Node process — unlike Next.js it does NOT auto-load
-// .env. Load it from the app dir (pm2 cwd) so DATABASE_URL / CRON_SECRET /
-// DEEPGRAM_API_KEY are available BEFORE PrismaClient initialises. Guarded:
-// harmless if the file is absent or the vars are already exported.
 try {
   process.loadEnvFile(path.join(process.cwd(), ".env"));
 } catch {
-  /* no .env here or unsupported Node — rely on exported env */
+  /* rely on exported env */
 }
 
 const prisma = new PrismaClient();
 
 const POLL_INTERVAL_MS = 5000;
-const STALE_RUNNING_MS = 45 * 60 * 1000; // reclaim RUNNING jobs idle > 45 min
+const STALE_RUNNING_MS = 45 * 60 * 1000;
 const WORKER_ID = process.env.HOSTNAME || `yt-worker-${process.pid}`;
 const APP_URL = process.env.APP_URL || "http://127.0.0.1:3000";
 const YTDLP = process.env.YTDLP_PATH || "yt-dlp";
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
-const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "tiktok-media");
+const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
+const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "tiktok-videos");
 
-const SLOT_MIN_MS = 500;
-const SLOT_MAX_MS = 30000;
+const W = 1080;
+const H = 1920;
+const PAD_X = 60;
+const CONTENT_W = W - PAD_X - 108; // Safe right clearance for TikTok icons
 
 function log(...a) {
-  console.log(new Date().toISOString(), "[yt-clip]", ...a);
+  console.log(new Date().toISOString(), "[video-clip]", ...a);
 }
 
-/** Spawn a command, capture stderr tail, resolve on exit 0 else reject. */
-function run(cmd, args, { timeoutMs = 20 * 60_000 } = {}) {
+function escapeXml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function wrapText(text, maxChars, maxLines) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const lines = [];
+  let cur = "";
+  let overflow = false;
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (next.length <= maxChars) {
+      cur = next;
+    } else {
+      if (cur) {
+        lines.push(cur);
+        if (lines.length >= maxLines) {
+          overflow = true;
+          cur = "";
+          break;
+        }
+      }
+      cur = w.length > maxChars ? `${w.slice(0, maxChars - 1)}…` : w;
+    }
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+  else if (cur) overflow = true;
+  if (overflow && lines.length > 0) {
+    const last = lines[lines.length - 1].replace(/[\s.,;:!?…]+$/, "");
+    lines[lines.length - 1] = last.length >= maxChars ? `${last.slice(0, maxChars - 1).trimEnd()}…` : `${last}…`;
+  }
+  return lines.slice(0, maxLines);
+}
+
+function run(cmd, args, { timeoutMs = 20 * 60_000, captureStdout = false } = {}) {
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawn(cmd, args, { stdio: ["ignore", "ignore", "pipe"] });
+      child = spawn(cmd, args, { stdio: ["ignore", captureStdout ? "pipe" : "ignore", "pipe"] });
     } catch (e) {
       reject(e);
       return;
     }
     let stderr = "";
+    let stdout = "";
     const killer = setTimeout(() => {
       child.kill("SIGKILL");
       reject(new Error(`${cmd} timed out after ${timeoutMs}ms`));
     }, timeoutMs);
+    if (captureStdout && child.stdout) {
+      child.stdout.on("data", (d) => {
+        stdout += d.toString();
+        if (stdout.length > 64000) stdout = stdout.slice(0, 64000);
+      });
+    }
     child.stderr.on("data", (d) => {
       stderr += d.toString();
       if (stderr.length > 8000) stderr = stderr.slice(-8000);
@@ -82,10 +120,36 @@ function run(cmd, args, { timeoutMs = 20 * 60_000 } = {}) {
     });
     child.on("close", (code) => {
       clearTimeout(killer);
-      if (code === 0) resolve();
+      if (code === 0) resolve(stdout.trim());
       else reject(new Error(`${cmd} exited ${code}: ${stderr.slice(-600)}`));
     });
   });
+}
+
+async function probeDurationSec(filePath) {
+  try {
+    const out = await run(
+      FFPROBE,
+      ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", filePath],
+      { timeoutMs: 20_000, captureStdout: true },
+    );
+    const val = parseFloat(out);
+    return Number.isFinite(val) && val > 0 ? val : 30;
+  } catch {
+    return 30;
+  }
+}
+
+async function fetchVideoTitle(url) {
+  try {
+    const args = ["--no-playlist", "--print", "title"];
+    if (process.env.YTDLP_COOKIES) args.push("--cookies", process.env.YTDLP_COOKIES);
+    args.push("--", url);
+    const title = await run(YTDLP, args, { timeoutMs: 30_000, captureStdout: true });
+    return title.split("\n")[0].trim().slice(0, 140) || "";
+  } catch {
+    return "";
+  }
 }
 
 async function setStage(jobId, stage, progress) {
@@ -94,7 +158,16 @@ async function setStage(jobId, stage, progress) {
     .catch(() => {});
 }
 
-/** Atomically claim one QUEUED job (race-safe across multiple workers). */
+async function loadJobOpts(jobId) {
+  try {
+    const row = await prisma.systemSetting.findUnique({ where: { key: `yt_clip_opts_${jobId}` } });
+    if (!row?.value) return {};
+    return JSON.parse(row.value);
+  } catch {
+    return {};
+  }
+}
+
 async function claimNext() {
   const candidate = await prisma.youtubeClipJob.findFirst({
     where: { status: "QUEUED" },
@@ -106,11 +179,10 @@ async function claimNext() {
     where: { id: candidate.id, status: "QUEUED" },
     data: { status: "RUNNING", workerId: WORKER_ID, startedAt: new Date(), stage: "DOWNLOADING", progress: 5 },
   });
-  if (claim.count === 0) return null; // lost the race
+  if (claim.count === 0) return null;
   return prisma.youtubeClipJob.findUnique({ where: { id: candidate.id } });
 }
 
-/** Fail RUNNING jobs whose heartbeat (updatedAt) is stale — crashed worker. */
 async function reclaimStale() {
   const cutoff = new Date(Date.now() - STALE_RUNNING_MS);
   await prisma.youtubeClipJob
@@ -121,13 +193,6 @@ async function reclaimStale() {
     .catch(() => {});
 }
 
-/**
- * Decrypt a SystemSetting value (mirror of src/lib/crypto-secrets.ts so the
- * worker honours the documented "keys live in SystemSetting" convention). The
- * .ts helper can't be imported into this plain-JS worker, so the AES-256-GCM
- * format ("v1:iv:ct:tag" base64) is reproduced here. Returns null if it can't
- * decrypt (no/!32-byte key) so the caller can fall back to env.
- */
 function decryptSecret(stored) {
   if (!stored || !stored.startsWith("v1:")) return stored || null;
   const raw = process.env.SETTINGS_ENCRYPTION_KEY;
@@ -147,7 +212,6 @@ function decryptSecret(stored) {
   }
 }
 
-/** Resolve the Deepgram key SystemSetting-first (like the app), then env. */
 async function getDeepgramKey() {
   try {
     const s = await prisma.systemSetting.findUnique({ where: { key: "deepgram_api_key" } });
@@ -156,14 +220,16 @@ async function getDeepgramKey() {
       if (dec && dec.trim()) return dec.trim();
     }
   } catch {
-    /* DB hiccup — fall back to env */
+    /* ignore */
   }
   const env = process.env.DEEPGRAM_API_KEY;
   return env && env.trim() ? env.trim() : null;
 }
 
 async function deepgramTranscribe(wavPath, key) {
-  if (!key) throw new Error("Deepgram API key belum diset (SystemSetting deepgram_api_key atau env DEEPGRAM_API_KEY)");
+  if (!key) {
+    throw new Error("Deepgram API key belum diset. Gunakan mode Potong Cepat (Direct) agar tidak butuh Deepgram.");
+  }
   const bytes = await readFile(wavPath);
   const controller = new AbortController();
   const t = setTimeout(() => controller.abort(), 5 * 60_000);
@@ -208,15 +274,109 @@ async function selectClips(deepgramJson, job) {
   return data.data.clips || [];
 }
 
-function cutArgs(input, startSec, durationSec, output, reframe) {
-  const args = ["-y", "-ss", startSec.toFixed(3), "-i", input, "-t", durationSec.toFixed(3)];
-  if (reframe) {
-    args.push("-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920");
+/** Build crisp Kartawarta 9:16 transparent PNG overlay for NEWS_FRAME or FULL_VERTICAL. */
+async function buildClipOverlayPng(outPath, { headline, category, sourceCredit, frameStyle }) {
+  const cat = (category || "BERITA VIDEO").toUpperCase().slice(0, 24);
+  const badgeW = Math.max(150, cat.length * 15 + 56);
+  const credit = (sourceCredit || "Sumber Video").slice(0, 44);
+  const creditW = Math.max(210, Math.min(CONTENT_W, credit.length * 13 + 120));
+
+  let svg;
+  if (frameStyle === "FULL_VERTICAL") {
+    svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="topScrim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#001530" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#001530" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="botScrim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#001530" stop-opacity="0" />
+      <stop offset="100%" stop-color="#001530" stop-opacity="0.82" />
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="${W}" height="280" fill="url(#topScrim)" />
+  <rect x="0" y="1400" width="${W}" height="520" fill="url(#botScrim)" />
+
+  <rect x="${PAD_X}" y="96" rx="8" ry="8" width="276" height="48" fill="#001530" fill-opacity="0.78" />
+  <rect x="${PAD_X + 14}" y="108" width="6" height="24" fill="#e11d48" />
+  <text x="${PAD_X + 32}" y="129" font-family="'Newsreader','Georgia',serif" font-size="25" font-weight="800" fill="#ffffff" letter-spacing="1.5">KARTAWARTA</text>
+
+  <rect x="${PAD_X}" y="1502" rx="18" ry="18" width="${creditW}" height="38" fill="#000a1a" fill-opacity="0.75" />
+  <text x="${PAD_X + 18}" y="1528" font-family="'Work Sans','Helvetica',sans-serif" font-size="19" font-weight="600" fill="#e2e8f0">Sumber: ${escapeXml(credit)}</text>
+
+  <rect x="${PAD_X}" y="1560" width="6" height="32" fill="#e11d48" />
+  <text x="${PAD_X + 18}" y="1586" font-family="'Work Sans','Helvetica',sans-serif" font-size="22" font-weight="700" fill="#f8fafc">kartawarta.com</text>
+</svg>`;
+  } else {
+    const headlineLines = wrapText(headline || "Cuplikan Berita Terkini", 30, 3);
+    const headlineTspans = headlineLines
+      .map((line, i) => `<tspan x="${PAD_X}" dy="${i === 0 ? 0 : 54}">${escapeXml(line)}</tspan>`)
+      .join("");
+    const headlineY = headlineLines.length <= 2 ? 320 : 280;
+
+    svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <!-- Top brand pill -->
+  <rect x="${PAD_X}" y="96" rx="8" ry="8" width="278" height="48" fill="#001530" fill-opacity="0.82" />
+  <rect x="${PAD_X + 14}" y="108" width="6" height="24" fill="#e11d48" />
+  <text x="${PAD_X + 32}" y="129" font-family="'Newsreader','Georgia',serif" font-size="25" font-weight="800" fill="#ffffff" letter-spacing="1.5">KARTAWARTA</text>
+
+  <!-- Category kicker -->
+  <rect x="${PAD_X}" y="${headlineY - 76}" rx="7" ry="7" width="${badgeW}" height="42" fill="#b7102a" />
+  <circle cx="${PAD_X + 20}" cy="${headlineY - 55}" r="5" fill="#ffffff" />
+  <text x="${PAD_X + 36}" y="${headlineY - 47}" font-family="'Work Sans','Helvetica',sans-serif" font-size="19" font-weight="700" fill="#ffffff" letter-spacing="1.8">${escapeXml(cat)}</text>
+
+  <!-- Bold news headline above the video window -->
+  <text font-family="'Newsreader','Georgia',serif" font-size="45" font-weight="800" fill="#ffffff" letter-spacing="-0.4">
+    <tspan x="${PAD_X}" y="${headlineY}">${headlineTspans}</tspan>
+  </text>
+
+  <!-- Subtle frame borders around center 16:9 video window (y=520..1240 max) -->
+  <rect x="0" y="516" width="${W}" height="4" fill="#e11d48" />
+  <rect x="0" y="1128" width="${W}" height="4" fill="#e11d48" fill-opacity="0.85" />
+
+  <!-- Source credit pill & safe-zone footer (well above TikTok caption UI) -->
+  <rect x="${PAD_X}" y="1174" rx="18" ry="18" width="${creditW}" height="42" fill="#001530" fill-opacity="0.85" />
+  <text x="${PAD_X + 20}" y="1202" font-family="'Work Sans','Helvetica',sans-serif" font-size="20" font-weight="600" fill="#facc15">Sumber: ${escapeXml(credit)}</text>
+
+  <text x="${PAD_X}" y="1272" font-family="'Work Sans','Helvetica',sans-serif" font-size="23" font-weight="500" fill="#cbd5e1">Selengkapnya &amp; berita terbaru lainnya</text>
+  <rect x="${PAD_X}" y="1302" width="100" height="5" rx="2.5" fill="#e11d48" />
+
+  <rect x="0" y="1556" width="${W}" height="74" fill="#000a1a" fill-opacity="0.72" />
+  <rect x="${PAD_X}" y="1576" width="6" height="34" fill="#e11d48" />
+  <text x="${PAD_X + 20}" y="1602" font-family="'Newsreader','Georgia',serif" font-size="30" font-weight="800" fill="#ffffff" letter-spacing="1.2">KARTAWARTA</text>
+  <text x="${PAD_X + CONTENT_W}" y="1601" text-anchor="end" font-family="'Work Sans','Helvetica',sans-serif" font-size="20" font-weight="500" fill="#cbd5e1">kartawarta.com</text>
+</svg>`;
   }
+
+  await sharp(Buffer.from(svg)).png().toFile(outPath);
+}
+
+function encodeClipArgs({ input, startSec, durationSec, overlayPng, output, frameStyle }) {
+  const args = ["-y", "-ss", startSec.toFixed(3), "-t", durationSec.toFixed(3), "-i", input, "-i", overlayPng];
+
+  if (frameStyle === "FULL_VERTICAL") {
+    args.push(
+      "-filter_complex",
+      `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30[bg];[bg][1:v]overlay=0:0:format=auto,format=yuv420p[v]`,
+    );
+  } else {
+    // Live blurred background + sharp centered 16:9 video window (y=520, h=608) + crisp PNG overlay
+    args.push(
+      "-filter_complex",
+      `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=28:6,eq=brightness=-0.28:saturation=0.9,setsar=1,fps=30[bg];` +
+        `[0:v]scale=${W}:608:force_original_aspect_ratio=decrease,pad=${W}:608:(ow-iw)/2:(oh-ih)/2:color=#001530,setsar=1,fps=30[fg];` +
+        `[bg][fg]overlay=0:520[mid];[mid][1:v]overlay=0:0:format=auto,format=yuv420p[v]`,
+    );
+  }
+
   args.push(
-    "-r", "30",
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
-    "-c:a", "aac", "-b:a", "128k",
+    "-map", "[v]",
+    "-map", "0:a?",
+    "-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", "23",
+    "-pix_fmt", "yuv420p", "-r", "30", "-g", "60", "-threads", "2",
+    "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
     "-movflags", "+faststart",
     output,
   );
@@ -224,7 +384,13 @@ function cutArgs(input, startSec, durationSec, output, reframe) {
 }
 
 async function processJob(job) {
-  log(`job ${job.id} start: ${job.sourceUrl} (clips=${job.requestedClips})`);
+  const opts = await loadJobOpts(job.id);
+  const frameStyle = opts.frameStyle === "FULL_VERTICAL" ? "FULL_VERTICAL" : (job.reframe ? "NEWS_FRAME" : "FULL_VERTICAL");
+  const categoryLabel = opts.categoryLabel || "BERITA VIDEO";
+  const sourceCredit = opts.sourceCredit || opts.platformLabel || "Sumber Video";
+  const engine = job.engine === "DIRECT" ? "DIRECT" : "INHOUSE";
+
+  log(`job ${job.id} start [${engine}/${frameStyle}]: ${job.sourceUrl}`);
   const workDir = path.join(os.tmpdir(), "kartawarta-yt", job.id);
   await mkdir(workDir, { recursive: true });
   await mkdir(UPLOAD_DIR, { recursive: true });
@@ -233,68 +399,136 @@ async function processJob(job) {
   const resultContentIds = [];
 
   try {
-    // 1) DOWNLOAD
-    await setStage(job.id, "DOWNLOADING", 10);
+    // 1) DOWNLOAD (with `--` separator to prevent yt-dlp option injection)
+    await setStage(job.id, "DOWNLOADING", 12);
     const ytArgs = [
-      "-f", "best[ext=mp4]/bestvideo[ext=mp4]+bestaudio/best",
-      "--no-playlist", "--merge-output-format", "mp4",
+      "-f", "best[height<=1080][ext=mp4]/bestvideo[height<=1080][ext=mp4]+bestaudio/best[height<=1080]/best",
+      "--no-playlist",
+      "--merge-output-format", "mp4",
+      "--max-filesize", "350M",
     ];
-    // YouTube blocks datacenter IPs with a bot-check; a cookies file from a
-    // logged-in session is required to download. Set YTDLP_COOKIES to its path.
     if (process.env.YTDLP_COOKIES) ytArgs.push("--cookies", process.env.YTDLP_COOKIES);
-    ytArgs.push("-o", sourcePath, job.sourceUrl);
-    await run(YTDLP, ytArgs);
-    await stat(sourcePath); // throws if download produced nothing
+    ytArgs.push("-o", sourcePath, "--", job.sourceUrl);
+    await run(YTDLP, ytArgs, { timeoutMs: 10 * 60_000 });
+    await stat(sourcePath);
 
-    // 2) TRANSCRIBE
-    await setStage(job.id, "TRANSCRIBING", 35);
-    await run(FFMPEG, ["-y", "-i", sourcePath, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", audioPath]);
-    const dgKey = await getDeepgramKey();
-    const deepgramJson = await deepgramTranscribe(audioPath, dgKey);
-
-    // 3) SELECT (delegated to tested TS libs + callAI)
-    await setStage(job.id, "SELECTING", 60);
-    const clips = await selectClips(deepgramJson, job);
-    if (!clips.length) {
-      throw new Error("AI tidak menemukan potongan layak dari transkrip video ini.");
+    const totalDurSec = await probeDurationSec(sourcePath);
+    let baseTitle = (job.videoTitle || "").trim();
+    if (!baseTitle) {
+      baseTitle = (await fetchVideoTitle(job.sourceUrl)) || `Klip ${sourceCredit}`;
     }
 
-    // 4) CUT each clip → vertical mp4
-    await setStage(job.id, "CUTTING", 75);
+    // 2) DETERMINE WINDOWS (DIRECT fast trim OR INHOUSE Deepgram+AI)
+    let windows = [];
+    if (engine === "DIRECT") {
+      const startSec = Math.max(0, Math.min(totalDurSec - 1, Number(opts.startSec) || 0));
+      const requestedEnd = opts.endSec !== null && opts.endSec !== undefined ? Number(opts.endSec) : null;
+      const defaultLen = Math.max(5, Math.min(60, Number(job.targetLengthSec) || 30));
+      const endSec = requestedEnd && requestedEnd > startSec
+        ? Math.min(totalDurSec, requestedEnd)
+        : Math.min(totalDurSec, startSec + defaultLen);
+      const durationSec = Math.max(2, Math.min(90, endSec - startSec));
+      windows = [
+        {
+          startMs: Math.round(startSec * 1000),
+          durationMs: Math.round(durationSec * 1000),
+          hookCaption: baseTitle,
+        },
+      ];
+      await setStage(job.id, "CUTTING", 55);
+    } else {
+      await setStage(job.id, "TRANSCRIBING", 35);
+      await run(FFMPEG, ["-y", "-i", sourcePath, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", audioPath]);
+      const dgKey = await getDeepgramKey();
+      const deepgramJson = await deepgramTranscribe(audioPath, dgKey);
+
+      await setStage(job.id, "SELECTING", 60);
+      const clips = await selectClips(deepgramJson, job);
+      if (!clips.length) {
+        throw new Error("AI tidak menemukan potongan layak dari transkrip video ini.");
+      }
+      windows = clips;
+      await setStage(job.id, "CUTTING", 72);
+    }
+
+    // 3) CUT + FRAME each clip into Kartawarta 9:16 broadcast video
     const cut = [];
-    for (let i = 0; i < clips.length; i++) {
-      const c = clips[i];
-      const durationMs = Math.max(SLOT_MIN_MS, Math.min(SLOT_MAX_MS, c.durationMs));
-      const filename = `${Date.now()}-${randomBytes(6).toString("hex")}.mp4`;
-      const outPath = path.join(UPLOAD_DIR, filename);
+    for (let i = 0; i < windows.length; i++) {
+      const c = windows[i];
+      const startSec = Math.max(0, (c.startMs || 0) / 1000);
+      const durationSec = Math.max(2, Math.min(90, (c.durationMs || 30000) / 1000));
+      const headline = (c.hookCaption || baseTitle).slice(0, 140);
+      const slugId = `${Date.now()}-${randomBytes(5).toString("hex")}`;
+      const mp4Name = `clip-${slugId}.mp4`;
+      const jpgName = `clip-${slugId}.jpg`;
+      const outPath = path.join(UPLOAD_DIR, mp4Name);
+      const thumbPath = path.join(UPLOAD_DIR, jpgName);
+      const ovPngPath = path.join(workDir, `ov-${i}.png`);
+
+      await buildClipOverlayPng(ovPngPath, {
+        headline,
+        category: categoryLabel,
+        sourceCredit,
+        frameStyle,
+      });
+
       await run(
         FFMPEG,
-        cutArgs(sourcePath, c.startMs / 1000, durationMs / 1000, outPath, job.reframe),
+        encodeClipArgs({
+          input: sourcePath,
+          startSec,
+          durationSec,
+          overlayPng: ovPngPath,
+          output: outPath,
+          frameStyle,
+        }),
         { timeoutMs: 10 * 60_000 },
       );
+
       const st = await stat(outPath).catch(() => null);
-      if (!st || st.size === 0) continue; // skip a clip that failed to encode
-      cut.push({ ...c, url: `/uploads/tiktok-media/${filename}`, filename, durationMs, size: st.size });
+      if (!st || st.size === 0) continue;
+
+      // Extract cover frame
+      await run(
+        FFMPEG,
+        ["-y", "-ss", Math.min(1, durationSec / 2).toFixed(2), "-i", outPath, "-frames:v", "1", thumbPath],
+        { timeoutMs: 30_000 },
+      ).catch(() => {});
+
+      cut.push({
+        url: `/uploads/tiktok-videos/${mp4Name}`,
+        thumbUrl: `/uploads/tiktok-videos/${jpgName}`,
+        filename: mp4Name,
+        durationMs: Math.round(durationSec * 1000),
+        durationSec: Math.round(durationSec),
+        size: st.size,
+        headline,
+      });
     }
+
     if (!cut.length) throw new Error("Semua potongan gagal di-encode oleh FFmpeg.");
 
-    // 5) CREATE DRAFT TiktokContents (one standalone short per clip)
-    await setStage(job.id, "CREATING_CONTENTS", 90);
-    const baseTitle = (job.videoTitle || "Klip YouTube").slice(0, 120);
+    // 4) CREATE READY TiktokContents (with outputUrl so preview & publish work immediately!)
+    await setStage(job.id, "CREATING_CONTENTS", 92);
     for (let i = 0; i < cut.length; i++) {
       const c = cut[i];
+      const titleSuffix = cut.length > 1 ? ` — Klip ${i + 1}` : "";
+      const caption = `${c.headline}\n\nSumber: ${sourceCredit}\nSelengkapnya di kartawarta.com`;
       const content = await prisma.tiktokContent.create({
         data: {
-          title: `${baseTitle} — Klip ${i + 1}`,
-          caption: c.hookCaption || null,
-          hashtags: "",
+          title: `${baseTitle.slice(0, 120)}${titleSuffix}`,
+          caption,
+          hashtags: "kartawarta,beritaterkini,infobandung,fyp",
           aspectRatio: "PORTRAIT_9_16",
-          status: "DRAFT",
+          outputUrl: c.url,
+          thumbnailUrl: c.thumbUrl,
+          duration: c.durationSec,
+          status: "READY",
           accountId: job.accountId || null,
           sourceVideoUrl: job.sourceUrl,
           sourceClipJobId: job.id,
           createdById: job.requestedById,
-          createdByName: job.requestedByName || "youtube-clipper",
+          createdByName: job.requestedByName || "video-clipper",
           slots: {
             create: {
               order: 0,
@@ -302,10 +536,10 @@ async function processJob(job) {
               url: c.url,
               filename: c.filename,
               mimeType: "video/mp4",
-              durationMs: c.durationMs,
+              durationMs: Math.min(30000, Math.max(500, c.durationMs)),
               trimStartMs: 0,
               trimEndMs: null,
-              caption: c.hookCaption || null,
+              caption: c.headline,
               size: c.size,
             },
           },
@@ -321,29 +555,35 @@ async function processJob(job) {
         status: "SUCCEEDED",
         stage: "CREATING_CONTENTS",
         progress: 100,
+        videoTitle: baseTitle.slice(0, 280),
         resultContentIds,
         clipCount: resultContentIds.length,
         finishedAt: new Date(),
         errorMessage: null,
       },
     });
-    log(`job ${job.id} done: ${resultContentIds.length} DRAFT contents`);
+    log(`job ${job.id} done: ${resultContentIds.length} READY contents`);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    log(`job ${job.id} FAILED: ${msg}`);
+    const rawMsg = e instanceof Error ? e.message : String(e);
+    const friendly =
+      /Sign in to confirm|bot|cookies/i.test(rawMsg)
+        ? `${rawMsg.slice(0, 300)} — Tips: YouTube terkadang memblokir IP VPS; set YTDLP_COOKIES atau gunakan link TikTok/IG/X/MP4 langsung.`
+        : rawMsg;
+    log(`job ${job.id} FAILED: ${friendly}`);
     await prisma.youtubeClipJob
       .update({
         where: { id: job.id },
         data: {
           status: "FAILED",
-          errorMessage: msg.slice(0, 1000),
-          resultContentIds, // keep any that were created before failure
+          errorMessage: friendly.slice(0, 1000),
+          resultContentIds,
           clipCount: resultContentIds.length,
           finishedAt: new Date(),
         },
       })
       .catch(() => {});
   } finally {
+    await prisma.systemSetting.deleteMany({ where: { key: `yt_clip_opts_${job.id}` } }).catch(() => {});
     await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
 }

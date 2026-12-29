@@ -14,7 +14,6 @@ import {
   AlertCircle,
   Inbox,
   Sparkles,
-  Youtube,
   X,
   Loader2,
   Scissors,
@@ -154,8 +153,8 @@ export default function TiktokListPage() {
             onClick={() => setYtOpen(true)}
             className="btn-secondary flex items-center gap-1.5 text-sm"
           >
-            <Youtube size={16} className="text-red-600" />
-            Import YouTube
+            <Scissors size={15} className="text-red-600" />
+            Clipper Video / Link
           </button>
           <Link href="/panel/tiktok/baru?mode=article" className="btn-primary flex items-center gap-1.5 text-sm">
             <Sparkles size={14} />
@@ -356,14 +355,30 @@ function YoutubeImportModal({
   onDone: () => void;
 }) {
   const [url, setUrl] = useState("");
-  const [clips, setClips] = useState(5);
+  const [mode, setMode] = useState<"DIRECT" | "INHOUSE">("DIRECT");
+  const [frameStyle, setFrameStyle] = useState<"NEWS_FRAME" | "FULL_VERTICAL">("NEWS_FRAME");
+  const [startSec, setStartSec] = useState(0);
   const [targetLength, setTargetLength] = useState(30);
-  const [reframe, setReframe] = useState(true);
+  const [clips, setClips] = useState(3);
+  const [headline, setHeadline] = useState("");
+  const [categoryLabel, setCategoryLabel] = useState("BERITA VIDEO");
+  const [sourceCredit, setSourceCredit] = useState("");
   const [rightsBasis, setRightsBasis] = useState("");
+  const [deepgramReady, setDeepgramReady] = useState<boolean | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [jobId, setJobId] = useState<string | null>(null);
   const [job, setJob] = useState<YtJobStatus | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    fetch("/api/tiktok/youtube/status")
+      .then((r) => r.json())
+      .then((j) => {
+        if (j?.success) setDeepgramReady(Boolean(j.data?.deepgramConfigured));
+      })
+      .catch(() => {});
+  }, [open]);
 
   useEffect(() => {
     if (!jobId) return;
@@ -386,7 +401,7 @@ function YoutubeImportModal({
     };
     const id = setInterval(async () => {
       if (await poll()) clearInterval(id);
-    }, 4000);
+    }, 3500);
     poll();
     return () => {
       active = false;
@@ -396,31 +411,57 @@ function YoutubeImportModal({
 
   if (!open) return null;
 
+  const detectedLabel = (() => {
+    const u = url.toLowerCase();
+    if (!u.trim()) return "";
+    if (u.includes("youtube.com/shorts")) return "YouTube Shorts";
+    if (u.includes("youtube.com") || u.includes("youtu.be")) return "YouTube";
+    if (u.includes("tiktok.com")) return "TikTok";
+    if (u.includes("instagram.com")) return "Instagram";
+    if (u.includes("facebook.com") || u.includes("fb.watch")) return "Facebook Video";
+    if (u.includes("x.com") || u.includes("twitter.com")) return "X / Twitter";
+    if (u.includes("vimeo.com")) return "Vimeo";
+    if (/\.(mp4|webm|mov)/.test(u)) return "MP4 Langsung";
+    return "Link Video Web";
+  })();
+
   const submit = async () => {
     if (!url.trim()) {
-      setError("Tempel URL video YouTube dulu.");
+      setError("Tempel tautan video terlebih dahulu.");
       return;
     }
     setError("");
     setSubmitting(true);
     try {
+      const payload: Record<string, unknown> = {
+        url: url.trim(),
+        mode,
+        frameStyle,
+        reframe: true,
+        targetLengthSec: targetLength,
+        categoryLabel: categoryLabel.trim() || "BERITA VIDEO",
+        sourceCredit: sourceCredit.trim() || null,
+        videoTitle: headline.trim() || null,
+        rightsBasis: rightsBasis.trim() || null,
+      };
+      if (mode === "DIRECT") {
+        payload.startSec = Math.max(0, startSec);
+        payload.endSec = Math.max(0, startSec) + Math.max(5, Math.min(60, targetLength));
+      } else {
+        payload.clips = clips;
+      }
+
       const res = await fetch("/api/tiktok/youtube/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          url: url.trim(),
-          clips,
-          targetLengthSec: targetLength,
-          reframe,
-          rightsBasis: rightsBasis.trim() || null,
-        }),
+        body: JSON.stringify(payload),
       });
       const j = await res.json();
-      if (!res.ok || !j.success) throw new Error(j.error || "Gagal memulai import");
+      if (!res.ok || !j.success) throw new Error(j.error || "Gagal memulai clipper");
       setJobId(j.data.jobId);
       setJob({ status: "QUEUED", stage: null, progress: 0, resultContentIds: [], contents: [] });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal memulai import");
+      setError(e instanceof Error ? e.message : "Gagal memulai clipper");
     } finally {
       setSubmitting(false);
     }
@@ -433,6 +474,8 @@ function YoutubeImportModal({
   const close = () => {
     reset();
     setUrl("");
+    setHeadline("");
+    setSourceCredit("");
     setError("");
     onClose();
   };
@@ -441,78 +484,213 @@ function YoutubeImportModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-2xl">
-        <div className="flex items-center justify-between border-b border-border p-4">
+      <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-lg border border-stone-200 bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-stone-200/80 p-4">
           <h3 className="flex items-center gap-2 text-base font-bold text-txt-primary">
-            <Youtube size={18} className="text-red-600" />
-            Import & Auto-Clip dari YouTube
+            <Scissors size={18} className="text-red-600" />
+            Clipper Video Multi-Link → TikTok 9:16
           </h3>
-          <button onClick={close} className="rounded-lg p-1 text-txt-muted hover:bg-surface-secondary">
+          <button onClick={close} className="rounded-lg p-1 text-txt-muted hover:bg-stone-100">
             <X size={18} />
           </button>
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
-          <div className="flex items-start gap-2 rounded-md border border-yellow-200 bg-yellow-50 p-3 text-[11px] text-yellow-800">
+          <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900">
             <AlertCircle size={14} className="mt-0.5 shrink-0" />
             <span>
-              Semua klip dibuat sebagai <strong>DRAFT</strong> untuk ditinjau editor sebelum tayang.
-              Pastikan kamu punya hak atas video (konten sendiri / berlisensi / kutipan wajar dengan
-              atribusi) — tanggung jawab hak cipta ada di redaksi.
+              Mendukung <strong>YouTube, Shorts, TikTok, Instagram, Facebook, X, Vimeo &amp; link MP4</strong>.
+              Setiap klip otomatis mencantumkan label <strong>Sumber:</strong> dan tersimpan sebagai siap preview sebelum tayang.
             </span>
           </div>
 
           {error && (
-            <div className="rounded-md border border-red-200 bg-red-50 p-2 text-sm text-red-700">{error}</div>
+            <div className="rounded-md border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">{error}</div>
           )}
 
           {!jobId && (
             <>
+              {/* Mode selector */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMode("DIRECT")}
+                  className={`rounded-lg border p-2.5 text-left transition ${
+                    mode === "DIRECT"
+                      ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+                      : "border-stone-200 hover:bg-stone-50"
+                  }`}
+                >
+                  <p className="text-xs font-bold text-txt-primary">Potong Cepat &amp; Frame Berita</p>
+                  <p className="text-[10px] text-txt-muted mt-0.5">Langsung jalan • Tanpa Deepgram</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode("INHOUSE")}
+                  className={`rounded-lg border p-2.5 text-left transition ${
+                    mode === "INHOUSE"
+                      ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+                      : "border-stone-200 hover:bg-stone-50"
+                  }`}
+                >
+                  <p className="text-xs font-bold text-txt-primary flex items-center gap-1">
+                    AI Auto-Clip Multi
+                    {deepgramReady === false && (
+                      <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] text-amber-800">Butuh Key</span>
+                    )}
+                  </p>
+                  <p className="text-[10px] text-txt-muted mt-0.5">
+                    {deepgramReady ? "Deepgram siap • pilih otomatis" : "Perlu DEEPGRAM_API_KEY di VPS"}
+                  </p>
+                </button>
+              </div>
+
+              {/* URL */}
               <div>
-                <label className="mb-1 block text-xs font-medium text-txt-primary">URL Video YouTube</label>
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="text-xs font-semibold text-txt-secondary">Link Video Sumber</label>
+                  {detectedLabel && (
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                      {detectedLabel}
+                    </span>
+                  )}
+                </div>
                 <input
                   type="url"
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
-                  placeholder="https://www.youtube.com/watch?v=..."
+                  placeholder="https://www.youtube.com/watch?v=... atau link IG/TikTok/X/MP4"
                   className="input w-full text-sm"
                 />
               </div>
+
+              {/* Frame style */}
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-txt-secondary">Gaya Frame TikTok 9:16</label>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setFrameStyle("NEWS_FRAME")}
+                    className={`rounded-md border px-3 py-2 text-left transition ${
+                      frameStyle === "NEWS_FRAME"
+                        ? "border-primary bg-primary/5 text-primary font-semibold"
+                        : "border-stone-200 text-txt-secondary hover:bg-stone-50"
+                    }`}
+                  >
+                    News Frame (Blur + Headline)
+                    <span className="block text-[10px] font-normal text-txt-muted">Ideal untuk video 16:9 / berita</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFrameStyle("FULL_VERTICAL")}
+                    className={`rounded-md border px-3 py-2 text-left transition ${
+                      frameStyle === "FULL_VERTICAL"
+                        ? "border-primary bg-primary/5 text-primary font-semibold"
+                        : "border-stone-200 text-txt-secondary hover:bg-stone-50"
+                    }`}
+                  >
+                    Full Vertikal (Crop 9:16)
+                    <span className="block text-[10px] font-normal text-txt-muted">Ideal untuk Shorts / Reels</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Timing controls */}
+              {mode === "DIRECT" ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-txt-secondary">Mulai detik ke-</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={36000}
+                      value={startSec}
+                      onChange={(e) => setStartSec(Math.max(0, parseInt(e.target.value) || 0))}
+                      className="input w-full text-sm tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-txt-secondary">Durasi klip (detik)</label>
+                    <input
+                      type="number"
+                      min={5}
+                      max={60}
+                      value={targetLength}
+                      onChange={(e) => setTargetLength(Math.max(5, Math.min(60, parseInt(e.target.value) || 30)))}
+                      className="input w-full text-sm tabular-nums"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-txt-secondary">Jumlah klip</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={clips}
+                      onChange={(e) => setClips(Math.max(1, Math.min(20, parseInt(e.target.value) || 1)))}
+                      className="input w-full text-sm tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-txt-secondary">Target/klip (detik)</label>
+                    <input
+                      type="number"
+                      min={5}
+                      max={60}
+                      value={targetLength}
+                      onChange={(e) => setTargetLength(Math.max(5, Math.min(60, parseInt(e.target.value) || 30)))}
+                      className="input w-full text-sm tabular-nums"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Branding metadata */}
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-txt-primary">Jumlah klip</label>
+                <div className="col-span-2">
+                  <label className="mb-1 block text-xs font-medium text-txt-secondary">
+                    Headline di Frame Video (opsional — otomatis dari judul video)
+                  </label>
                   <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    value={clips}
-                    onChange={(e) => setClips(Math.max(1, Math.min(20, parseInt(e.target.value) || 1)))}
+                    type="text"
+                    value={headline}
+                    onChange={(e) => setHeadline(e.target.value)}
+                    placeholder="Kosongkan untuk ambil judul asli video"
                     className="input w-full text-sm"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-txt-primary">Panjang/klip (detik)</label>
+                  <label className="mb-1 block text-xs font-medium text-txt-secondary">Label Kategori</label>
                   <input
-                    type="number"
-                    min={5}
-                    max={60}
-                    value={targetLength}
-                    onChange={(e) => setTargetLength(Math.max(5, Math.min(60, parseInt(e.target.value) || 30)))}
+                    type="text"
+                    value={categoryLabel}
+                    onChange={(e) => setCategoryLabel(e.target.value)}
+                    placeholder="BERITA VIDEO"
+                    className="input w-full text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-txt-secondary">Kredit Sumber (Sumber: ...)</label>
+                  <input
+                    type="text"
+                    value={sourceCredit}
+                    onChange={(e) => setSourceCredit(e.target.value)}
+                    placeholder={detectedLabel || "mis. Humas Pemkot / Antara"}
                     className="input w-full text-sm"
                   />
                 </div>
               </div>
-              <label className="flex items-center gap-2 text-xs text-txt-primary">
-                <input type="checkbox" checked={reframe} onChange={(e) => setReframe(e.target.checked)} />
-                Reframe ke vertikal 9:16 (disarankan untuk TikTok)
-              </label>
+
               <div>
-                <label className="mb-1 block text-xs font-medium text-txt-primary">Dasar hak (opsional, untuk audit)</label>
+                <label className="mb-1 block text-xs font-medium text-txt-secondary">Dasar hak (opsional, untuk audit redaksi)</label>
                 <input
                   type="text"
                   value={rightsBasis}
                   onChange={(e) => setRightsBasis(e.target.value)}
-                  placeholder="mis. channel sendiri / lisensi Antara / kutipan wajar"
+                  placeholder="mis. kanal resmi / rilis pers / kutipan wajar"
                   className="input w-full text-sm"
                 />
               </div>
@@ -525,33 +703,32 @@ function YoutubeImportModal({
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 text-sm font-medium text-txt-primary">
                     <Loader2 size={14} className="animate-spin text-primary" />
-                    {job.stage ? YT_STAGE_LABEL[job.stage] || job.stage : "Menunggu antrean…"}
+                    {job.stage ? YT_STAGE_LABEL[job.stage] || job.stage : "Menunggu antrean worker…"}
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-lg bg-surface-secondary">
+                  <div className="h-2 w-full overflow-hidden rounded-lg bg-stone-100">
                     <div className="h-full bg-primary transition-all" style={{ width: `${job.progress}%` }} />
                   </div>
                   <p className="text-[11px] text-txt-muted">
-                    Proses berjalan di server (unduh + transkripsi + AI + potong). Boleh ditutup — hasil
-                    muncul di daftar konten saat selesai.
+                    Sedang mengunduh, memotong, &amp; membungkus frame berita 9:16 di server. Boleh ditutup — hasil otomatis muncul di daftar konten.
                   </p>
                 </div>
               )}
 
               {job.status === "SUCCEEDED" && (
                 <div className="space-y-2">
-                  <p className="flex items-center gap-1.5 text-sm font-semibold text-primary">
-                    <Scissors size={14} /> {job.contents.length} klip DRAFT dibuat
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-700">
+                    <Scissors size={14} /> {job.contents.length} klip siap preview!
                   </p>
-                  <ul className="space-y-1">
+                  <ul className="space-y-1.5">
                     {job.contents.map((c) => (
                       <li key={c.id}>
                         <Link
                           href={`/panel/tiktok/${c.id}`}
-                          className="flex items-center justify-between rounded-md border border-border bg-surface-container-low px-3 py-2 text-xs hover:border-primary/40"
+                          className="flex items-center justify-between rounded-md border border-stone-200 bg-[#faf9f6] px-3 py-2 text-xs hover:border-primary/40"
                         >
-                          <span className="truncate text-txt-primary">{c.title}</span>
-                          <span className="ml-2 flex shrink-0 items-center gap-1 text-primary">
-                            Buka <ExternalLink size={11} />
+                          <span className="truncate font-medium text-txt-primary">{c.title}</span>
+                          <span className="ml-2 flex shrink-0 items-center gap-1 font-semibold text-primary">
+                            Preview &amp; Publish <ExternalLink size={11} />
                           </span>
                         </Link>
                       </li>
@@ -561,15 +738,15 @@ function YoutubeImportModal({
               )}
 
               {job.status === "FAILED" && (
-                <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                  Gagal: {job.errorMessage || "kesalahan tidak diketahui"}
+                <div className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                  <strong>Gagal:</strong> {job.errorMessage || "kesalahan tidak diketahui"}
                 </div>
               )}
             </div>
           )}
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-border p-4">
+        <div className="flex justify-end gap-2 border-t border-stone-200/80 p-4">
           {!jobId && (
             <>
               <button onClick={close} className="btn-ghost text-sm" disabled={submitting}>
@@ -577,18 +754,18 @@ function YoutubeImportModal({
               </button>
               <button
                 onClick={submit}
-                disabled={submitting}
+                disabled={submitting || (mode === "INHOUSE" && deepgramReady === false)}
                 className="btn-primary flex items-center gap-1.5 text-sm disabled:opacity-50"
               >
                 {submitting ? <Loader2 size={14} className="animate-spin" /> : <Scissors size={14} />}
-                Mulai Auto-Clip
+                {mode === "DIRECT" ? "Ambil & Buat Klip 9:16" : "Mulai AI Auto-Clip"}
               </button>
             </>
           )}
           {jobId && job?.status === "SUCCEEDED" && (
             <>
               <button onClick={reset} className="btn-secondary text-sm">
-                Import lagi
+                Clip video lain
               </button>
               <button onClick={close} className="btn-primary text-sm">
                 Selesai
