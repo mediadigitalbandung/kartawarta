@@ -21,6 +21,16 @@ export const PRODUCT_CATEGORIES = [
   "Lainnya",
 ] as const;
 
+export interface ProductKnowledgeSource {
+  id: string;
+  kind: "PDF" | "DOCX" | "WEBSITE" | "TEXT";
+  title: string;
+  sourceUrl?: string | null;
+  extractedText: string;
+  charCount: number;
+  addedAt: string;
+}
+
 export interface ProductItem {
   id: string;
   slug: string;
@@ -40,6 +50,7 @@ export interface ProductItem {
   lastArticleDate?: string | null; // YYYY-MM-DD WIB
   lastArticleSlug?: string | null;
   articleCount?: number;
+  knowledgeSources?: ProductKnowledgeSource[];
   order: number;
   clicks: number;
   createdAt: string;

@@ -202,6 +202,28 @@ export async function generateDailyArticleForProduct(
     '{"title":"...","excerpt":"...","seoTitle":"... (maks 65 karakter)","seoDescription":"... (maks 155 karakter)","contentHtml":"<p>...</p>"}',
   ].join("\n");
 
+  // Build compact Product Knowledge dossier (capped at 14,000 chars total)
+  const sources = Array.isArray(product.knowledgeSources) ? product.knowledgeSources : [];
+  let knowledgeBlock = "";
+  if (sources.length > 0) {
+    let budget = 14000;
+    const chunks: string[] = [];
+    for (const s of sources) {
+      if (budget <= 200) break;
+      const snippet = (s.extractedText || "").slice(0, budget).trim();
+      if (!snippet) continue;
+      chunks.push(`[${s.kind}] ${s.title}${s.sourceUrl ? ` (${s.sourceUrl})` : ""}:\n${snippet}`);
+      budget -= snippet.length;
+    }
+    if (chunks.length > 0) {
+      knowledgeBlock = [
+        "",
+        "SUMBER PRODUCT KNOWLEDGE RESMI (jadikan rujukan fakta utama; jangan mengarang spesifikasi di luar ini):",
+        chunks.join("\n\n---\n\n"),
+      ].join("\n");
+    }
+  }
+
   const userPrompt = [
     `Sudut pandang hari ini: ${angle.label}`,
     `Instruksi sudut pandang: ${angle.instruction}`,
@@ -215,6 +237,7 @@ export async function generateDailyArticleForProduct(
     `- Harga: ${priceText}`,
     `- Deskripsi dari pemilik: ${product.description || "Produk unggulan usaha lokal."}`,
     `- URL Halaman Produk: ${productUrl}`,
+    knowledgeBlock,
   ].join("\n");
 
   const aiRes = await callAI({
