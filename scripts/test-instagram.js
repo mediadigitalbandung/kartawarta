@@ -1,7 +1,38 @@
+const crypto = require("crypto");
 const { PrismaClient } = require("@prisma/client");
 const prisma = new PrismaClient();
 
 const GRAPH_BASE = "https://graph.facebook.com/v21.0";
+
+function decryptSecret(stored) {
+  if (!stored || !stored.startsWith("v1:")) return stored;
+  const rawKey = process.env.SETTINGS_ENCRYPTION_KEY;
+  if (!rawKey) {
+    throw new Error(
+      "Token Instagram terenkripsi (v1:), tetapi SETTINGS_ENCRYPTION_KEY belum diatur di environment."
+    );
+  }
+  const key = Buffer.from(rawKey, "base64");
+  if (key.length !== 32) {
+    throw new Error("SETTINGS_ENCRYPTION_KEY harus berukuran 32 byte (base64).");
+  }
+  const parts = stored.split(":");
+  if (parts.length !== 4) {
+    throw new Error("Format token terenkripsi tidak valid.");
+  }
+  const [, ivB64, ctB64, tagB64] = parts;
+  const decipher = crypto.createDecipheriv(
+    "aes-256-gcm",
+    key,
+    Buffer.from(ivB64, "base64"),
+    { authTagLength: 16 }
+  );
+  decipher.setAuthTag(Buffer.from(tagB64, "base64"));
+  return Buffer.concat([
+    decipher.update(Buffer.from(ctB64, "base64")),
+    decipher.final(),
+  ]).toString("utf8");
+}
 
 function mapErrorCode(code) {
   switch (code) {
@@ -54,7 +85,8 @@ async function main() {
     process.exit(1);
   }
 
-  const { accessToken, igUserId, enabled } = igSettings;
+  const accessToken = decryptSecret(igSettings.accessToken);
+  const { igUserId, enabled } = igSettings;
   console.log(`✅ Konfigurasi database ditemukan:`);
   console.log(`   - Status Integrasi: ${enabled ? "AKTIF (Enabled)" : "NON-AKTIF (Disabled)"}`);
   console.log(`   - IG User ID:       ${igUserId}`);

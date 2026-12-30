@@ -1,9 +1,6 @@
 /**
- * GET  /api/social/settings  — return { global, instagram, facebook } singletons.
- * PUT  /api/social/settings  — body { scope: "global"|"instagram"|"facebook", data: {...} }
-/**
- * GET  /api/social/settings  — return { global, instagram, facebook } singletons.
- * PUT  /api/social/settings  — body { scope: "global"|"instagram"|"facebook", data: {...} }
+ * GET  /api/social/settings  — return { global, instagram, facebook, threads, telegram, antiBan, usage }.
+ * PUT  /api/social/settings  — body { scope, data: {...} }
  * Auth: SUPER_ADMIN
  *
  * Access tokens are returned masked on GET.
@@ -27,6 +24,12 @@ import {
   type AntiBanSettings,
 } from "@/lib/social/anti-ban";
 import { encryptSecret } from "@/lib/crypto-secrets";
+import {
+  exchangeMetaLongLivedToken,
+  getMetaAppAccessToken,
+  inspectMetaToken,
+  shouldAutoExchangeMetaUserToken,
+} from "@/lib/social/meta-token";
 
 export const dynamic = "force-dynamic";
 
@@ -45,24 +48,34 @@ function isNewTokenValue(token: string | null | undefined): token is string {
   );
 }
 
-const GRAPH_BASE = "https://graph.facebook.com/v21.0";
+async function resolveMetaAccessToken(
+  rawToken: string,
+): Promise<{ token: string; expiresAt: Date | null }> {
+  const appAccessToken = getMetaAppAccessToken();
+  const checked = await inspectMetaToken(rawToken, { appAccessToken });
 
-async function getMetaTokenExpiry(token: string): Promise<Date | null> {
-  try {
-    const url = `${GRAPH_BASE}/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(token)}`;
-    const res = await fetch(url, { method: "GET", signal: AbortSignal.timeout(10000) });
-    if (!res.ok) {
-      console.warn(`[getMetaTokenExpiry] debug_token API returned HTTP ${res.status}`);
-      return null;
-    }
-    const json = await res.json();
-    const expiresAtUnix = json?.data?.expires_at ?? 0;
-    if (expiresAtUnix === 0) return null; // Never expires
-    return new Date(expiresAtUnix * 1000);
-  } catch (e) {
-    console.error("[getMetaTokenExpiry] Error debugging token:", e);
-    return null;
+  if (checked.isExpiredOrInvalid) {
+    const detail = checked.error ? ` (${checked.error})` : "";
+    throw new ApiError(
+      `Access token Meta tidak valid atau sudah kedaluwarsa (code 190)${detail}. Generate ulang token dari Meta Developers.`,
+      400,
+    );
   }
+
+  let finalToken = rawToken;
+  let expiresAt = checked.expiresAt;
+
+  if (appAccessToken && shouldAutoExchangeMetaUserToken(checked)) {
+    const exchanged = await exchangeMetaLongLivedToken(rawToken);
+    if (exchanged.ok && exchanged.accessToken) {
+      finalToken = exchanged.accessToken;
+      expiresAt = exchanged.expiresAt ?? expiresAt;
+    } else if (exchanged.error) {
+      console.warn("[social/settings] Auto-exchange short-lived token failed:", exchanged.error);
+    }
+  }
+
+  return { token: finalToken, expiresAt };
 }
 
 export async function GET() {
@@ -188,7 +201,10 @@ const putSchema = z.object({
 
 async function prepareMetaUpdate<
   T extends { accessToken?: string | null; tokenExpiresAt?: string | null },
->(data: T): Promise<Omit<T, "accessToken" | "tokenExpiresAt"> & { accessToken?: string | null; tokenExpiresAt?: Date | null }> {
+>(
+  data: T,
+  platform: "instagram" | "facebook" | "threads",
+): Promise<Omit<T, "accessToken" | "tokenExpiresAt"> & { accessToken?: string | null; tokenExpiresAt?: Date | null }> {
   const { accessToken, tokenExpiresAt, ...rest } = data;
   const prepared: Omit<T, "accessToken" | "tokenExpiresAt"> & {
     accessToken?: string | null;
@@ -199,10 +215,19 @@ async function prepareMetaUpdate<
     prepared.accessToken = null;
     prepared.tokenExpiresAt = tokenExpiresAt ? new Date(tokenExpiresAt) : null;
   } else if (isNewTokenValue(accessToken)) {
-    prepared.accessToken = encryptSecret(accessToken);
-    prepared.tokenExpiresAt = tokenExpiresAt
-      ? new Date(tokenExpiresAt)
-      : await getMetaTokenExpiry(accessToken);
+    if (platform === "threads") {
+      // Threads tokens use graph.threads.net, not graph.facebook.com/debug_token.
+      prepared.accessToken = encryptSecret(accessToken);
+      if (tokenExpiresAt !== undefined) {
+        prepared.tokenExpiresAt = tokenExpiresAt ? new Date(tokenExpiresAt) : null;
+      }
+    } else {
+      const resolved = await resolveMetaAccessToken(accessToken);
+      prepared.accessToken = encryptSecret(resolved.token);
+      prepared.tokenExpiresAt = tokenExpiresAt
+        ? new Date(tokenExpiresAt)
+        : resolved.expiresAt;
+    }
   } else if (tokenExpiresAt !== undefined) {
     prepared.tokenExpiresAt = tokenExpiresAt ? new Date(tokenExpiresAt) : null;
   }
@@ -226,7 +251,7 @@ export async function PUT(req: NextRequest) {
       });
     } else if (parsed.scope === "instagram") {
       const data = instagramSchema.parse(parsed.data);
-      const prepared = await prepareMetaUpdate(data);
+      const prepared = await prepareMetaUpdate(data, "instagram");
       const row = await prisma.instagramSettings.upsert({
         where: { id: "global" },
         update: prepared,
@@ -239,7 +264,7 @@ export async function PUT(req: NextRequest) {
       };
     } else if (parsed.scope === "facebook") {
       const data = facebookSchema.parse(parsed.data);
-      const prepared = await prepareMetaUpdate(data);
+      const prepared = await prepareMetaUpdate(data, "facebook");
       const row = await prisma.facebookSettings.upsert({
         where: { id: "global" },
         update: prepared,
@@ -252,7 +277,7 @@ export async function PUT(req: NextRequest) {
       };
     } else if (parsed.scope === "threads") {
       const data = threadsSchema.parse(parsed.data);
-      const prepared = await prepareMetaUpdate(data);
+      const prepared = await prepareMetaUpdate(data, "threads");
       const row = await prisma.threadsSettings.upsert({
         where: { id: "global" },
         update: prepared,

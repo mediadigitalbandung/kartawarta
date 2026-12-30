@@ -2,14 +2,22 @@ import { NextRequest } from "next/server";
 import { requireRole, successResponse, errorResponse } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret } from "@/lib/crypto-secrets";
+import {
+  exchangeMetaLongLivedToken,
+  getMetaAppAccessToken,
+  inspectMetaToken,
+  shouldAutoExchangeMetaUserToken,
+} from "@/lib/social/meta-token";
 
 export const dynamic = "force-dynamic";
+
+const GRAPH_BASE = "https://graph.facebook.com/v21.0";
 
 export async function POST(req: NextRequest) {
   try {
     await requireRole(["SUPER_ADMIN"]);
     const body = await req.json().catch(() => ({}));
-    let token = body.accessToken;
+    let token: string | null = typeof body.accessToken === "string" ? body.accessToken.trim() : null;
 
     // If no token is provided, or if it is empty/placeholder, read the saved token from DB
     if (!token || token === "(tidak berubah)" || token.includes("...")) {
@@ -26,44 +34,57 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Exchange short-lived token for long-lived token if App ID & Secret are available
-    const appId = process.env.META_APP_ID;
-    const appSecret = process.env.META_APP_SECRET;
+    const appAccessToken = getMetaAppAccessToken();
+    const inspection = await inspectMetaToken(token, { appAccessToken });
 
-    if (appId && appSecret && token !== "(tidak berubah)" && !token.includes("...")) {
-      try {
-        console.log("[scan-accounts] Found META_APP_ID and META_APP_SECRET. Exchanging token for a long-lived one...");
-        const EXCHANGE_URL = `https://graph.facebook.com/v21.0/oauth/access_token?grant_type=fb_exchange_token&client_id=${appId}&client_secret=${appSecret}&fb_exchange_token=${encodeURIComponent(token)}`;
-        const exchangeRes = await fetch(EXCHANGE_URL);
-        const exchangeData = await exchangeRes.json();
-        if (exchangeData.access_token) {
-          token = exchangeData.access_token;
-          console.log("[scan-accounts] Successfully exchanged for long-lived User Access Token.");
-        } else if (exchangeData.error) {
-          console.warn("[scan-accounts] Token exchange returned error from Meta:", exchangeData.error);
-        } else {
-          console.warn("[scan-accounts] Token exchange response did not contain access_token:", exchangeData);
-        }
-      } catch (exchangeErr) {
-        console.error("[scan-accounts] Token exchange failed:", exchangeErr);
+    if (inspection.isExpiredOrInvalid) {
+      const detail = inspection.error ? ` (${inspection.error})` : "";
+      return successResponse({
+        success: false,
+        errorCode: 190,
+        error: `Access token Meta sudah kedaluwarsa atau tidak valid (code 190)${detail}. Generate ulang token baru di Meta Graph API Explorer lalu tempelkan di kolom Access Token.`,
+      });
+    }
+
+    // Exchange short-lived USER token for a 60-day long-lived token so
+    // /me/accounts returns never-expiring Page Access Tokens.
+    let exchangedToLongLived = false;
+    if (appAccessToken && shouldAutoExchangeMetaUserToken(inspection)) {
+      const exchanged = await exchangeMetaLongLivedToken(token);
+      if (exchanged.ok && exchanged.accessToken) {
+        token = exchanged.accessToken;
+        exchangedToLongLived = true;
+        console.log("[scan-accounts] Exchanged short-lived USER token for long-lived token.");
+      } else if (exchanged.error) {
+        console.warn("[scan-accounts] Token exchange returned error from Meta:", exchanged.error);
       }
     }
 
-    const accountsMap = new Map<string, {
-      pageId: string;
-      pageName: string;
-      pageAccessToken: string;
-      instagramId?: string;
-      instagramUsername?: string;
-      instagramName?: string;
-    }>();
+    const accountsMap = new Map<
+      string,
+      {
+        pageId: string;
+        pageName: string;
+        pageAccessToken: string;
+        instagramId?: string;
+        instagramUsername?: string;
+        instagramName?: string;
+      }
+    >();
+    let tokenExpiredDuringFetch = false;
+    let lastGraphError: string | undefined;
 
     // 1. Try traditional me/accounts
     try {
-      const GRAPH_URL = `https://graph.facebook.com/v21.0/me/accounts?fields=instagram_business_account{id,username,name},name,access_token&access_token=${encodeURIComponent(token)}`;
-      const res = await fetch(GRAPH_URL);
+      const GRAPH_URL = `${GRAPH_BASE}/me/accounts?fields=instagram_business_account{id,username,name},name,access_token&access_token=${encodeURIComponent(token)}`;
+      const res = await fetch(GRAPH_URL, { signal: AbortSignal.timeout(15_000) });
       const data = await res.json();
-      
+
+      if (data?.error) {
+        lastGraphError = data.error.message;
+        if (data.error.code === 190) tokenExpiredDuringFetch = true;
+      }
+
       if (data && Array.isArray(data.data)) {
         for (const page of data.data) {
           accountsMap.set(page.id, {
@@ -77,21 +98,20 @@ export async function POST(req: NextRequest) {
         }
       }
     } catch (e) {
-      console.error("me/accounts failed:", e);
+      console.error("[scan-accounts] me/accounts failed:", e);
     }
 
-    // 2. Fallback / Enhancement: Debug Token and fetch pages directly by ID
-    // This is incredibly useful for custom apps in Development Mode where /me/accounts returns empty.
+    // 2. Fallback / Enhancement: use granular_scopes from debug_token inspection
+    // (useful for apps in Development Mode where /me/accounts returns empty).
     try {
-      const DEBUG_URL = `https://graph.facebook.com/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(token)}`;
-      const debugRes = await fetch(DEBUG_URL);
-      const debugData = await debugRes.json();
-      
-      const granularScopes = debugData?.data?.granular_scopes || [];
+      const granularScopes = inspection.granularScopes || [];
       const pageIdsSet = new Set<string>();
 
       for (const gs of granularScopes) {
-        if ((gs.scope === "pages_show_list" || gs.scope === "pages_read_engagement") && Array.isArray(gs.target_ids)) {
+        if (
+          (gs.scope === "pages_show_list" || gs.scope === "pages_read_engagement") &&
+          Array.isArray(gs.target_ids)
+        ) {
           for (const pid of gs.target_ids) {
             pageIdsSet.add(pid);
           }
@@ -100,12 +120,14 @@ export async function POST(req: NextRequest) {
 
       for (const pid of pageIdsSet) {
         if (!accountsMap.has(pid)) {
-          // Fetch the page details directly
-          const PAGE_URL = `https://graph.facebook.com/v21.0/${pid}?fields=instagram_business_account{id,username,name},name,access_token&access_token=${encodeURIComponent(token)}`;
-          const pageRes = await fetch(PAGE_URL);
+          const PAGE_URL = `${GRAPH_BASE}/${encodeURIComponent(pid)}?fields=instagram_business_account{id,username,name},name,access_token&access_token=${encodeURIComponent(token)}`;
+          const pageRes = await fetch(PAGE_URL, { signal: AbortSignal.timeout(15_000) });
           const page = await pageRes.json();
-          if (page && page.id && !page.error) {
-            accountsMap.set(pid, {
+          if (page?.error) {
+            lastGraphError = lastGraphError || page.error.message;
+            if (page.error.code === 190) tokenExpiredDuringFetch = true;
+          } else if (page && page.id) {
+            accountsMap.set(page.id, {
               pageId: page.id,
               pageName: page.name,
               pageAccessToken: page.access_token || token,
@@ -117,20 +139,30 @@ export async function POST(req: NextRequest) {
         }
       }
     } catch (e) {
-      console.error("Token debug fallback failed:", e);
+      console.error("[scan-accounts] granular_scopes fallback failed:", e);
     }
 
     const accounts = Array.from(accountsMap.values());
 
     if (accounts.length === 0) {
+      if (tokenExpiredDuringFetch) {
+        return successResponse({
+          success: false,
+          errorCode: 190,
+          error: `Access token Meta sudah kedaluwarsa atau tidak valid (code 190)${lastGraphError ? ` (${lastGraphError})` : ""}. Generate ulang token baru di Meta Graph API Explorer.`,
+        });
+      }
       return successResponse({
         success: false,
-        error: "Tidak ditemukan Facebook Page atau akun Instagram terhubung di bawah token ini.",
+        error: lastGraphError
+          ? `Tidak ditemukan Facebook Page atau akun Instagram terhubung (${lastGraphError}).`
+          : "Tidak ditemukan Facebook Page atau akun Instagram terhubung di bawah token ini.",
       });
     }
 
     return successResponse({
       success: true,
+      exchangedToLongLived,
       accounts,
     });
   } catch (err) {
