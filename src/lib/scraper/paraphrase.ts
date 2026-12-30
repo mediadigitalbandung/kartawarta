@@ -154,7 +154,8 @@ ${langInstruction}
 ATURAN WAJIB:
 - JANGAN menjiplak kalimat sumber. Susun ulang sepenuhnya.
 - JANGAN tambahkan klaim yang tidak ada di sumber.
-- Pertahankan SEMUA angka, nama, jabatan, dan kutipan langsung dari sumber dengan akurat.
+- EJAAN NAMA WAJIB PERSIS (VERBATIM) sesuai sumber! Salin huruf demi huruf nama orang (jangan disingkat, jangan digabung antara nama depan dan belakang, jangan diubah ejaannya), nama klub/instansi/perusahaan, tempat, jabatan, angka, tanggal, dan kutipan langsung.
+- Gunakan tag/suggestedTags dengan ejaan nama tokoh yang persis sama dengan sumber.
 - Lead paragraf wajib menjawab 5W+1H.
 - Hasil HTML rapi: <p>, <h2>, <ul>, <strong> seperlunya.
 - DILARANG KERAS menyertakan kalimat atau pernyataan bahwa artikel ini dibuat, ditulis ulang, disarikan, atau didukung oleh AI/bot/penulis AI. Tulis artikel murni seolah-olah dibuat langsung oleh tim redaksi.
@@ -179,7 +180,7 @@ Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
     feature: "article_draft",
     userPrompt,
     maxTokens: 2_500,
-    temperature: 0.65,
+    temperature: 0.3,
   });
 
   const parsed = tryParseAi(ai.text);
