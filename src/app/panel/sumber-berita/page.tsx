@@ -620,40 +620,44 @@ export default function SumberBeritaPage() {
                     </>
                   )}
                 </button>
-                <div className="flex items-center gap-2.5 rounded-lg border border-border bg-surface px-3.5 py-1.5">
-                  <span className="text-xs font-semibold text-txt-primary">Auto Scrape (30 Min)</span>
-                  <button
-                    type="button"
-                    onClick={handleToggleAutoScrape}
-                    disabled={savingAutoSettings}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                      autoScrapeEnabled ? "bg-primary" : "bg-surface-tertiary"
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                        autoScrapeEnabled ? "translate-x-6" : "translate-x-1"
-                      }`}
-                    />
-                  </button>
-                </div>
-                <div className="flex items-center gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1.5">
-                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">⚡ Auto Publish Langsung</span>
-                  <button
-                    type="button"
-                    onClick={handleToggleAutoPublish}
-                    disabled={savingAutoSettings}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                      autoPublishEnabled ? "bg-emerald-600" : "bg-surface-tertiary"
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                        autoPublishEnabled ? "translate-x-6" : "translate-x-1"
-                      }`}
-                    />
-                  </button>
-                </div>
+                {isSuperAdmin && (
+                  <>
+                    <div className="flex items-center gap-2.5 rounded-lg border border-border bg-surface px-3.5 py-1.5">
+                      <span className="text-xs font-semibold text-txt-primary">Auto Scrape (15 Min)</span>
+                      <button
+                        type="button"
+                        onClick={handleToggleAutoScrape}
+                        disabled={savingAutoSettings}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                          autoScrapeEnabled ? "bg-primary" : "bg-surface-tertiary"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                            autoScrapeEnabled ? "translate-x-6" : "translate-x-1"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1.5">
+                      <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">⚡ Auto Publish Langsung</span>
+                      <button
+                        type="button"
+                        onClick={handleToggleAutoPublish}
+                        disabled={savingAutoSettings}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                          autoPublishEnabled ? "bg-emerald-600" : "bg-surface-tertiary"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                            autoPublishEnabled ? "translate-x-6" : "translate-x-1"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>

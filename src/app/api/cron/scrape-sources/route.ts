@@ -40,6 +40,21 @@ async function handler(req: NextRequest) {
   try {
     try { verifyCronSecret(req); } catch (e) { return errorResponse(e); }
 
+    // Respect global auto_scrape_enabled toggle from /panel/sumber-berita.
+    const autoScrapeRow = await prisma.systemSetting.findUnique({
+      where: { key: "auto_scrape_enabled" },
+    });
+    if (autoScrapeRow?.value === "false") {
+      return NextResponse.json(
+        {
+          success: true,
+          skipped: "auto-scrape-disabled",
+          durationMs: Date.now() - started,
+        },
+        { status: 200 },
+      );
+    }
+
     // Pick eligible sources: active + frequency window elapsed.
     const now = new Date();
     const sources = await prisma.newsSource.findMany({

@@ -176,10 +176,9 @@ export async function PUT(req: NextRequest) {
     const body = await req.json();
     const data = settingSchema.parse(body);
 
-    // Only auto_scrape_enabled may be toggled by writers; auto_publish_enabled
-    // and all sensitive/system settings are restricted to SUPER_ADMIN.
-    const isScrapeToggle = data.key === "auto_scrape_enabled";
-    const session = await requireRole(isScrapeToggle ? [...SCRAPER_ROLES] : ["SUPER_ADMIN"]);
+    // Global scraper/system toggles and sensitive settings are restricted to SUPER_ADMIN
+    // so a single editor cannot accidentally pause scraping across the whole newsroom.
+    const session = await requireRole(["SUPER_ADMIN"]);
 
     // Encrypt sensitive values before persisting.
     const storedValue = isSensitiveKey(data.key)

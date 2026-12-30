@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 import { isPrivateHost, fetchHtml, userAgent } from "../scraper/fetch";
+import { detectErrorPage } from "../scraper/fetch-article";
 
 describe("isPrivateHost (SSRF guard)", () => {
   it("blocks IPv4 loopback", () => {
@@ -81,5 +82,47 @@ describe("fetchHtml SSRF rejection", () => {
   it("rejects malformed URLs early with a clear message", async () => {
     await expect(fetchHtml("not a url")).rejects.toThrow(/Invalid URL/);
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("detectErrorPage", () => {
+  it("blocks Slideshare 'required part couldn't load' shell", () => {
+    expect(
+      detectErrorPage(
+        "Slideshare",
+        "Sorry, a required part couldn't load. This may be due to a browser extension or network issue.",
+      ),
+    ).toMatch(/required part/);
+  });
+
+  it("blocks Cloudflare challenge / block pages", () => {
+    expect(
+      detectErrorPage(
+        "Just a moment...",
+        "Enable JavaScript and cookies to continue",
+      ),
+    ).toMatch(/Cloudflare/);
+    expect(
+      detectErrorPage(
+        "Attention Required! | Cloudflare",
+        "Sorry, you have been blocked. Ray ID: 1234567890abcdef",
+      ),
+    ).toMatch(/Cloudflare/);
+  });
+
+  it("blocks short 403 / access denied / error loading pages", () => {
+    expect(detectErrorPage("403 Forbidden", "nginx")).toMatch(/error page/);
+    expect(
+      detectErrorPage("Informasi", "Kesalahan memuat halaman, silakan coba lagi nanti."),
+    ).toMatch(/error loading page/);
+  });
+
+  it("allows legitimate news articles even if they mention errors", () => {
+    const body =
+      "Pemerintah Kota Bandung menjelaskan penyebab gangguan akses sistem layanan publik yang sempat terjadi kemarin pagi. Kepala Dinas menyampaikan bahwa pemeliharaan server telah rampung dan seluruh warga kembali dapat mengakses layanan perizinan secara daring. " +
+      "Tim teknis juga menambahkan kapasitas cadangan serta pemantauan otomatis selama dua puluh empat jam penuh guna mencegah kendala serupa terulang kembali pada masa mendatang di seluruh perangkat daerah.";
+    expect(
+      detectErrorPage("Pemkot Bandung Jelaskan Gangguan Akses Layanan Daring", body),
+    ).toBeNull();
   });
 });

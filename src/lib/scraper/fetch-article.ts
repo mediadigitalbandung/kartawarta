@@ -115,6 +115,54 @@ function countWords(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
 }
 
+/**
+ * Detect bot-protection, JS-shell, or upstream error pages before they ever
+ * reach AI paraphrasing (prevents generating bogus articles such as
+ * "Kesalahan Muat Halaman" from Slideshare's "required part couldn't load").
+ */
+export function detectErrorPage(title: string, plainText: string): string | null {
+  const t = title.toLowerCase().trim();
+  const body = plainText.toLowerCase().trim();
+  const words = countWords(body);
+
+  // High-confidence error / challenge signatures (anywhere in short-to-medium body)
+  if (words < 350) {
+    const hardPatterns: Array<[RegExp, string]> = [
+      [/required part couldn['’]?t load|sorry,?\s+a required part couldn['’]?t load/i, "upstream JS error ('required part couldn't load')"],
+      [/just a moment\.{0,3}|checking (your|if the site connection is) (browser|secure)|enable javascript and cookies to continue/i, "Cloudflare/bot challenge"],
+      [/attention required!\s*\|\s*cloudflare|sorry,?\s+you have been blocked/i, "Cloudflare block page"],
+      [/please verify you are (a )?human|verify you are human|complete the security check/i, "CAPTCHA / human verification page"],
+      [/you need to enable javascript to run this app|please enable javascript to view/i, "JS-only shell page"],
+      [/ray id:\s*[a-f0-9]{12,}/i, "Cloudflare error page"],
+    ];
+    for (const [re, reason] of hardPatterns) {
+      if (re.test(body) || re.test(t)) return reason;
+    }
+  }
+
+  // Exact/short HTTP error page titles
+  if (
+    /^(403\s*forbidden|404\s*(not found|error)|500\s*internal server error|502\s*bad gateway|503\s*service unavailable|access denied|attention required!?|just a moment\.{0,3}|page not found|error\s*[-|:]?\s*)/i.test(
+      t,
+    ) &&
+    words < 200
+  ) {
+    return `HTTP/upstream error page (${title.slice(0, 60)})`;
+  }
+
+  // Extremely short pages claiming an error loading content
+  if (
+    words < 120 &&
+    /(error loading (this )?page|unable to load (this )?page|failed to load|kesalahan memuat halaman|gagal memuat halaman|akses ditolak|halaman tidak ditemukan)/i.test(
+      body,
+    )
+  ) {
+    return "error loading page message";
+  }
+
+  return null;
+}
+
 export async function fetchArticle(
   url: string,
   options: ScraperOptions = {},
@@ -201,6 +249,12 @@ export async function fetchArticle(
   // Plain text for excerpt + word count + lang detection
   const $body = cheerio.load(cleanHtml);
   const plain = $body.root().text().replace(/\s+/g, " ").trim();
+
+  // Reject upstream error / bot-challenge pages before returning to AI paraphrase
+  const errorReason = detectErrorPage(articleTitle, plain);
+  if (errorReason) {
+    throw new Error(`ERROR_PAGE_DETECTED: ${errorReason} (${finalUrl})`);
+  }
 
   // Excerpt — first ~180 chars at word boundary
   const excerpt =
