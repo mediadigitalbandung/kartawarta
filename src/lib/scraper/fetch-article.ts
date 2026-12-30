@@ -167,16 +167,38 @@ export async function fetchArticle(
   url: string,
   options: ScraperOptions = {},
 ): Promise<ScrapedArticle> {
-  const { html, finalUrl } = options.useHeadless
-    ? await fetchHtmlHeadless(url, {
+  let html: string;
+  let finalUrl: string;
+  if (options.useHeadless) {
+    try {
+      const res = await fetchHtmlHeadless(url, {
         timeoutMs: options.timeoutMs,
         waitForSelector: options.contentSelector ?? "article, main, .article-body, .post-content",
         userAgent: options.userAgent,
-      })
-    : await fetchHtml(url, {
+      });
+      html = res.html;
+      finalUrl = res.finalUrl;
+    } catch (headlessErr) {
+      // Fall back to plain HTTP fetch if Playwright times out on ad-heavy SSR sites.
+      console.warn(
+        `[fetchArticle] headless failed for ${url}, falling back to fetchHtml:`,
+        headlessErr instanceof Error ? headlessErr.message : String(headlessErr),
+      );
+      const res = await fetchHtml(url, {
         userAgent: options.userAgent,
         timeoutMs: options.timeoutMs,
       });
+      html = res.html;
+      finalUrl = res.finalUrl;
+    }
+  } else {
+    const res = await fetchHtml(url, {
+      userAgent: options.userAgent,
+      timeoutMs: options.timeoutMs,
+    });
+    html = res.html;
+    finalUrl = res.finalUrl;
+  }
 
   const $ = cheerio.load(html);
 

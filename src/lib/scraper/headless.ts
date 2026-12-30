@@ -113,7 +113,7 @@ export async function fetchHtmlHeadless(
     }
     const reqUrl = route.request().url();
     if (
-      /google-analytics|googletagmanager|facebook\.net|doubleclick|hotjar|segment|matomo/i.test(
+      /google-analytics|googletagmanager|googlesyndication|doubleclick|adservice|pagead|facebook\.net|hotjar|segment|matomo|taboola|outbrain|mgid|popads/i.test(
         reqUrl,
       )
     ) {
@@ -127,10 +127,19 @@ export async function fetchHtmlHeadless(
 
   const page = await ctx.newPage();
   try {
-    await page.goto(url, {
-      waitUntil: "networkidle",
-      timeout: options.timeoutMs ?? NAV_TIMEOUT_MS,
-    });
+    // Use domcontentloaded instead of networkidle — ad-heavy news sites
+    // (WordPress, portals with analytics/ads) frequently never hit networkidle
+    // and time out at 30s even though the article body is already rendered.
+    try {
+      await page.goto(url, {
+        waitUntil: "domcontentloaded",
+        timeout: options.timeoutMs ?? NAV_TIMEOUT_MS,
+      });
+    } catch (navErr) {
+      // If navigation timed out after partial load, try reading rendered HTML.
+      const partial = await page.content().catch(() => "");
+      if (partial.length < 1_000) throw navErr;
+    }
     if (options.waitForSelector) {
       await page
         .waitForSelector(options.waitForSelector, { timeout: 8_000 })
