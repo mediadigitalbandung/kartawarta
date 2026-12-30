@@ -199,11 +199,13 @@ Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
   let totalTokens = ai.totalTokens;
   let draftContent = parsed.content;
 
-  // Auto-expand once if the drafted body fell below MIN_PUBLISH_WORDS (300w)
-  // so scraped articles pass Kartawarta's AdSense thin-content publish gate.
+  // Auto-expand if the drafted body fell below MIN_PUBLISH_WORDS (300w)
+  // so scraped articles reliably pass Kartawarta's AdSense publish gate.
+  // First try the default AI provider (OmniRoute), and if it still comes back
+  // under 320w (e.g. concise Gemini summary), escalate to Qwen/DeepSeek which
+  // consistently produce full 420-600w Indonesian news drafts.
   if (countContentWords(draftContent) < MIN_PUBLISH_WORDS) {
-    try {
-      const expandPrompt = `Perpanjang dan perdalam draf artikel berita HTML berikut menjadi 400–550 kata dalam Bahasa Indonesia jurnalistik agar memenuhi standar minimal terbit.
+    const expandPrompt = `Perpanjang dan perdalam draf artikel berita HTML berikut menjadi 420–580 kata (WAJIB >= 400 kata, 3 sub-judul <h2>, setiap bagian 2 paragraf informatif) dalam Bahasa Indonesia jurnalistik agar memenuhi standar minimal terbit.
 
 ATURAN WAJIB:
 - HANYA gunakan fakta, nama, angka, tanggal, dan kutipan yang ADA di ISI SUMBER di bawah. JANGAN mengarang fakta baru.
@@ -220,11 +222,14 @@ DRAF SAAT INI (terlalu pendek):
 """
 ${draftContent}
 """`;
+
+    const tryExpand = async (forceProvider?: "qwen" | "deepseek") => {
       const expanded = await callAI({
         feature: "article_draft",
         userPrompt: expandPrompt,
         maxTokens: 2_500,
         temperature: 0.25,
+        forceProvider,
       });
       totalTokens += expanded.totalTokens;
       const expandedHtml = expanded.text
@@ -234,8 +239,22 @@ ${draftContent}
       if (countContentWords(expandedHtml) > countContentWords(draftContent)) {
         draftContent = expandedHtml;
       }
+    };
+
+    try {
+      await tryExpand();
     } catch {
-      // Non-fatal — keep the original draft rather than failing the whole scrape.
+      // Fall through to stronger long-form backup below.
+    }
+    if (countContentWords(draftContent) < 320) {
+      for (const fallback of ["qwen", "deepseek"] as const) {
+        try {
+          await tryExpand(fallback);
+          if (countContentWords(draftContent) >= 320) break;
+        } catch {
+          // Try next fallback; keep best draft gathered so far.
+        }
+      }
     }
   }
 

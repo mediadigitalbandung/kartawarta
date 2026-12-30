@@ -40,6 +40,17 @@ async function handler(req: NextRequest) {
   try {
     try { verifyCronSecret(req); } catch (e) { return errorResponse(e); }
 
+    // Auto-reap stale CLAIMED URLs older than 2 hours so crashed/timed-out
+    // scrapes never get stuck forever in the Progress Generator tab.
+    await prisma.scrapedUrl
+      .deleteMany({
+        where: {
+          status: "CLAIMED",
+          claimedAt: { lt: new Date(Date.now() - 2 * 60 * 60 * 1000) },
+        },
+      })
+      .catch(() => {});
+
     // Respect global auto_scrape_enabled toggle from /panel/sumber-berita.
     const autoScrapeRow = await prisma.systemSetting.findUnique({
       where: { key: "auto_scrape_enabled" },
