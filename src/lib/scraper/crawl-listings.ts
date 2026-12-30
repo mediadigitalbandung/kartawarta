@@ -146,7 +146,8 @@ function findSubListings(
   } catch {
     return [];
   }
-  if (current.host !== root.host) return [];
+  const normalizeHost = (h: string) => h.toLowerCase().replace(/^www\./, "");
+  if (normalizeHost(current.host) !== normalizeHost(root.host)) return [];
 
   const rootPath = root.pathname.replace(/\/$/, "");
   const rootSegments = rootPath.split("/").filter(Boolean);
@@ -170,7 +171,7 @@ function findSubListings(
     } catch {
       return;
     }
-    if (abs.host !== root.host) return;
+    if (normalizeHost(abs.host) !== normalizeHost(root.host)) return;
     if (!/^https?:$/.test(abs.protocol)) return;
     const linkPath = abs.pathname.replace(/\/$/, "");
     if (linkPath === rootPath) return; // root itself

@@ -64,7 +64,8 @@ export async function POST(
     } catch {
       throw new ApiError("URL tidak valid", 400);
     }
-    if (targetUrl.host !== listingUrl.host) {
+    const normalizeHost = (h: string) => h.toLowerCase().replace(/^www\./, "");
+    if (normalizeHost(targetUrl.host) !== normalizeHost(listingUrl.host)) {
       throw new ApiError(
         `URL harus dari domain yang sama dengan sumber (${listingUrl.host})`,
         400,
