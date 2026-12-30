@@ -166,11 +166,14 @@ export async function PUT(
     if (data.seoDescription) data.seoDescription = cleanAIShortText(data.seoDescription);
     if (data.excerpt) data.excerpt = cleanAIShortText(data.excerpt);
 
-    // Featured image is now derived from the article body's first image — if the
-    // client doesn't send a value but content was edited, re-extract from content.
-    // This keeps the featured image in sync as users add/remove inline images.
-    if (data.content !== undefined && !data.featuredImage) {
+    // Featured image sync: NEVER wipe an existing hero image when `featuredImage`
+    // is simply omitted from a content-only PUT. Only auto-extract from inline
+    // content when the article currently has no featuredImage, or when explicitly
+    // cleared to "".
+    if (data.content !== undefined && data.featuredImage === undefined && !article.featuredImage) {
       data.featuredImage = extractFirstImageUrl(data.content);
+    } else if (data.featuredImage === "") {
+      data.featuredImage = data.content ? extractFirstImageUrl(data.content) : null;
     }
 
     // ===== ROLE-BASED WORKFLOW ENFORCEMENT =====
@@ -290,6 +293,19 @@ export async function PUT(
               })),
             },
           }),
+          ...(sourcesData && Array.isArray(sourcesData) && {
+            sources: {
+              deleteMany: {},
+              create: sourcesData
+                .filter((s: { name?: string }) => s?.name?.trim())
+                .map((s: { name: string; title?: string; institution?: string; url?: string }) => ({
+                  name: s.name.trim(),
+                  title: s.title,
+                  institution: s.institution,
+                  url: s.url,
+                })),
+            },
+          }),
         },
         include: {
           author: { select: { id: true, name: true } },
@@ -298,22 +314,6 @@ export async function PUT(
           sources: true,
         },
       });
-
-      // Handle sources
-      if (sourcesData && Array.isArray(sourcesData)) {
-        await prisma.source.deleteMany({ where: { articleId: params.id } });
-        if (sourcesData.length > 0) {
-          await prisma.source.createMany({
-            data: sourcesData.map((s: { name: string; title?: string; institution?: string; url?: string }) => ({
-              name: s.name,
-              title: s.title,
-              institution: s.institution,
-              url: s.url,
-              articleId: params.id,
-            })),
-          });
-        }
-      }
 
       await logAudit(
         session.user.id,
@@ -403,9 +403,17 @@ export async function PUT(
           };
         }
         if (sourcesData && Array.isArray(sourcesData)) {
-          await prisma.source.deleteMany({ where: { articleId: article.id } });
+          // Atomic nested replace so existing sources aren't lost if update fails.
           patch.sources = {
-            create: sourcesData.filter((s: { name: string }) => s.name?.trim()),
+            deleteMany: {},
+            create: sourcesData
+              .filter((s: { name?: string }) => s?.name?.trim())
+              .map((s: { name: string; title?: string; institution?: string; url?: string }) => ({
+                name: s.name.trim(),
+                title: s.title,
+                institution: s.institution,
+                url: s.url,
+              })),
           };
         }
         return patch;
@@ -417,9 +425,19 @@ export async function PUT(
           article.featuredImage !== data.featuredImage &&
           article.featuredImage?.startsWith("/uploads/")
         ) {
-          const key = article.featuredImage.substring("/uploads/".length);
-          const storage = getStorageDriver();
-          storage.delete(key).catch(() => {});
+          const oldUrl = article.featuredImage;
+          // Only delete from disk if no OTHER article references this same file
+          // (e.g. shared product hero images across daily advertorials).
+          void prisma.article
+            .count({ where: { id: { not: article.id }, featuredImage: oldUrl } })
+            .then((refCount) => {
+              if (refCount === 0) {
+                const key = oldUrl.substring("/uploads/".length);
+                const storage = getStorageDriver();
+                return storage.delete(key);
+              }
+            })
+            .catch(() => {});
         }
       };
 
@@ -959,11 +977,17 @@ export async function PATCH(
 
       return successResponse(updated);
     } else {
-      // Unassign editor
+      // Unassign editor (also clear dangling reviewedBy on non-approved/published
+      // articles so the unassigned editor immediately loses access).
+      const shouldClearReviewedBy =
+        Boolean(article.assignedEditorId) &&
+        article.reviewedBy === article.assignedEditorId &&
+        !["APPROVED", "PUBLISHED"].includes(article.status);
       const updated = await prisma.article.update({
         where: { id: params.id },
         data: {
           assignedEditorId: null,
+          ...(shouldClearReviewedBy ? { reviewedBy: null } : {}),
         },
         include: {
           author: { select: { id: true, name: true } },
@@ -1021,11 +1045,16 @@ export async function DELETE(
       }).catch(() => {});
     }
 
-    // Clean up featured image from local storage
+    // Clean up featured image from local storage only if no other article uses it
     if (article.featuredImage?.startsWith("/uploads/")) {
-      const key = article.featuredImage.substring("/uploads/".length);
-      const storage = getStorageDriver();
-      await storage.delete(key).catch(() => {});
+      const refCount = await prisma.article.count({
+        where: { id: { not: article.id }, featuredImage: article.featuredImage },
+      });
+      if (refCount === 0) {
+        const key = article.featuredImage.substring("/uploads/".length);
+        const storage = getStorageDriver();
+        await storage.delete(key).catch(() => {});
+      }
     }
 
     await prisma.article.delete({ where: { id: params.id } });

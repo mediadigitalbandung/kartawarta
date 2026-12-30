@@ -42,13 +42,26 @@ const createArticleSchema = z.object({
   scheduledAt: z.string().datetime().optional().nullable(),
 });
 
+const VALID_STATUS_FILTERS = new Set([
+  "ALL",
+  "DRAFT",
+  "IN_REVIEW",
+  "APPROVED",
+  "PUBLISHED",
+  "REJECTED",
+  "ARCHIVED",
+]);
+
 // GET /api/articles — list articles (public)
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const { page, limit } = parsePagination(searchParams, { limit: 12, maxLimit: 100 });
     const category = searchParams.get("category");
-    const status = searchParams.get("status") || "PUBLISHED";
+    const status = (searchParams.get("status") || "PUBLISHED").toUpperCase();
+    if (!VALID_STATUS_FILTERS.has(status)) {
+      throw new ApiError("Parameter status tidak valid", 400);
+    }
     // Anti-scraping: throttle/honeypot-ban only the PUBLIC listing path. Authed
     // panel queries (status=ALL or a specific non-published status) are exempt.
     if (status === "PUBLISHED") {
@@ -242,24 +255,39 @@ export async function POST(request: NextRequest) {
     // Calculate read time
     const readTime = calculateReadTime(data.content);
 
-    // Handle tags (batch to avoid N+1)
+    // Reject past scheduledAt on create (matches PUT validation)
+    if (data.scheduledAt && new Date(data.scheduledAt).getTime() <= Date.now()) {
+      throw new ApiError("Waktu jadwal harus di masa depan", 400);
+    }
+
+    // Handle tags (deduplicate, drop blanks/empty slugs, batch to avoid N+1)
     const tagConnections = [];
     if (data.tags && data.tags.length > 0) {
-      const tagEntries = data.tags.map((name) => ({ name, slug: slugify(name) }));
-      await Promise.all(
-        tagEntries.map((t) =>
-          prisma.tag.upsert({
-            where: { slug: t.slug },
-            update: {},
-            create: { name: t.name, slug: t.slug },
-          })
-        )
-      );
-      const tags = await prisma.tag.findMany({
-        where: { slug: { in: tagEntries.map((t) => t.slug) } },
-        select: { id: true },
-      });
-      tagConnections.push(...tags.map((t) => ({ id: t.id })));
+      const uniqueTagMap = new Map<string, string>();
+      for (const rawName of data.tags) {
+        const name = rawName.trim();
+        if (!name) continue;
+        const tSlug = slugify(name);
+        if (!tSlug) continue;
+        if (!uniqueTagMap.has(tSlug)) uniqueTagMap.set(tSlug, name);
+      }
+      const tagEntries = Array.from(uniqueTagMap.entries()).map(([slug, name]) => ({ name, slug }));
+      if (tagEntries.length > 0) {
+        await Promise.all(
+          tagEntries.map((t) =>
+            prisma.tag.upsert({
+              where: { slug: t.slug },
+              update: {},
+              create: { name: t.name, slug: t.slug },
+            })
+          )
+        );
+        const tags = await prisma.tag.findMany({
+          where: { slug: { in: tagEntries.map((t) => t.slug) } },
+          select: { id: true },
+        });
+        tagConnections.push(...tags.map((t) => ({ id: t.id })));
+      }
     }
 
     // Determine the actual author
@@ -286,6 +314,11 @@ export async function POST(request: NextRequest) {
     }
 
     const sanitizedContent = sanitizeHtml(data.content);
+    const plainFallback = data.content
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
     // Featured image: explicit value wins; otherwise auto-extract from content body
     const resolvedFeaturedImage = data.featuredImage || extractFirstImageUrl(sanitizedContent);
 
@@ -294,7 +327,7 @@ export async function POST(request: NextRequest) {
         title: cleanAIShortText(data.title) || data.title,
         slug,
         content: sanitizedContent,
-        excerpt: cleanAIShortText(data.excerpt || data.content.replace(/<[^>]*>/g, "").slice(0, 200)),
+        excerpt: cleanAIShortText(data.excerpt || plainFallback.slice(0, 200)),
         featuredImage: resolvedFeaturedImage,
         status: finalStatus as "DRAFT" | "IN_REVIEW",
         verificationLabel: "UNVERIFIED",
@@ -306,7 +339,7 @@ export async function POST(request: NextRequest) {
         // form atau auto-fill. Tanpa ini, browser tab title bisa show
         // markdown artifact yang ugly.
         seoTitle: cleanAIShortText(data.seoTitle) || cleanAIShortText(data.title) || data.title,
-        seoDescription: cleanAIShortText(data.seoDescription) || cleanAIShortText(data.content.replace(/<[^>]*>/g, "").slice(0, 160)),
+        seoDescription: cleanAIShortText(data.seoDescription) || cleanAIShortText(plainFallback.slice(0, 160)),
         publishedAt: null,
         scheduledAt: data.scheduledAt ? new Date(data.scheduledAt) : null,
         tags: { connect: tagConnections },
