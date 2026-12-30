@@ -19,6 +19,94 @@ export interface AntiBanSettings {
 }
 
 export const ANTI_BAN_SETTING_KEY = "social_anti_ban_settings";
+export const META_TOKEN_COOLDOWN_KEY = "social_meta_token_cooldown";
+
+interface TokenCooldownEntry {
+  until: string;
+  reason: string;
+  updatedAt: string;
+}
+
+type TokenCooldownMap = Partial<Record<"INSTAGRAM" | "FACEBOOK" | "THREADS", TokenCooldownEntry>>;
+
+async function readCooldownMap(): Promise<TokenCooldownMap> {
+  try {
+    const row = await prisma.systemSetting.findUnique({
+      where: { key: META_TOKEN_COOLDOWN_KEY },
+      select: { value: true },
+    });
+    if (!row?.value) return {};
+    return JSON.parse(row.value) as TokenCooldownMap;
+  } catch {
+    return {};
+  }
+}
+
+export async function getMetaTokenCooldown(
+  platform: Platform,
+): Promise<{ active: boolean; until?: string; reason?: string }> {
+  if (platform !== "INSTAGRAM" && platform !== "FACEBOOK" && platform !== "THREADS") {
+    return { active: false };
+  }
+  const map = await readCooldownMap();
+  const entry = map[platform];
+  if (!entry?.until) return { active: false };
+  const untilMs = new Date(entry.until).getTime();
+  if (!Number.isFinite(untilMs) || untilMs <= Date.now()) return { active: false };
+  return { active: true, until: entry.until, reason: entry.reason };
+}
+
+export async function setMetaTokenCooldown(
+  platform: Platform,
+  reason: string,
+  hours = 6,
+): Promise<void> {
+  if (platform !== "INSTAGRAM" && platform !== "FACEBOOK" && platform !== "THREADS") return;
+  try {
+    const map = await readCooldownMap();
+    const now = new Date();
+    map[platform] = {
+      until: new Date(now.getTime() + hours * 60 * 60 * 1000).toISOString(),
+      reason: reason.slice(0, 240),
+      updatedAt: now.toISOString(),
+    };
+    await prisma.systemSetting.upsert({
+      where: { key: META_TOKEN_COOLDOWN_KEY },
+      update: { value: JSON.stringify(map) },
+      create: { key: META_TOKEN_COOLDOWN_KEY, value: JSON.stringify(map) },
+    });
+  } catch {
+    // Non-fatal
+  }
+}
+
+export async function clearMetaTokenCooldown(platform: Platform): Promise<void> {
+  if (platform !== "INSTAGRAM" && platform !== "FACEBOOK" && platform !== "THREADS") return;
+  try {
+    const map = await readCooldownMap();
+    if (!map[platform]) return;
+    delete map[platform];
+    await prisma.systemSetting.upsert({
+      where: { key: META_TOKEN_COOLDOWN_KEY },
+      update: { value: JSON.stringify(map) },
+      create: { key: META_TOKEN_COOLDOWN_KEY, value: JSON.stringify(map) },
+    });
+  } catch {
+    // Non-fatal
+  }
+}
+
+async function getFacebookWriteMultiplier(): Promise<number> {
+  try {
+    const fb = await prisma.facebookSettings.findUnique({
+      where: { id: "global" },
+      select: { postMode: true },
+    });
+    return fb?.postMode === "both" ? 2 : 1;
+  } catch {
+    return 1;
+  }
+}
 
 export const DEFAULT_ANTI_BAN: AntiBanSettings = {
   enabled: true,
@@ -62,10 +150,11 @@ export async function getSocialRateUsage(): Promise<Record<"INSTAGRAM" | "FACEBO
   const hourAgo = new Date(nowMs - 60 * 60 * 1000);
   const dayAgo = new Date(nowMs - 24 * 60 * 60 * 1000);
   const platforms = ["INSTAGRAM", "FACEBOOK", "THREADS"] as const;
+  const fbMultiplier = await getFacebookWriteMultiplier();
 
   const entries = await Promise.all(
     platforms.map(async (platform) => {
-      const [lastHour, last24h, latest] = await Promise.all([
+      const [lastHourRaw, last24hRaw, latest] = await Promise.all([
         prisma.socialPost.count({
           where: { platform, status: "PUBLISHED", publishedAt: { gte: hourAgo } },
         }),
@@ -78,11 +167,13 @@ export async function getSocialRateUsage(): Promise<Record<"INSTAGRAM" | "FACEBO
           select: { publishedAt: true },
         }),
       ]);
+      // Facebook postMode="both" performs 2 Meta writes (Link + Photo) per row.
+      const mult = platform === "FACEBOOK" ? fbMultiplier : 1;
       return [
         platform,
         {
-          lastHour,
-          last24h,
+          lastHour: lastHourRaw * mult,
+          last24h: last24hRaw * mult,
           lastPublishedAt: latest?.publishedAt ? latest.publishedAt.toISOString() : null,
         },
       ] as const;
@@ -145,7 +236,7 @@ export async function checkAntiBanGuard(
         : { maxHour: cfg.threadsMaxPerHour, maxDay: cfg.threadsMaxPerDay, minGap: cfg.threadsMinGapMinutes };
 
   const nowMs = Date.now();
-  const [lastHourCount, last24hCount, latest] = await Promise.all([
+  const [lastHourRaw, last24hRaw, latest, fbMultiplier] = await Promise.all([
     prisma.socialPost.count({
       where: { platform, status: "PUBLISHED", publishedAt: { gte: new Date(nowMs - 60 * 60 * 1000) } },
     }),
@@ -164,7 +255,11 @@ export async function checkAntiBanGuard(
           select: { publishedAt: true },
         })
       : Promise.resolve(null),
+    platform === "FACEBOOK" ? getFacebookWriteMultiplier() : Promise.resolve(1),
   ]);
+
+  const lastHourCount = lastHourRaw * fbMultiplier;
+  const last24hCount = last24hRaw * fbMultiplier;
 
   if (limits.minGap > 0 && latest?.publishedAt) {
     const elapsedMin = Math.floor((nowMs - latest.publishedAt.getTime()) / 60000);

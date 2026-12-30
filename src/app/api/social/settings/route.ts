@@ -19,6 +19,7 @@ import {
 import { getAllSocialSettings } from "@/lib/social/orchestrator";
 import {
   ANTI_BAN_SETTING_KEY,
+  clearMetaTokenCooldown,
   getAntiBanSettings,
   getSocialRateUsage,
   type AntiBanSettings,
@@ -257,6 +258,9 @@ export async function PUT(req: NextRequest) {
         update: prepared,
         create: { id: "global", ...prepared },
       });
+      if (isNewTokenValue(data.accessToken)) {
+        await clearMetaTokenCooldown("INSTAGRAM");
+      }
       responseData = {
         ...row,
         accessToken: maskToken(row.accessToken),
@@ -270,6 +274,9 @@ export async function PUT(req: NextRequest) {
         update: prepared,
         create: { id: "global", ...prepared },
       });
+      if (isNewTokenValue(data.accessToken)) {
+        await clearMetaTokenCooldown("FACEBOOK");
+      }
       responseData = {
         ...row,
         accessToken: maskToken(row.accessToken),
@@ -283,6 +290,9 @@ export async function PUT(req: NextRequest) {
         update: prepared,
         create: { id: "global", ...prepared },
       });
+      if (isNewTokenValue(data.accessToken)) {
+        await clearMetaTokenCooldown("THREADS");
+      }
       responseData = {
         ...row,
         accessToken: maskToken(row.accessToken),

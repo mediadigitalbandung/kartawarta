@@ -44,7 +44,12 @@ import { isTtsConfigured, synthesizeIndonesianSpeech, silencePcm, pcmToWav } fro
 import { FacebookPublisher, type FacebookPostMode } from "./facebook";
 import { InstagramPublisher } from "./instagram";
 import { ThreadsPublisher } from "./threads";
-import { checkAntiBanGuard } from "./anti-ban";
+import {
+  checkAntiBanGuard,
+  getMetaTokenCooldown,
+  setMetaTokenCooldown,
+  clearMetaTokenCooldown,
+} from "./anti-ban";
 import {
   enrichArticleForTemplate,
   findTemplateForPlatform,
@@ -335,6 +340,25 @@ async function runPlatform(
     return { platform, postId: post.id, status: "DRAFT", error: guard.reason };
   }
 
+  // 4c. Circuit breaker: if Meta recently rejected this platform with code 190
+  // (expired/missing publish permission), pause calling Meta and queue as DRAFT
+  // so we don't spam Meta API or flood logs until a fresh token is saved.
+  const tokenCooldown = await getMetaTokenCooldown(platform);
+  if (tokenCooldown.active) {
+    const msg = `Auto-pause ${platform}: token Meta perlu diperbarui (code 190) hingga ${new Date(tokenCooldown.until!).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB.`;
+    const post = await prisma.socialPost.create({
+      data: {
+        articleId: article.id,
+        platform,
+        status: "DRAFT",
+        imageUrl: publicUrl,
+        caption,
+        errorMessage: msg,
+      },
+    });
+    return { platform, postId: post.id, status: "DRAFT", error: msg };
+  }
+
   // 5. Non-draft mode → create PENDING row, fire publisher, update row.
   const post = await prisma.socialPost.create({
     data: {
@@ -357,6 +381,7 @@ async function runPlatform(
   }
 
   if (publishResult.success && publishResult.externalId) {
+    await clearMetaTokenCooldown(platform);
     const updated = await prisma.socialPost.update({
       where: { id: post.id },
       data: {
@@ -374,11 +399,15 @@ async function runPlatform(
     };
   }
 
+  const errMsg = publishResult.error || "Unknown publisher error";
+  if (/TOKEN_EXPIRED|\bcode\s*190\b/i.test(errMsg)) {
+    await setMetaTokenCooldown(platform, errMsg, 6);
+  }
   const updated = await prisma.socialPost.update({
     where: { id: post.id },
     data: {
       status: "REJECTED",
-      errorMessage: publishResult.error || "Unknown publisher error",
+      errorMessage: errMsg,
     },
   });
   return {
