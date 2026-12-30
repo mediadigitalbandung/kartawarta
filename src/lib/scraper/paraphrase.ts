@@ -26,7 +26,7 @@ import { downloadImageToUploads } from "./download-image";
 import { scrapeRealPhotoFromSourceUrl } from "./fallback-image";
 import { sourceLabelFromUrl } from "./source-label";
 import { onArticlePublished } from "@/lib/seo-auto";
-import { checkArticleQuality } from "@/lib/article-quality";
+import { checkArticleQuality, countContentWords, MIN_PUBLISH_WORDS } from "@/lib/article-quality";
 import type { ScrapedArticle } from "./types";
 
 interface AiParaphrase {
@@ -147,6 +147,11 @@ export async function paraphraseAndCreateDraft(
     ? `Sumber dalam Bahasa Inggris — terjemahkan SEKALIGUS parafrase ke Bahasa Indonesia jurnalistik yang baik dan benar.`
     : `Sumber dalam Bahasa Indonesia — parafrase ulang dengan kalimat yang berbeda namun mempertahankan fakta.`;
 
+  const rawSourceText = source.contentHtml
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .slice(0, 6_000);
+
   const userPrompt = `Anda menulis ulang sebuah artikel berita untuk Kartawarta (media berita digital Bandung dengan fokus bisnis, ekonomi, pemerintahan, dan hukum, plus topik general lain) dengan gaya jurnalistik objektif.
 
 ${langInstruction}
@@ -156,6 +161,7 @@ ATURAN WAJIB:
 - JANGAN tambahkan klaim yang tidak ada di sumber.
 - EJAAN NAMA WAJIB PERSIS (VERBATIM) sesuai sumber! Salin huruf demi huruf nama orang (jangan disingkat, jangan digabung antara nama depan dan belakang, jangan diubah ejaannya), nama klub/instansi/perusahaan, tempat, jabatan, angka, tanggal, dan kutipan langsung.
 - Gunakan tag/suggestedTags dengan ejaan nama tokoh yang persis sama dengan sumber.
+- PANJANG WAJIB: isi artikel ("content") HARUS minimal 420–650 kata (JANGAN di bawah 380 kata!). Kembangkan konteks latar belakang, detail fakta, alur peristiwa, dan 2–3 sub-judul <h2> yang informatif hanya berdasarkan fakta yang ada di sumber.
 - Lead paragraf wajib menjawab 5W+1H.
 - Hasil HTML rapi: <p>, <h2>, <ul>, <strong> seperlunya.
 - DILARANG KERAS menyertakan kalimat atau pernyataan bahwa artikel ini dibuat, ditulis ulang, disarikan, atau didukung oleh AI/bot/penulis AI. Tulis artikel murni seolah-olah dibuat langsung oleh tim redaksi.
@@ -165,14 +171,14 @@ JUDUL SUMBER: "${source.title}"
 
 ISI SUMBER (${source.wordCount} kata):
 """
-${source.contentHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 6_000)}
+${rawSourceText}
 """
 
 Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
 {
   "title": "judul Kartawarta yang fresh & menarik (50-80 karakter, hindari clickbait)",
   "excerpt": "ringkasan 130-160 karakter dalam Bahasa Indonesia",
-  "content": "body artikel HTML 500-800 kata, lead 5W+1H, paragraf rapi",
+  "content": "body artikel HTML 420-650 kata (WAJIB >= 380 kata), lead 5W+1H, sub-judul <h2>, paragraf rapi",
   "suggestedTags": ["tag1", "tag2", "tag3", "tag4", "tag5"]
 }`;
 
@@ -188,6 +194,49 @@ Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
     throw new Error(
       `AI did not return parseable JSON for ${source.url}. First 200 chars: ${ai.text.slice(0, 200)}`,
     );
+  }
+
+  let totalTokens = ai.totalTokens;
+  let draftContent = parsed.content;
+
+  // Auto-expand once if the drafted body fell below MIN_PUBLISH_WORDS (300w)
+  // so scraped articles pass Kartawarta's AdSense thin-content publish gate.
+  if (countContentWords(draftContent) < MIN_PUBLISH_WORDS) {
+    try {
+      const expandPrompt = `Perpanjang dan perdalam draf artikel berita HTML berikut menjadi 400–550 kata dalam Bahasa Indonesia jurnalistik agar memenuhi standar minimal terbit.
+
+ATURAN WAJIB:
+- HANYA gunakan fakta, nama, angka, tanggal, dan kutipan yang ADA di ISI SUMBER di bawah. JANGAN mengarang fakta baru.
+- EJAAN NAMA WAJIB PERSIS (VERBATIM) huruf demi huruf sesuai sumber.
+- Pertahankan format HTML rapi (<p>, <h2>, <ul>/<li>, <strong>). Tanpa markdown, tanpa code fence, tanpa tag <img>, tanpa menyebut AI.
+- Output HANYA isi artikel HTML-nya saja (bukan JSON).
+
+ISI SUMBER:
+"""
+${rawSourceText}
+"""
+
+DRAF SAAT INI (terlalu pendek):
+"""
+${draftContent}
+"""`;
+      const expanded = await callAI({
+        feature: "article_draft",
+        userPrompt: expandPrompt,
+        maxTokens: 2_500,
+        temperature: 0.25,
+      });
+      totalTokens += expanded.totalTokens;
+      const expandedHtml = expanded.text
+        .replace(/^```(?:html)?\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .trim();
+      if (countContentWords(expandedHtml) > countContentWords(draftContent)) {
+        draftContent = expandedHtml;
+      }
+    } catch {
+      // Non-fatal — keep the original draft rather than failing the whole scrape.
+    }
   }
 
   // Image: download hero image to /uploads if requested.
@@ -223,7 +272,7 @@ Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
     }
   }
 
-  const finalContent = cleanArticleContent(sanitizeHtml(parsed.content));
+  const finalContent = cleanArticleContent(sanitizeHtml(draftContent));
 
   const slug = await uniqueSlug(parsed.title);
 
@@ -307,7 +356,7 @@ Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
     articleId: article.id,
     slug: article.slug,
     title: article.title,
-    tokens: ai.totalTokens,
+    tokens: totalTokens,
     provider: ai.provider,
     featuredImage,
     sourceLang: source.lang,
