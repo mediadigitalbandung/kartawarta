@@ -82,6 +82,7 @@ scripts/*
 !scripts/maintenance-page.html
 !scripts/test-instagram.js
 !scripts/exchange-threads.js
+!scripts/backfill-seo-meta.mjs
 !scripts/.gitkeep
 
 # Playwright artifacts

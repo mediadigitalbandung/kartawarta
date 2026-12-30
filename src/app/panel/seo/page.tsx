@@ -499,7 +499,7 @@ export default function SeoDashboardPage() {
             <Wand2 size={14} className="text-primary" /> Generate SEO Otomatis
           </h3>
           <p className="text-xs text-txt-secondary mb-4">
-            Artikel yang belum memiliki SEO Title dan Meta Description bisa di-generate otomatis.
+            Artikel yang belum memiliki SEO Title, Meta Description, atau SEO Title terlalu panjang (&gt; 60 karakter) bisa diperbaiki otomatis.
           </p>
           <button
             onClick={handleAIGenerate}
@@ -507,10 +507,10 @@ export default function SeoDashboardPage() {
             className="btn-primary flex items-center gap-2 px-5 py-2.5 text-sm font-semibold disabled:opacity-50"
           >
             {generating ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-            {generating ? "AI Generating..." : "AI Generate SEO (DeepSeek)"}
+            {generating ? "Memproses SEO..." : "Generate / Perbaiki SEO Otomatis"}
           </button>
           <p className="mt-3 text-[10px] text-txt-muted">
-            Generate SEO Title & Meta Description menggunakan AI DeepSeek — maks 20 artikel per batch. Pastikan API Key sudah dikonfigurasi di Pengaturan.
+            Menggunakan provider AI yang aktif (dengan fallback otomatis bila AI gagal/kosong) dan memastikan SEO Title ≤ 60 karakter — maks 50 artikel per batch.
           </p>
         </div>
       )}

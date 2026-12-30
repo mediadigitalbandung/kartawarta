@@ -28,6 +28,7 @@
  */
 
 import { NextRequest } from "next/server";
+import { generateSeoTitle, generateSeoDescription } from "@/lib/seo-auto";
 import { z } from "zod";
 import { timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
@@ -147,6 +148,8 @@ export async function POST(req: NextRequest) {
         slug,
         content,
         excerpt: data.excerpt ?? null,
+        seoTitle: generateSeoTitle(data.title),
+        seoDescription: generateSeoDescription(data.excerpt ?? null, content),
         featuredImage: data.featuredImage ?? null,
         status: "DRAFT",
         verificationLabel: data.verificationLabel ?? "UNVERIFIED",

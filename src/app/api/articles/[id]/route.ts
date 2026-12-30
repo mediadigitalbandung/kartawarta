@@ -653,14 +653,20 @@ export async function PUT(
         await notifyArticleStatusChange(article.id, updated.title, "PUBLISHED", article.authorId);
 
         // SEO: auto-fill seoTitle/seoDescription if empty on the saved content.
-        if (!updated.seoTitle || !updated.seoDescription) {
+        if (!updated.seoTitle?.trim() || !updated.seoDescription?.trim()) {
+          const filledSeoTitle = !updated.seoTitle?.trim() ? generateSeoTitle(updated.title) : updated.seoTitle;
+          const filledSeoDesc = !updated.seoDescription?.trim()
+            ? generateSeoDescription(updated.excerpt, updated.content)
+            : updated.seoDescription;
           await prisma.article.update({
             where: { id: article.id },
             data: {
-              ...(!updated.seoTitle && { seoTitle: generateSeoTitle(updated.title) }),
-              ...(!updated.seoDescription && { seoDescription: generateSeoDescription(updated.excerpt, updated.content) }),
+              seoTitle: filledSeoTitle,
+              seoDescription: filledSeoDesc,
             },
           });
+          updated.seoTitle = filledSeoTitle;
+          updated.seoDescription = filledSeoDesc;
         }
 
         void (async () => {

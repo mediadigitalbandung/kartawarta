@@ -9,7 +9,7 @@ import {
   logAudit,
   ApiError,
 } from "@/lib/api-utils";
-import { onArticlePublished, onArticleUnpublished } from "@/lib/seo-auto";
+import { onArticlePublished, onArticleUnpublished, generateSeoTitle, generateSeoDescription } from "@/lib/seo-auto";
 import { checkArticleQuality } from "@/lib/article-quality";
 
 const bulkActionSchema = z.object({
@@ -91,6 +91,10 @@ export async function POST(request: NextRequest) {
         },
         select: {
           id: true,
+          title: true,
+          excerpt: true,
+          seoTitle: true,
+          seoDescription: true,
           status: true,
           content: true,
           featuredImage: true,
@@ -170,6 +174,27 @@ export async function POST(request: NextRequest) {
           : Promise.resolve({ count: 0 }),
       ]);
       const result = { count: r1.count + r2.count + r3.count };
+
+      // Fill missing SEO fields immediately so /panel/seo reflects complete metadata right after bulk publish.
+      const validIdSet = new Set(validIds);
+      const seoBackfills = candidates.filter(
+        (c) => validIdSet.has(c.id) && (!c.seoTitle?.trim() || !c.seoDescription?.trim()),
+      );
+      if (seoBackfills.length > 0) {
+        await Promise.allSettled(
+          seoBackfills.map((c) =>
+            prisma.article.update({
+              where: { id: c.id },
+              data: {
+                ...(!c.seoTitle?.trim() && { seoTitle: generateSeoTitle(c.title) }),
+                ...(!c.seoDescription?.trim() && {
+                  seoDescription: generateSeoDescription(c.excerpt, c.content),
+                }),
+              },
+            }),
+          ),
+        );
+      }
 
       await logAudit(
         session.user.id,

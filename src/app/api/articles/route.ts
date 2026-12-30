@@ -15,6 +15,7 @@ import {
 } from "@/lib/api-utils";
 import { slugify, calculateReadTime } from "@/lib/utils";
 import { canWriteArticles, canApproveArticles, canViewAllArticles } from "@/lib/auth";
+import { clampSeoTitle, generateSeoDescription } from "@/lib/seo-auto";
 import { guardPublicRead } from "@/lib/rate-limit";
 
 const createArticleSchema = z.object({
@@ -338,8 +339,13 @@ export async function POST(request: NextRequest) {
         // "**SEO Title:**", "Berikut..." dll yang sometimes leak dari panel
         // form atau auto-fill. Tanpa ini, browser tab title bisa show
         // markdown artifact yang ugly.
-        seoTitle: cleanAIShortText(data.seoTitle) || cleanAIShortText(data.title) || data.title,
-        seoDescription: cleanAIShortText(data.seoDescription) || cleanAIShortText(plainFallback.slice(0, 160)),
+        seoTitle: clampSeoTitle(
+          cleanAIShortText(data.seoTitle),
+          cleanAIShortText(data.title) || data.title,
+        ),
+        seoDescription:
+          cleanAIShortText(data.seoDescription) ||
+          generateSeoDescription(cleanAIShortText(data.excerpt) || null, sanitizedContent),
         publishedAt: null,
         scheduledAt: data.scheduledAt ? new Date(data.scheduledAt) : null,
         tags: { connect: tagConnections },

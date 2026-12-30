@@ -17,7 +17,7 @@ import { tryAdvisoryLock, releaseAdvisoryLock } from "@/lib/cron-lock";
 import { extractFirstImageUrl } from "@/lib/image-extract";
 import { callLocalAI, getLocalAiConfig, isLocalAiReady } from "@/lib/local-ai";
 import { callAI } from "@/lib/ai-client";
-import { onArticlePublished } from "@/lib/seo-auto";
+import { onArticlePublished, generateSeoTitle, generateSeoDescription, clampSeoTitle } from "@/lib/seo-auto";
 import * as Sentry from "@sentry/nextjs";
 
 export const dynamic = "force-dynamic";
@@ -120,8 +120,8 @@ Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
           excerpt: parsed.excerpt || "",
           content: parsed.content,
           suggestedTags: Array.isArray(parsed.suggestedTags) ? parsed.suggestedTags : [],
-          seoTitle: parsed.title.slice(0, 60),
-          metaDescription: (parsed.excerpt || "").slice(0, 155),
+          seoTitle: generateSeoTitle(parsed.title),
+          metaDescription: generateSeoDescription(parsed.excerpt || null, parsed.content),
         };
         usedProvider = `local-${localRes.model || "qwen"}`;
       }
@@ -149,8 +149,8 @@ Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
           excerpt: parsed.excerpt || "",
           content: parsed.content,
           suggestedTags: Array.isArray(parsed.suggestedTags) ? parsed.suggestedTags : [],
-          seoTitle: parsed.title.slice(0, 60),
-          metaDescription: (parsed.excerpt || "").slice(0, 155),
+          seoTitle: generateSeoTitle(parsed.title),
+          metaDescription: generateSeoDescription(parsed.excerpt || null, parsed.content),
         };
         usedProvider = aiRes.provider || "ai";
       }
@@ -236,8 +236,10 @@ Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
         slug,
         content: bodyHtml,
         excerpt: gen.excerpt.slice(0, 500) || null,
-        seoTitle: gen.seoTitle ? gen.seoTitle.slice(0, 70) : null,
-        seoDescription: gen.metaDescription ? gen.metaDescription.slice(0, 160) : null,
+        seoTitle: clampSeoTitle(gen.seoTitle, gen.title),
+        seoDescription: gen.metaDescription
+          ? gen.metaDescription.slice(0, 160)
+          : generateSeoDescription(gen.excerpt || null, bodyHtml),
         featuredImage,
         status,
         publishedAt,

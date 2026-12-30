@@ -59,13 +59,44 @@ export async function pingSitemaps() {
 
 // ─── Auto-Generate SEO Fields ──────────────────────────────────────
 
-/** Generate seoTitle from article title (max 60 chars, append brand) */
+export const SEO_TITLE_MAX_LENGTH = 60;
+const SEO_TITLE_BRAND_SUFFIX = " | Kartawarta"; // 13 chars
+
+/** Truncate text cleanly at a word boundary to fit within `maxLength` chars. */
+function truncateAtWordBoundary(text: string, maxLength: number): string {
+  const clean = text.trim();
+  if (clean.length <= maxLength) return clean;
+  if (maxLength <= 3) return clean.slice(0, maxLength);
+  const slice = clean.slice(0, maxLength - 3);
+  const atBoundary = slice.replace(/\s+\S*$/, "").trim();
+  const base = atBoundary.length > 0 ? atBoundary : slice.trim();
+  return `${base}...`;
+}
+
+/** Generate seoTitle from article title (strictly <= 60 chars, append brand when it fits) */
 export function generateSeoTitle(title: string): string {
   const clean = title.trim();
-  if (clean.length <= 50) return `${clean} | Kartawarta`;
-  // Truncate at word boundary
-  const truncated = clean.substring(0, 57).replace(/\s+\S*$/, "");
-  return `${truncated}...`;
+  if (clean.length <= SEO_TITLE_MAX_LENGTH - SEO_TITLE_BRAND_SUFFIX.length) {
+    return `${clean}${SEO_TITLE_BRAND_SUFFIX}`;
+  }
+  return truncateAtWordBoundary(clean, SEO_TITLE_MAX_LENGTH);
+}
+
+/** Clamp an existing or AI-generated seoTitle strictly to <= 60 chars, or generate from fallbackTitle. */
+export function clampSeoTitle(raw: string | null | undefined, fallbackTitle: string): string {
+  const clean = (raw || "").trim();
+  if (!clean) return generateSeoTitle(fallbackTitle);
+  if (clean.length <= SEO_TITLE_MAX_LENGTH) return clean;
+  if (clean.endsWith(SEO_TITLE_BRAND_SUFFIX)) {
+    const stripped = clean.slice(0, -SEO_TITLE_BRAND_SUFFIX.length).trim();
+    if (stripped.length > 0 && stripped.length <= SEO_TITLE_MAX_LENGTH) {
+      return stripped;
+    }
+    if (stripped.length > 0) {
+      return truncateAtWordBoundary(stripped, SEO_TITLE_MAX_LENGTH);
+    }
+  }
+  return truncateAtWordBoundary(clean, SEO_TITLE_MAX_LENGTH);
 }
 
 /** Generate seoDescription from excerpt or content (max 155 chars) */
@@ -136,6 +167,9 @@ export async function onArticlePublished(
   let categorySlug: string | null = null;
   let articleTitle: string = slug;
   let articleExcerpt: string | null = null;
+  let articleContent = "";
+  let articleSeoTitle: string | null = null;
+  let articleSeoDescription: string | null = null;
   if (!resolvedId) {
     try {
       const article = await prisma.article.findUnique({
@@ -144,6 +178,9 @@ export async function onArticlePublished(
           id: true,
           title: true,
           excerpt: true,
+          content: true,
+          seoTitle: true,
+          seoDescription: true,
           category: { select: { slug: true } },
         },
       });
@@ -152,6 +189,9 @@ export async function onArticlePublished(
       if (article) {
         articleTitle = article.title;
         articleExcerpt = article.excerpt ?? null;
+        articleContent = article.content;
+        articleSeoTitle = article.seoTitle;
+        articleSeoDescription = article.seoDescription;
       }
     } catch {
       // DB unreachable — continue with indexing-only path
@@ -163,6 +203,9 @@ export async function onArticlePublished(
         select: {
           title: true,
           excerpt: true,
+          content: true,
+          seoTitle: true,
+          seoDescription: true,
           category: { select: { slug: true } },
         },
       });
@@ -170,9 +213,30 @@ export async function onArticlePublished(
       if (article) {
         articleTitle = article.title;
         articleExcerpt = article.excerpt ?? null;
+        articleContent = article.content;
+        articleSeoTitle = article.seoTitle;
+        articleSeoDescription = article.seoDescription;
       }
     } catch {
       // ignore
+    }
+  }
+
+  // Safety net: ensure every published article has seoTitle (<= 60) and seoDescription
+  // regardless of which publish path invoked onArticlePublished().
+  if (resolvedId && (!articleSeoTitle?.trim() || !articleSeoDescription?.trim())) {
+    try {
+      await prisma.article.update({
+        where: { id: resolvedId },
+        data: {
+          ...(!articleSeoTitle?.trim() && { seoTitle: generateSeoTitle(articleTitle) }),
+          ...(!articleSeoDescription?.trim() && {
+            seoDescription: generateSeoDescription(articleExcerpt, articleContent),
+          }),
+        },
+      });
+    } catch {
+      // non-fatal — continue SEO/indexing fan-out
     }
   }
 

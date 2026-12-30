@@ -14,7 +14,7 @@ import { cleanArticleContent } from "@/lib/scraper/clean-content";
 import { requireRole, successResponse, errorResponse, logAudit } from "@/lib/api-utils";
 import { extractFirstImageUrl } from "@/lib/image-extract";
 import { callAI } from "@/lib/ai-client";
-import { onArticlePublished } from "@/lib/seo-auto";
+import { onArticlePublished, generateSeoTitle, generateSeoDescription } from "@/lib/seo-auto";
 import { Role } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -130,8 +130,8 @@ Format output WAJIB JSON valid (tanpa teks lain di luar JSON):
         slug,
         content: bodyHtml,
         excerpt: (parsed.excerpt || "").slice(0, 500) || null,
-        seoTitle: parsed.title.slice(0, 60),
-        seoDescription: (parsed.excerpt || "").slice(0, 160),
+        seoTitle: generateSeoTitle(parsed.title),
+        seoDescription: generateSeoDescription(parsed.excerpt || null, bodyHtml),
         featuredImage,
         status,
         publishedAt,
