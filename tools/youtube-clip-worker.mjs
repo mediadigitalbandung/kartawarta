@@ -522,7 +522,7 @@ async function buildClipOverlayPng(outPath, { headline, category, sourceCredit, 
 
   let svg;
   if (frameStyle === "FULL_VERTICAL") {
-    const shortHead = wrapText(headline || "Cuplikan Berita Terkini", 44, 1)[0] || "";
+    const shortHead = wrapText(headline || "Cuplikan Berita Terkini", 58, 1)[0] || "";
     svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
@@ -859,12 +859,24 @@ async function buildRoundedThumbBuffer(srcPath, tw, th, radius = 24) {
   const mask = Buffer.from(
     `<svg width="${tw}" height="${th}" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="${tw}" height="${th}" rx="${radius}" ry="${radius}" fill="#fff"/></svg>`,
   );
-  const img = await sharp(srcPath)
+  // Fill rounded box with blurred backdrop so portrait & landscape media both show cleanly with ZERO cropped heads/subjects
+  const fillBg = await sharp(srcPath)
     .rotate()
-    .resize(tw, th, { fit: "cover", position: "attention" })
+    .resize(tw, th, { fit: "cover", position: "centre" })
+    .blur(20)
+    .modulate({ brightness: 0.65, saturation: 0.9 })
     .ensureAlpha()
     .toBuffer();
-  return sharp(img)
+  const sharpFg = await sharp(srcPath)
+    .rotate()
+    .resize(tw, th, { fit: "inside", withoutEnlargement: false })
+    .ensureAlpha()
+    .toBuffer();
+  const composed = await sharp(fillBg)
+    .composite([{ input: sharpFg, gravity: "centre" }])
+    .ensureAlpha()
+    .toBuffer();
+  return sharp(composed)
     .composite([{ input: mask, blend: "dest-in" }])
     .png()
     .toBuffer();
@@ -880,7 +892,7 @@ async function buildVoCardPng(
   const badgeW = Math.max(210, badgeLabel.length * 14 + 62);
   const headlineLines = wrapText(
     isIntro ? headline || "Sorotan Berita Terbaru" : "Baca Berita Lengkap & Terverifikasi",
-    26,
+    30,
     3,
   );
   const headlineTspans = headlineLines
@@ -899,7 +911,7 @@ async function buildVoCardPng(
   const cardY = hasThumb ? 742 : 500;
   const cardH = hasThumb ? 500 : 620;
   const badgeY = hasThumb ? cardY + 38 : 560;
-  const headY = hasThumb ? cardY + 148 : isIntro ? 710 : 735;
+  const headY = hasThumb ? (headlineLines.length <= 2 ? cardY + 178 : cardY + 148) : isIntro ? 710 : 735;
   const dividerY = hasThumb ? cardY + 332 : 965;
   const metaY1 = hasThumb ? cardY + 392 : isIntro ? 1025 : 1022;
   const metaY2 = hasThumb ? cardY + 436 : 1068;
@@ -1212,8 +1224,8 @@ async function normalizeMontageSegment({ inputPath, kind, durationSec, outputPat
     frameStyle === "FULL_VERTICAL"
       ? `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30,format=yuv420p[v]`
       : `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=28:6,eq=brightness=-0.28:saturation=0.9,setsar=1,fps=30[bg];` +
-        `[0:v]scale=${W}:608:force_original_aspect_ratio=decrease,pad=${W}:608:(ow-iw)/2:(oh-ih)/2:color=#001530,setsar=1,fps=30[fg];` +
-        `[bg][fg]overlay=0:520,format=yuv420p[v]`;
+        `[0:v]scale=${W}:608:force_original_aspect_ratio=decrease,setsar=1,fps=30[fg];` +
+        `[bg][fg]overlay=(W-w)/2:520+(608-h)/2,format=yuv420p[v]`;
 
   const commonTail = [
     "-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", "23",
@@ -1278,12 +1290,12 @@ function encodeClipArgs({ input, startSec, durationSec, overlayPng, output, fram
       `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30[bg];[bg][1:v]overlay=0:0:format=auto${assChain},format=yuv420p[v]`,
     );
   } else {
-    // Live blurred background + sharp centered 16:9 video window (y=520, h=608) + crisp PNG overlay + animated captions
+    // Live blurred background + sharp centered video (no flat navy sidebars on portrait clips) + crisp PNG overlay + animated captions
     args.push(
       "-filter_complex",
       `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=28:6,eq=brightness=-0.28:saturation=0.9,setsar=1,fps=30[bg];` +
-        `[0:v]scale=${W}:608:force_original_aspect_ratio=decrease,pad=${W}:608:(ow-iw)/2:(oh-ih)/2:color=#001530,setsar=1,fps=30[fg];` +
-        `[bg][fg]overlay=0:520[mid];[mid][1:v]overlay=0:0:format=auto${assChain},format=yuv420p[v]`,
+        `[0:v]scale=${W}:608:force_original_aspect_ratio=decrease,setsar=1,fps=30[fg];` +
+        `[bg][fg]overlay=(W-w)/2:520+(608-h)/2[mid];[mid][1:v]overlay=0:0:format=auto${assChain},format=yuv420p[v]`,
     );
   }
 
