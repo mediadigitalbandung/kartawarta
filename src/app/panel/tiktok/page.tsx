@@ -357,9 +357,10 @@ function YoutubeImportModal({
 }) {
   const [sourceTab, setSourceTab] = useState<"UPLOAD" | "URL">("UPLOAD");
   const [url, setUrl] = useState("");
-  const [uploadedUrl, setUploadedUrl] = useState("");
-  const [uploadedName, setUploadedName] = useState("");
-  const [uploadedSizeMb, setUploadedSizeMb] = useState<number | null>(null);
+  const [uploadedFiles, setUploadedFiles] = useState<
+    Array<{ url: string; name: string; kind: "VIDEO" | "IMAGE"; sizeMb: number }>
+  >([]);
+  const [photoDurationSec, setPhotoDurationSec] = useState(4);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [mode, setMode] = useState<"DIRECT" | "INHOUSE">("DIRECT");
   const [autoSplit, setAutoSplit] = useState(true);
@@ -445,38 +446,75 @@ function YoutubeImportModal({
     return "Link Video Web";
   })();
 
-  const handleFileUpload = async (file: File | null) => {
-    if (!file) return;
+  const isMontageUpload =
+    sourceTab === "UPLOAD" &&
+    (uploadedFiles.length > 1 ||
+      (uploadedFiles.length === 1 && uploadedFiles[0].kind === "IMAGE"));
+  const hasPhotoUpload =
+    sourceTab === "UPLOAD" && uploadedFiles.some((f) => f.kind === "IMAGE");
+
+  const handleFilesUpload = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
     setError("");
-    if (file.size > 100 * 1024 * 1024) {
-      setError("Ukuran file maksimal 100MB.");
+    const incoming = Array.from(fileList);
+    if (uploadedFiles.length + incoming.length > 15) {
+      setError("Maksimal 15 foto/video per sekali proses.");
       return;
     }
     setUploadingFile(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("target", "slot");
-      const res = await fetch("/api/tiktok/upload", { method: "POST", body: fd });
-      const j = await res.json();
-      if (!res.ok || !j.success) throw new Error(j.error || "Gagal upload video");
-      setUploadedUrl(j.data.url);
-      setUploadedName(file.name);
-      setUploadedSizeMb(Math.round((file.size / (1024 * 1024)) * 10) / 10);
-      if (!headline.trim()) {
-        const base = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+      const added: Array<{ url: string; name: string; kind: "VIDEO" | "IMAGE"; sizeMb: number }> = [];
+      for (const file of incoming) {
+        const isImg = /^image\//i.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name);
+        if (isImg && file.size > 8 * 1024 * 1024) {
+          throw new Error(`Foto "${file.name}" melebihi batas 8MB.`);
+        }
+        if (!isImg && file.size > 100 * 1024 * 1024) {
+          throw new Error(`Video "${file.name}" melebihi batas 100MB.`);
+        }
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("target", "slot");
+        const res = await fetch("/api/tiktok/upload", { method: "POST", body: fd });
+        const j = await res.json();
+        if (!res.ok || !j.success) throw new Error(j.error || `Gagal upload ${file.name}`);
+        added.push({
+          url: j.data.url,
+          name: file.name,
+          kind: j.data.kind === "IMAGE" || isImg ? "IMAGE" : "VIDEO",
+          sizeMb: Math.round((file.size / (1024 * 1024)) * 10) / 10,
+        });
+      }
+      setUploadedFiles((prev) => [...prev, ...added]);
+      if (!headline.trim() && added[0]?.name) {
+        const base = added[0].name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
         if (base) setHeadline(base.slice(0, 120));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal upload file video");
+      setError(e instanceof Error ? e.message : "Gagal upload file media");
     } finally {
       setUploadingFile(false);
     }
   };
 
+  const moveUploaded = (idx: number, dir: -1 | 1) => {
+    setUploadedFiles((prev) => {
+      const target = idx + dir;
+      if (target < 0 || target >= prev.length) return prev;
+      const copy = [...prev];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(target, 0, item);
+      return copy;
+    });
+  };
+
+  const removeUploaded = (idx: number) => {
+    setUploadedFiles((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const submit = async () => {
-    if (sourceTab === "UPLOAD" && !uploadedUrl) {
-      setError("Pilih & unggah file video MP4/MOV/WebM terlebih dahulu.");
+    if (sourceTab === "UPLOAD" && uploadedFiles.length === 0) {
+      setError("Pilih & unggah minimal 1 foto atau video terlebih dahulu.");
       return;
     }
     if (sourceTab === "URL" && !url.trim()) {
@@ -487,7 +525,7 @@ function YoutubeImportModal({
     setSubmitting(true);
     try {
       const payload: Record<string, unknown> = {
-        mode,
+        mode: isMontageUpload ? "DIRECT" : mode,
         frameStyle,
         reframe: true,
         targetLengthSec: targetLength,
@@ -497,20 +535,23 @@ function YoutubeImportModal({
         rightsBasis: rightsBasis.trim() || null,
       };
       if (sourceTab === "UPLOAD") {
-        payload.localUrl = uploadedUrl;
+        payload.localFiles = uploadedFiles.map((f) => ({ url: f.url, kind: f.kind }));
+        if (hasPhotoUpload) payload.photoDurationSec = photoDurationSec;
       } else {
         payload.url = url.trim();
       }
-      if (mode === "DIRECT") {
-        payload.autoSplit = autoSplit;
-        if (autoSplit) {
-          payload.clips = clips;
+      if (!isMontageUpload) {
+        if (mode === "DIRECT") {
+          payload.autoSplit = autoSplit;
+          if (autoSplit) {
+            payload.clips = clips;
+          } else {
+            payload.startSec = Math.max(0, startSec);
+            payload.endSec = Math.max(0, startSec) + Math.max(5, Math.min(90, targetLength));
+          }
         } else {
-          payload.startSec = Math.max(0, startSec);
-          payload.endSec = Math.max(0, startSec) + Math.max(5, Math.min(90, targetLength));
+          payload.clips = clips;
         }
-      } else {
-        payload.clips = clips;
       }
 
       const res = await fetch("/api/tiktok/youtube/import", {
@@ -536,9 +577,7 @@ function YoutubeImportModal({
   const close = () => {
     reset();
     setUrl("");
-    setUploadedUrl("");
-    setUploadedName("");
-    setUploadedSizeMb(null);
+    setUploadedFiles([]);
     setHeadline("");
     setSourceCredit("");
     setError("");
@@ -585,7 +624,7 @@ function YoutubeImportModal({
                     sourceTab === "UPLOAD" ? "bg-white text-txt-primary shadow-sm" : "text-txt-muted hover:text-txt-primary"
                   }`}
                 >
-                  <Upload size={13} /> Upload File MP4
+                  <Upload size={13} /> Upload Foto / Video
                 </button>
                 <button
                   type="button"
@@ -600,37 +639,91 @@ function YoutubeImportModal({
 
               {/* Source input */}
               {sourceTab === "UPLOAD" ? (
-                <div>
+                <div className="space-y-2.5">
                   <label className="mb-1 block text-xs font-semibold text-txt-secondary">
-                    File Video Sumber (MP4 / MOV / WebM, maks 100MB)
+                    Upload Foto &amp;/atau Video (bisa lebih dari 1, maks 15 file — Video ≤100MB, Foto ≤8MB)
                   </label>
-                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-stone-300 bg-stone-50/70 px-4 py-5 text-center transition hover:border-primary/50 hover:bg-primary/5">
+                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-stone-300 bg-stone-50/70 px-4 py-4 text-center transition hover:border-primary/50 hover:bg-primary/5">
                     <input
                       type="file"
-                      accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"
+                      multiple
+                      accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp,.mp4,.mov,.webm,.jpg,.jpeg,.png,.webp"
                       className="hidden"
                       disabled={uploadingFile}
-                      onChange={(e) => handleFileUpload(e.target.files?.[0] || null)}
+                      onChange={(e) => {
+                        handleFilesUpload(e.target.files);
+                        e.target.value = "";
+                      }}
                     />
                     {uploadingFile ? (
                       <div className="flex items-center gap-2 text-xs font-semibold text-primary">
-                        <Loader2 size={16} className="animate-spin" /> Mengunggah video ke server…
-                      </div>
-                    ) : uploadedUrl ? (
-                      <div className="space-y-1">
-                        <p className="text-xs font-bold text-emerald-700">✓ {uploadedName}</p>
-                        <p className="text-[10px] text-txt-muted">
-                          {uploadedSizeMb} MB • Klik untuk ganti file
-                        </p>
+                        <Loader2 size={16} className="animate-spin" /> Mengunggah media ke server…
                       </div>
                     ) : (
                       <div className="space-y-1">
-                        <Upload size={20} className="mx-auto text-txt-muted" />
-                        <p className="text-xs font-semibold text-txt-primary">Klik untuk pilih video MP4</p>
-                        <p className="text-[10px] text-txt-muted">Langsung diproses di server tanpa YouTube</p>
+                        <Upload size={18} className="mx-auto text-txt-muted" />
+                        <p className="text-xs font-semibold text-txt-primary">
+                          {uploadedFiles.length > 0 ? "Tambah foto / video lagi" : "Klik untuk pilih foto &/atau video"}
+                        </p>
+                        <p className="text-[10px] text-txt-muted">
+                          1 video → AI Auto-Clip ~1 mnt • Lebih dari 1 file / foto → gabung jadi video montage 9:16
+                        </p>
                       </div>
                     )}
                   </label>
+
+                  {uploadedFiles.length > 0 && (
+                    <ul className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-stone-200 bg-[#faf9f6] p-2">
+                      {uploadedFiles.map((f, idx) => (
+                        <li
+                          key={`${f.url}-${idx}`}
+                          className="flex items-center justify-between gap-2 rounded bg-white px-2.5 py-1.5 text-[11px] border border-stone-200/70"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                                f.kind === "IMAGE"
+                                  ? "bg-blue-100 text-blue-800"
+                                  : "bg-red-100 text-red-800"
+                              }`}
+                            >
+                              {f.kind === "IMAGE" ? "Foto" : "Video"}
+                            </span>
+                            <span className="truncate font-medium text-txt-primary">{f.name}</span>
+                            <span className="shrink-0 text-[10px] text-txt-muted">{f.sizeMb} MB</span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => moveUploaded(idx, -1)}
+                              disabled={idx === 0}
+                              className="rounded px-1 text-txt-muted hover:bg-stone-100 disabled:opacity-30"
+                              title="Geser naik"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => moveUploaded(idx, 1)}
+                              disabled={idx === uploadedFiles.length - 1}
+                              className="rounded px-1 text-txt-muted hover:bg-stone-100 disabled:opacity-30"
+                              title="Geser turun"
+                            >
+                              ↓
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeUploaded(idx)}
+                              className="rounded px-1 text-red-500 hover:bg-red-50"
+                              title="Hapus"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               ) : (
                 <div>
@@ -652,46 +745,68 @@ function YoutubeImportModal({
                 </div>
               )}
 
-              {/* Mode selector */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMode("INHOUSE")}
-                  className={`rounded-lg border p-2.5 text-left transition ${
-                    mode === "INHOUSE"
-                      ? "border-primary bg-primary/5 ring-1 ring-primary/20"
-                      : "border-stone-200 hover:bg-stone-50"
-                  }`}
-                >
-                  <p className="text-xs font-bold text-txt-primary flex items-center gap-1">
-                    AI Auto-Clip (~1 mnt)
-                    <span className={`rounded px-1 py-0.5 text-[9px] ${sttReady ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
-                      {sttReady ? "Siap" : "Perlu STT Key"}
-                    </span>
+              {/* Mode selector (hidden when assembling a multi-file montage) */}
+              {isMontageUpload ? (
+                <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-900">
+                  <p className="font-bold">Mode Montage 9:16 ({uploadedFiles.length} file)</p>
+                  <p className="mt-0.5 text-[11px] text-blue-800">
+                    Semua foto &amp; video digabung berurutan (bisa diatur naik/turun ↑↓) menjadi 1 video 9:16 siap preview sebelum publish.
                   </p>
-                  <p className="text-[10px] text-txt-muted mt-0.5">
-                    {deepgramReady
-                      ? "Deepgram (ID) • pilih momen terbaik"
-                      : groqReady
-                        ? "Groq Whisper (ID) • pilih momen terbaik"
-                        : omniReady
-                          ? "OmniRoute • Groq Whisper (ID)"
-                          : "Set DEEPGRAM_API_KEY / GROQ_API_KEY / OmniRoute"}
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode("DIRECT")}
-                  className={`rounded-lg border p-2.5 text-left transition ${
-                    mode === "DIRECT"
-                      ? "border-primary bg-primary/5 ring-1 ring-primary/20"
-                      : "border-stone-200 hover:bg-stone-50"
-                  }`}
-                >
-                  <p className="text-xs font-bold text-txt-primary">Auto-Bagi / Manual (~1 mnt)</p>
-                  <p className="text-[10px] text-txt-muted mt-0.5">Langsung jalan • tanpa API key STT</p>
-                </button>
-              </div>
+                  {hasPhotoUpload && (
+                    <div className="mt-2.5 flex items-center gap-2">
+                      <label className="text-[11px] font-semibold">Durasi per foto (detik):</label>
+                      <input
+                        type="number"
+                        min={2}
+                        max={10}
+                        value={photoDurationSec}
+                        onChange={(e) => setPhotoDurationSec(Math.max(2, Math.min(10, parseInt(e.target.value) || 4)))}
+                        className="input w-20 py-1 text-xs tabular-nums bg-white"
+                      />
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMode("INHOUSE")}
+                    className={`rounded-lg border p-2.5 text-left transition ${
+                      mode === "INHOUSE"
+                        ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+                        : "border-stone-200 hover:bg-stone-50"
+                    }`}
+                  >
+                    <p className="text-xs font-bold text-txt-primary flex items-center gap-1">
+                      AI Auto-Clip (~1 mnt)
+                      <span className={`rounded px-1 py-0.5 text-[9px] ${sttReady ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                        {sttReady ? "Siap" : "Perlu STT Key"}
+                      </span>
+                    </p>
+                    <p className="text-[10px] text-txt-muted mt-0.5">
+                      {deepgramReady
+                        ? "Deepgram (ID) • pilih momen terbaik"
+                        : groqReady
+                          ? "Groq Whisper (ID) • pilih momen terbaik"
+                          : omniReady
+                            ? "OmniRoute • Groq Whisper (ID)"
+                            : "Set DEEPGRAM_API_KEY / GROQ_API_KEY / OmniRoute"}
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMode("DIRECT")}
+                    className={`rounded-lg border p-2.5 text-left transition ${
+                      mode === "DIRECT"
+                        ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+                        : "border-stone-200 hover:bg-stone-50"
+                    }`}
+                  >
+                    <p className="text-xs font-bold text-txt-primary">Auto-Bagi / Manual (~1 mnt)</p>
+                    <p className="text-[10px] text-txt-muted mt-0.5">Langsung jalan • tanpa API key STT</p>
+                  </button>
+                </div>
+              )}
 
               {/* Frame style */}
               <div>
@@ -724,8 +839,8 @@ function YoutubeImportModal({
                 </div>
               </div>
 
-              {/* Timing controls */}
-              {mode === "DIRECT" ? (
+              {/* Timing controls (hidden in montage mode) */}
+              {isMontageUpload ? null : mode === "DIRECT" ? (
                 <div className="space-y-2.5">
                   <label className="flex items-center gap-2 text-xs font-medium text-txt-primary cursor-pointer">
                     <input
@@ -912,11 +1027,13 @@ function YoutubeImportModal({
                 className="btn-primary flex items-center gap-1.5 text-sm disabled:opacity-50"
               >
                 {submitting ? <Loader2 size={14} className="animate-spin" /> : <Scissors size={14} />}
-                {mode === "DIRECT"
-                  ? autoSplit
-                    ? `Bagi & Buat Klip ~${targetLength}s`
-                    : "Buat Klip 9:16"
-                  : "Mulai AI Auto-Clip"}
+                {isMontageUpload
+                  ? `Gabung ${uploadedFiles.length} Media → Video 9:16`
+                  : mode === "DIRECT"
+                    ? autoSplit
+                      ? `Bagi & Buat Klip ~${targetLength}s`
+                      : "Buat Klip 9:16"
+                    : "Mulai AI Auto-Clip"}
               </button>
             </>
           )}

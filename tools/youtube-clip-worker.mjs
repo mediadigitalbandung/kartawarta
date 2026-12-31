@@ -17,7 +17,7 @@
 
 import { PrismaClient } from "@prisma/client";
 import { spawn } from "node:child_process";
-import { mkdir, rm, readFile, stat, readdir, copyFile } from "node:fs/promises";
+import { mkdir, rm, readFile, stat, readdir, copyFile, writeFile } from "node:fs/promises";
 import { randomBytes, createDecipheriv } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
@@ -573,10 +573,85 @@ async function buildClipOverlayPng(outPath, { headline, category, sourceCredit, 
   await sharp(Buffer.from(svg)).png().toFile(outPath);
 }
 
-function encodeClipArgs({ input, startSec, durationSec, overlayPng, output, frameStyle }) {
+async function probeHasAudio(filePath) {
+  try {
+    const { stdout } = await run(FFPROBE, [
+      "-v", "error",
+      "-select_streams", "a:0",
+      "-show_entries", "stream=index",
+      "-of", "csv=p=0",
+      filePath,
+    ]);
+    return stdout.trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function normalizeMontageSegment({ inputPath, kind, durationSec, outputPath, frameStyle }) {
+  const vf =
+    frameStyle === "FULL_VERTICAL"
+      ? `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30,format=yuv420p[v]`
+      : `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=28:6,eq=brightness=-0.28:saturation=0.9,setsar=1,fps=30[bg];` +
+        `[0:v]scale=${W}:608:force_original_aspect_ratio=decrease,pad=${W}:608:(ow-iw)/2:(oh-ih)/2:color=#001530,setsar=1,fps=30[fg];` +
+        `[bg][fg]overlay=0:520,format=yuv420p[v]`;
+
+  const commonTail = [
+    "-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", "23",
+    "-pix_fmt", "yuv420p", "-r", "30", "-g", "60", "-threads", "2",
+    "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+    "-movflags", "+faststart",
+    outputPath,
+  ];
+
+  if (kind === "IMAGE") {
+    const dur = Math.max(2, Math.min(10, Number(durationSec) || 4));
+    await run(FFMPEG, [
+      "-y",
+      "-loop", "1", "-t", dur.toFixed(2), "-i", inputPath,
+      "-f", "lavfi", "-t", dur.toFixed(2), "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+      "-filter_complex", vf,
+      "-map", "[v]", "-map", "1:a",
+      "-shortest",
+      ...commonTail,
+    ], { timeoutMs: 3 * 60_000 });
+    return dur;
+  }
+
+  const hasAudio = await probeHasAudio(inputPath);
+  const segDur = Math.max(0.5, Math.min(180, await probeDurationSec(inputPath)));
+  if (hasAudio) {
+    await run(FFMPEG, [
+      "-y",
+      "-i", inputPath,
+      "-t", segDur.toFixed(3),
+      "-filter_complex", vf,
+      "-map", "[v]", "-map", "0:a:0",
+      ...commonTail,
+    ], { timeoutMs: 6 * 60_000 });
+  } else {
+    await run(FFMPEG, [
+      "-y",
+      "-i", inputPath,
+      "-f", "lavfi", "-t", segDur.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+      "-filter_complex", vf,
+      "-map", "[v]", "-map", "1:a",
+      "-shortest",
+      ...commonTail,
+    ], { timeoutMs: 6 * 60_000 });
+  }
+  return segDur;
+}
+
+function encodeClipArgs({ input, startSec, durationSec, overlayPng, output, frameStyle, alreadyFramed = false }) {
   const args = ["-y", "-ss", startSec.toFixed(3), "-t", durationSec.toFixed(3), "-i", input, "-i", overlayPng];
 
-  if (frameStyle === "FULL_VERTICAL") {
+  if (alreadyFramed) {
+    args.push(
+      "-filter_complex",
+      `[0:v][1:v]overlay=0:0:format=auto,format=yuv420p[v]`,
+    );
+  } else if (frameStyle === "FULL_VERTICAL") {
     args.push(
       "-filter_complex",
       `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30[bg];[bg][1:v]overlay=0:0:format=auto,format=yuv420p[v]`,
@@ -622,10 +697,55 @@ async function processJob(job) {
     typeof opts.localFilePath === "string" && opts.localFilePath.trim()
       ? opts.localFilePath.trim()
       : null;
+  const multiItems =
+    Array.isArray(opts.multiItems) && opts.multiItems.length > 0
+      ? opts.multiItems
+      : null;
+  const photoDurationSec = Math.max(2, Math.min(10, Number(opts.photoDurationSec) || 4));
+  let isMontageFramed = false;
 
   try {
-    // 1) ACQUIRE SOURCE — direct local uploaded MP4 (zero yt-dlp/YouTube!) OR yt-dlp URL
-    if (localFileRel) {
+    // 1) ACQUIRE SOURCE — multi photo/video montage OR local MP4 OR yt-dlp URL
+    if (multiItems) {
+      await setStage(job.id, "CUTTING", 25);
+      const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
+      const segPaths = [];
+      for (let i = 0; i < multiItems.length; i++) {
+        const item = multiItems[i];
+        const rel = String(item?.url || "").trim();
+        const kind = item?.kind === "IMAGE" ? "IMAGE" : "VIDEO";
+        const resolved = path.resolve(process.cwd(), "public", rel.replace(/^\/+/, ""));
+        if (!resolved.startsWith(mediaRoot + path.sep)) {
+          throw new Error("Path file montage tidak diizinkan.");
+        }
+        await stat(resolved);
+        const segPath = path.join(workDir, `seg-${String(i).padStart(2, "0")}.mp4`);
+        await normalizeMontageSegment({
+          inputPath: resolved,
+          kind,
+          durationSec: photoDurationSec,
+          outputPath: segPath,
+          frameStyle,
+        });
+        segPaths.push(segPath);
+        await setStage(job.id, "CUTTING", Math.min(68, 25 + Math.round(((i + 1) / multiItems.length) * 40)));
+      }
+      if (segPaths.length === 1) {
+        await copyFile(segPaths[0], sourcePath);
+      } else {
+        const listPath = path.join(workDir, "concat.txt");
+        await writeFile(
+          listPath,
+          segPaths.map((sp) => `file '${sp.replace(/'/g, "'\\''")}'`).join("\n"),
+          "utf8",
+        );
+        await run(FFMPEG, [
+          "-y", "-f", "concat", "-safe", "0", "-i", listPath, "-c", "copy", sourcePath,
+        ], { timeoutMs: 5 * 60_000 });
+      }
+      isMontageFramed = true;
+      log(`job ${job.id}: assembled montage from ${segPaths.length} media item(s)`);
+    } else if (localFileRel) {
       await setStage(job.id, "DOWNLOADING", 15);
       const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
       const resolved = path.resolve(process.cwd(), "public", localFileRel.replace(/^\/+/, ""));
@@ -652,17 +772,31 @@ async function processJob(job) {
     const totalDurSec = await probeDurationSec(sourcePath);
     let baseTitle = (job.videoTitle || "").trim();
     if (!baseTitle) {
-      if (localFileRel) {
+      if (localFileRel || multiItems) {
         baseTitle = `Berita Video — ${sourceCredit}`;
       } else {
         baseTitle = (await fetchVideoTitle(job.sourceUrl)) || `Klip ${sourceCredit}`;
       }
     }
 
-    // 2) DETERMINE WINDOWS (DIRECT trim / auto-split ~60s OR INHOUSE AI Auto-Clip via subtitles / Deepgram / Groq Whisper)
+    // 2) DETERMINE WINDOWS (MONTAGE / DIRECT trim / auto-split ~60s OR INHOUSE AI Auto-Clip)
     let windows = [];
     let transcriptSource = "direct";
-    if (engine === "DIRECT") {
+    if (isMontageFramed) {
+      const montageDur = Math.max(2, Math.min(180, totalDurSec));
+      windows = [
+        {
+          startMs: 0,
+          durationMs: Math.round(montageDur * 1000),
+          hookCaption: baseTitle,
+          summary: "",
+          reason: `Montage ${multiItems.length} media`,
+          score: null,
+        },
+      ];
+      transcriptSource = "montage";
+      await setStage(job.id, "CUTTING", 75);
+    } else if (engine === "DIRECT") {
       const chunkLen = Math.max(5, Math.min(90, Number(job.targetLengthSec) || 60));
       if (opts.autoSplit) {
         const maxClips = Math.max(1, Math.min(20, Number(job.requestedClips) || 10));
@@ -765,12 +899,13 @@ async function processJob(job) {
       const c = windows[i];
       // Slight natural breath padding so first/last syllables aren't clipped
       const rawStartSec = Math.max(0, (c.startMs || 0) / 1000 - (engine === "INHOUSE" ? 0.2 : 0));
+      const maxWindowDur = isMontageFramed ? 180 : 90;
       const rawEndSec = Math.min(
         totalDurSec,
-        (c.startMs || 0) / 1000 + Math.max(2, Math.min(90, (c.durationMs || 30000) / 1000)) + (engine === "INHOUSE" ? 0.35 : 0),
+        (c.startMs || 0) / 1000 + Math.max(2, Math.min(maxWindowDur, (c.durationMs || 30000) / 1000)) + (engine === "INHOUSE" ? 0.35 : 0),
       );
       const startSec = rawStartSec;
-      const durationSec = Math.max(2, Math.min(90, rawEndSec - rawStartSec));
+      const durationSec = Math.max(2, Math.min(maxWindowDur, rawEndSec - rawStartSec));
       const headline = (c.hookCaption || baseTitle).slice(0, 140);
       const slugId = `${Date.now()}-${randomBytes(5).toString("hex")}`;
       const mp4Name = `clip-${slugId}.mp4`;
@@ -795,6 +930,7 @@ async function processJob(job) {
           overlayPng: ovPngPath,
           output: outPath,
           frameStyle,
+          alreadyFramed: isMontageFramed,
         }),
         { timeoutMs: 10 * 60_000 },
       );

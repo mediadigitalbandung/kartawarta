@@ -21,21 +21,22 @@ export const dynamic = "force-dynamic";
 /**
  * POST /api/tiktok/youtube/import
  *
- * Enqueue a video clip job from either:
- *   - `localUrl`: directly uploaded MP4/MOV/WebM in `/uploads/tiktok-media/`
- *     (recommended — skips yt-dlp completely, zero YouTube 429/bot blocks!)
+ * Enqueue a video clip or multi-media montage job from:
+ *   - `localFiles`: 1–15 directly uploaded photos/videos in `/uploads/tiktok-media/`
+ *     (recommended — zero YouTube/yt-dlp, supports mixed photo+video 9:16 montage!)
+ *   - `localUrl`: single directly uploaded MP4/MOV/WebM/image in `/uploads/tiktok-media/`
  *   - `url`: public video URL supported by yt-dlp (optional fallback)
- *
- * Two modes:
- *   - "DIRECT": trims requested window or auto-splits the whole video into
- *     consecutive ~targetLengthSec (default 60s) clips — works immediately
- *     with ZERO external STT API keys.
- *   - "INHOUSE": AI auto-clip (Deepgram Nova-2 or Groq Whisper Large v3 Turbo
- *     Indonesian speech-to-text + LLM highlight picker).
  */
+const localFileItemSchema = z.object({
+  url: z.string().min(1).max(300),
+  kind: z.enum(["VIDEO", "IMAGE"]),
+});
+
 const bodySchema = z.object({
   url: z.string().max(1000).optional(),
   localUrl: z.string().max(300).optional(),
+  localFiles: z.array(localFileItemSchema).min(1).max(15).optional(),
+  photoDurationSec: z.number().min(2).max(10).optional(),
   mode: z.enum(["DIRECT", "INHOUSE"]).default("DIRECT"),
   autoSplit: z.boolean().optional(),
   clips: z.number().int().min(1).max(20).optional(),
@@ -52,7 +53,26 @@ const bodySchema = z.object({
   rightsBasis: z.string().max(500).optional().nullable(),
 });
 
-const SAFE_LOCAL_UPLOAD_RE = /^\/uploads\/tiktok-media\/[a-zA-Z0-9._-]+\.(mp4|mov|webm)$/i;
+const SAFE_LOCAL_MEDIA_RE =
+  /^\/uploads\/tiktok-media\/[a-zA-Z0-9._-]+\.(mp4|mov|webm|jpe?g|png|webp)$/i;
+const SAFE_IMAGE_EXT_RE = /\.(jpe?g|png|webp)$/i;
+
+async function verifyLocalMediaFile(localRelRaw: string): Promise<string> {
+  const localRel = localRelRaw.trim();
+  if (!SAFE_LOCAL_MEDIA_RE.test(localRel) || localRel.includes("..")) {
+    throw new ApiError("Path file media lokal tidak valid.", 400);
+  }
+  const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
+  const fullPath = path.resolve(process.cwd(), "public", localRel.replace(/^\/+/, ""));
+  if (!fullPath.startsWith(mediaRoot + path.sep)) {
+    throw new ApiError("Path file media lokal tidak diizinkan.", 400);
+  }
+  const st = await stat(fullPath).catch(() => null);
+  if (!st || !st.isFile() || st.size === 0) {
+    throw new ApiError("File media hasil upload tidak ditemukan di server. Silakan upload ulang.", 404);
+  }
+  return localRel;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -69,41 +89,67 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const data = bodySchema.parse(body);
 
+    const hasMulti = Boolean(data.localFiles && data.localFiles.length > 0);
     const hasLocal = Boolean(data.localUrl && data.localUrl.trim());
     const hasUrl = Boolean(data.url && data.url.trim());
-    if (!hasLocal && !hasUrl) {
-      throw new ApiError("Unggah file video MP4 atau tempel tautan video terlebih dahulu.", 400);
+    if (!hasMulti && !hasLocal && !hasUrl) {
+      throw new ApiError("Unggah foto/video atau tempel tautan video terlebih dahulu.", 400);
     }
 
     let sourceUrl = "";
     let sourceVideoId = "";
     let platform = "upload";
-    let platformLabel = "Upload MP4";
+    let platformLabel = "Upload Media";
     let defaultSourceCredit = "Kartawarta";
     let resolvedLocalRel: string | null = null;
+    let multiItems: Array<{ url: string; kind: "VIDEO" | "IMAGE" }> | null = null;
 
-    if (hasLocal) {
-      const localRel = data.localUrl!.trim();
-      if (!SAFE_LOCAL_UPLOAD_RE.test(localRel) || localRel.includes("..")) {
-        throw new ApiError("Path file video lokal tidak valid.", 400);
+    if (hasMulti) {
+      const verified: Array<{ url: string; kind: "VIDEO" | "IMAGE" }> = [];
+      for (const item of data.localFiles!) {
+        const rel = await verifyLocalMediaFile(item.url);
+        const inferredKind: "VIDEO" | "IMAGE" = SAFE_IMAGE_EXT_RE.test(rel) ? "IMAGE" : "VIDEO";
+        verified.push({ url: rel, kind: inferredKind });
       }
-      const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
-      const fullPath = path.resolve(process.cwd(), "public", localRel.replace(/^\/+/, ""));
-      if (!fullPath.startsWith(mediaRoot + path.sep)) {
-        throw new ApiError("Path file video lokal tidak diizinkan.", 400);
+      if (verified.length === 1 && verified[0].kind === "VIDEO") {
+        // Single uploaded video behaves identically to single localUrl (supports AI Auto-Clip!)
+        sourceUrl = verified[0].url;
+        resolvedLocalRel = verified[0].url;
+        sourceVideoId = `upload:${randomBytes(8).toString("hex")}`;
+        platformLabel = "Upload MP4";
+      } else {
+        // Multi-file photo/video montage OR single photo -> 9:16 video
+        multiItems = verified;
+        sourceUrl = verified[0].url;
+        resolvedLocalRel = null;
+        sourceVideoId = `montage:${randomBytes(8).toString("hex")}`;
+        const photoCount = verified.filter((v) => v.kind === "IMAGE").length;
+        const videoCount = verified.filter((v) => v.kind === "VIDEO").length;
+        platformLabel =
+          photoCount > 0 && videoCount > 0
+            ? `${videoCount} Video + ${photoCount} Foto`
+            : photoCount > 0
+              ? `${photoCount} Foto`
+              : `${videoCount} Video`;
       }
-      const st = await stat(fullPath).catch(() => null);
-      if (!st || !st.isFile() || st.size === 0) {
-        throw new ApiError("File video hasil upload tidak ditemukan di server. Silakan upload ulang.", 404);
+    } else if (hasLocal) {
+      const rel = await verifyLocalMediaFile(data.localUrl!);
+      if (SAFE_IMAGE_EXT_RE.test(rel)) {
+        multiItems = [{ url: rel, kind: "IMAGE" }];
+        sourceUrl = rel;
+        sourceVideoId = `montage:${randomBytes(8).toString("hex")}`;
+        platformLabel = "1 Foto";
+      } else {
+        sourceUrl = rel;
+        resolvedLocalRel = rel;
+        sourceVideoId = `upload:${randomBytes(8).toString("hex")}`;
+        platformLabel = "Upload MP4";
       }
-      sourceUrl = localRel;
-      sourceVideoId = `upload:${randomBytes(8).toString("hex")}`;
-      resolvedLocalRel = localRel;
     } else {
       const parsed = parseClipSourceUrl(data.url!);
       if (!parsed) {
         throw new ApiError(
-          "URL video tidak valid atau diblokir. Gunakan upload MP4 langsung atau tautan publik TikTok, Instagram, Facebook, X, Vimeo, atau MP4 langsung.",
+          "URL video tidak valid atau diblokir. Gunakan upload foto/video langsung atau tautan publik TikTok, Instagram, Facebook, X, Vimeo, atau MP4 langsung.",
           400,
         );
       }
@@ -114,7 +160,9 @@ export async function POST(request: NextRequest) {
       defaultSourceCredit = parsed.defaultSourceCredit;
     }
 
+    const isMontage = Boolean(multiItems && multiItems.length > 0);
     if (
+      !isMontage &&
       !data.autoSplit &&
       data.startSec !== undefined &&
       data.endSec !== undefined &&
@@ -130,7 +178,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (!hasLocal) {
+    if (!hasLocal && !hasMulti) {
       const existing = await prisma.youtubeClipJob.findUnique({
         where: { sourceVideoId },
         select: { id: true, status: true },
@@ -148,11 +196,13 @@ export async function POST(request: NextRequest) {
     }
 
     const clipLen = data.targetLengthSec ?? 60;
-    const engine = data.mode === "DIRECT" ? "DIRECT" : "INHOUSE";
-    const autoSplit = engine === "DIRECT" && Boolean(data.autoSplit);
-    const requestedClips = engine === "DIRECT"
-      ? (autoSplit ? (data.clips ?? 10) : 1)
-      : (data.clips ?? 5);
+    const engine = isMontage ? "DIRECT" : (data.mode === "DIRECT" ? "DIRECT" : "INHOUSE");
+    const autoSplit = !isMontage && engine === "DIRECT" && Boolean(data.autoSplit);
+    const requestedClips = isMontage
+      ? 1
+      : engine === "DIRECT"
+        ? (autoSplit ? (data.clips ?? 10) : 1)
+        : (data.clips ?? 5);
 
     let job;
     try {
@@ -168,14 +218,14 @@ export async function POST(request: NextRequest) {
           burnCaptions: false,
           accountId: data.accountId || null,
           videoTitle: data.videoTitle?.trim() || null,
-          rightsBasis: data.rightsBasis?.trim() || (hasLocal ? "upload-langsung" : null),
+          rightsBasis: data.rightsBasis?.trim() || (hasLocal || hasMulti ? "upload-langsung" : null),
           requestedById: session.user.id,
           requestedByName: session.user.name,
         },
       });
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-        throw new ApiError("Video ini sedang dalam antrean.", 409);
+        throw new ApiError("Media ini sedang dalam antrean.", 409);
       }
       throw e;
     }
@@ -188,6 +238,8 @@ export async function POST(request: NextRequest) {
       endSec: data.endSec ?? null,
       autoSplit,
       localFilePath: resolvedLocalRel,
+      multiItems,
+      photoDurationSec: data.photoDurationSec ?? 4,
       categoryLabel: (data.categoryLabel?.trim() || "BERITA VIDEO").slice(0, 32),
       sourceCredit: (data.sourceCredit?.trim() || defaultSourceCredit).slice(0, 64),
     };
@@ -202,7 +254,7 @@ export async function POST(request: NextRequest) {
       "TIKTOK_VIDEO_CLIP_IMPORT",
       "youtube_clip_job",
       job.id,
-      `Enqueue ${engine}${autoSplit ? "/autoSplit" : ""} clip (${platformLabel}): ${sourceUrl}${data.rightsBasis ? ` [rights: ${data.rightsBasis}]` : ""}`,
+      `Enqueue ${isMontage ? "MONTAGE" : engine}${autoSplit ? "/autoSplit" : ""} (${platformLabel}): ${sourceUrl}${data.rightsBasis ? ` [rights: ${data.rightsBasis}]` : ""}`,
     );
 
     return successResponse(
@@ -211,7 +263,7 @@ export async function POST(request: NextRequest) {
         status: job.status,
         videoId: sourceVideoId,
         platformLabel,
-        mode: engine,
+        mode: isMontage ? "MONTAGE" : engine,
         autoSplit,
       },
       201,
