@@ -4,6 +4,7 @@ import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
+import sharp from "sharp";
 import { z } from "zod";
 import {
   ApiError,
@@ -18,28 +19,48 @@ import { cleanAILongText, cleanAIShortText } from "@/lib/sanitize";
 import { canManageTiktok } from "@/lib/tiktok/specs";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 180;
+
+const mediaItemSchema = z.object({
+  url: z.string().min(1).max(300),
+  kind: z.enum(["VIDEO", "IMAGE"]),
+  name: z.string().max(200).optional(),
+});
 
 const bodySchema = z.object({
   brief: z.string().max(1500).optional(),
   fileNames: z.array(z.string().max(200)).max(50).optional(),
+  selectedMedia: z.array(mediaItemSchema).max(50).optional(),
   sourceUrl: z.string().max(1000).optional(),
   localVideoUrl: z.string().max(300).optional(),
   categoryHint: z.string().max(60).optional(),
   sourceCredit: z.string().max(80).optional(),
 });
 
-const SAFE_LOCAL_VIDEO_RE = /^\/uploads\/tiktok-media\/[a-zA-Z0-9._-]+\.(mp4|mov|webm)$/i;
+const SAFE_LOCAL_MEDIA_RE =
+  /^\/uploads\/tiktok-media\/[a-zA-Z0-9._-]+\.(mp4|mov|webm|jpe?g|png|webp)$/i;
+const SAFE_VIDEO_EXT_RE = /\.(mp4|mov|webm)$/i;
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
+const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
 
-function runFfmpeg(args: string[], timeoutMs = 45_000): Promise<void> {
+// Cap multimodal inspection so large selections (up to 50) stay fast & under payload limits.
+const MAX_VIDEOS_TO_ANALYZE = 4;
+const MAX_PHOTOS_TO_ANALYZE = 6;
+const MAX_TOTAL_IMAGES = 10;
+
+function runCmd(bin: string, args: string[], timeoutMs = 45_000): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(FFMPEG, args, { stdio: ["ignore", "ignore", "pipe"] });
+    const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
     let stderr = "";
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      reject(new Error("ffmpeg timeout"));
+      reject(new Error(`${bin} timeout`));
     }, timeoutMs);
+    child.stdout.on("data", (d) => {
+      stdout += d.toString();
+      if (stdout.length > 8000) stdout = stdout.slice(-8000);
+    });
     child.stderr.on("data", (d) => {
       stderr += d.toString();
       if (stderr.length > 4000) stderr = stderr.slice(-4000);
@@ -50,23 +71,24 @@ function runFfmpeg(args: string[], timeoutMs = 45_000): Promise<void> {
     });
     child.on("close", (code) => {
       clearTimeout(timer);
-      if (code === 0) resolve();
-      else reject(new Error(`ffmpeg exit ${code}: ${stderr.slice(-200)}`));
+      if (code === 0) resolve(stdout);
+      else reject(new Error(`${bin} exit ${code}: ${stderr.slice(-200)}`));
     });
   });
 }
 
-async function tryTranscribeFirstMinute(localVideoUrl: string): Promise<string> {
-  if (!SAFE_LOCAL_VIDEO_RE.test(localVideoUrl) || localVideoUrl.includes("..")) {
-    return "";
-  }
+async function resolveSafeLocalMedia(localRel: string): Promise<string | null> {
+  const clean = localRel.trim();
+  if (!SAFE_LOCAL_MEDIA_RE.test(clean) || clean.includes("..")) return null;
   const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
-  const fullPath = path.resolve(process.cwd(), "public", localVideoUrl.replace(/^\/+/, ""));
-  if (!fullPath.startsWith(mediaRoot + path.sep)) return "";
+  const fullPath = path.resolve(process.cwd(), "public", clean.replace(/^\/+/, ""));
+  if (!fullPath.startsWith(mediaRoot + path.sep)) return null;
   const st = await stat(fullPath).catch(() => null);
-  if (!st || !st.isFile() || st.size === 0) return "";
+  if (!st || !st.isFile() || st.size === 0) return null;
+  return fullPath;
+}
 
-  // Resolve OmniRoute / Groq STT config
+async function getSttAndVisionConfig() {
   const rows = await prisma.systemSetting
     .findMany({
       where: {
@@ -87,27 +109,94 @@ async function tryTranscribeFirstMinute(localVideoUrl: string): Promise<string> 
   const rawOmniKey = (map.get("omniroute_api_key") || process.env.OMNIROUTE_API_KEY || "").trim();
   const omniKey = rawOmniKey ? decryptSecret(rawOmniKey) : "";
 
-  const endpointUrl = groqKey
+  return { groqKey, omniBase, omniKey };
+}
+
+async function probeDurationSec(filePath: string): Promise<number> {
+  try {
+    const out = await runCmd(
+      FFPROBE,
+      ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", filePath],
+      10_000,
+    );
+    const n = parseFloat(out.trim());
+    return Number.isFinite(n) && n > 0 ? n : 30;
+  } catch {
+    return 30;
+  }
+}
+
+async function imageToDataUrl(filePath: string): Promise<string | null> {
+  try {
+    const buf = await sharp(filePath)
+      .rotate()
+      .resize({ width: 768, height: 768, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 74 })
+      .toBuffer();
+    return `data:image/jpeg;base64,${buf.toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
+
+async function extractVideoKeyframes(
+  fullPath: string,
+  workDir: string,
+  prefix: string,
+  maxFrames: number,
+): Promise<string[]> {
+  const dur = await probeDurationSec(fullPath);
+  const fractions =
+    maxFrames >= 3 ? [0.15, 0.5, 0.82] : maxFrames === 2 ? [0.22, 0.72] : [0.4];
+  const urls: string[] = [];
+  for (let i = 0; i < fractions.length; i++) {
+    const ts = Math.max(0.2, Math.min(Math.max(0.2, dur - 0.3), dur * fractions[i]));
+    const jpgPath = path.join(workDir, `${prefix}-f${i}.jpg`);
+    try {
+      await runCmd(
+        FFMPEG,
+        ["-y", "-ss", ts.toFixed(2), "-i", fullPath, "-frames:v", "1", "-q:v", "4", jpgPath],
+        20_000,
+      );
+      const dataUrl = await imageToDataUrl(jpgPath);
+      if (dataUrl) urls.push(dataUrl);
+    } catch {
+      /* skip single frame failure */
+    }
+  }
+  return urls;
+}
+
+async function transcribeVideoAudio(
+  fullPath: string,
+  workDir: string,
+  prefix: string,
+  cfg: { groqKey: string; omniBase: string; omniKey: string },
+): Promise<string> {
+  const endpointUrl = cfg.groqKey
     ? "https://api.groq.com/openai/v1/audio/transcriptions"
-    : omniBase
-      ? `${omniBase}/audio/transcriptions`
+    : cfg.omniBase
+      ? `${cfg.omniBase}/audio/transcriptions`
       : "";
-  const model = groqKey ? "whisper-large-v3-turbo" : "groq/whisper-large-v3-turbo";
-  const authKey = groqKey || omniKey;
+  const model = cfg.groqKey ? "whisper-large-v3-turbo" : "groq/whisper-large-v3-turbo";
+  const authKey = cfg.groqKey || cfg.omniKey;
   if (!endpointUrl) return "";
 
-  const workDir = path.join(os.tmpdir(), `kw-ai-draft-${randomBytes(5).toString("hex")}`);
-  const mp3Path = path.join(workDir, "snippet.mp3");
+  const mp3Path = path.join(workDir, `${prefix}.mp3`);
   try {
-    await mkdir(workDir, { recursive: true });
-    await runFfmpeg([
-      "-y", "-t", "60", "-i", fullPath,
-      "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "48k",
-      mp3Path,
-    ]);
+    // Listen up to first 3 minutes (180s) at 48kbps mono MP3 (~1 MB, fast & thorough)
+    await runCmd(
+      FFMPEG,
+      [
+        "-y", "-t", "180", "-i", fullPath,
+        "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "48k",
+        mp3Path,
+      ],
+      45_000,
+    );
     const bytes = await readFile(mp3Path);
     const form = new FormData();
-    form.append("file", new Blob([bytes], { type: "audio/mpeg" }), "snippet.mp3");
+    form.append("file", new Blob([bytes], { type: "audio/mpeg" }), `${prefix}.mp3`);
     form.append("model", model);
     form.append("language", "id");
     form.append("response_format", "json");
@@ -121,12 +210,56 @@ async function tryTranscribeFirstMinute(localVideoUrl: string): Promise<string> 
     });
     if (!res.ok) return "";
     const json = await res.json().catch(() => ({}));
-    return typeof json?.text === "string" ? json.text.trim().slice(0, 1800) : "";
+    return typeof json?.text === "string" ? json.text.trim().slice(0, 2400) : "";
   } catch {
     return "";
-  } finally {
-    await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+async function callOmniRouteVision(
+  cfg: { omniBase: string; omniKey: string },
+  systemPrompt: string,
+  userText: string,
+  imageDataUrls: string[],
+): Promise<{ text: string; provider: string } | null> {
+  if (!cfg.omniBase || imageDataUrls.length === 0) return null;
+  const contentParts: Array<
+    { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }
+  > = [
+    { type: "text", text: userText },
+    ...imageDataUrls.map((url) => ({ type: "image_url" as const, image_url: { url } })),
+  ];
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (cfg.omniKey) headers.Authorization = `Bearer ${cfg.omniKey}`;
+
+  for (const model of ["auto/vision", "auto/best-vision"]) {
+    try {
+      const res = await fetch(`${cfg.omniBase}/chat/completions`, {
+        method: "POST",
+        headers,
+        signal: AbortSignal.timeout(65_000),
+        body: JSON.stringify({
+          model,
+          max_tokens: 2200,
+          temperature: 0.4,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: contentParts },
+          ],
+        }),
+      });
+      if (!res.ok) continue;
+      const j = await res.json().catch(() => null);
+      const msg = j?.choices?.[0]?.message;
+      const text = typeof msg?.content === "string" ? msg.content.trim() : "";
+      if (text && text.includes("{")) {
+        return { text, provider: `omniroute-${j?.model || model}` };
+      }
+    } catch {
+      /* try next vision alias */
+    }
+  }
+  return null;
 }
 
 function normalizeHashtags(raw: unknown): string {
@@ -148,12 +281,28 @@ function normalizeHashtags(raw: unknown): string {
   return cleaned.length > 0 ? cleaned.join(", ") : "kartawarta, beritaterkini, infobandung, fyp";
 }
 
+function cleanStringArray(raw: unknown, max = 5): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is string => typeof item === "string")
+    .map((s) => cleanAIShortText(s) || s.trim())
+    .filter((s) => s.length >= 3)
+    .slice(0, max)
+    .map((s) => s.slice(0, 180));
+}
+
 /**
  * POST /api/tiktok/clip-ai-draft
- * Generates editable Headline, Caption, Hashtags & Category Label BEFORE
- * creating/rendering the TikTok/Reels video job.
+ * Multimodal content analyzer + draft generator:
+ *   1. Inspects ALL selected videos (audio transcript up to 3 min via Whisper +
+ *      visual keyframes via FFmpeg/Sharp) and ALL selected photos (visual).
+ *   2. Uses OmniRoute Vision (`auto/vision`) to genuinely understand WHAT the
+ *      content is about, visible text/events/subjects, and its purpose/intent.
+ *   3. Returns an editable content analysis + Headline + Caption + Hashtags +
+ *      Category Label BEFORE rendering the video.
  */
 export async function POST(request: NextRequest) {
+  const workDir = path.join(os.tmpdir(), `kw-ai-draft-${randomBytes(5).toString("hex")}`);
   try {
     const session = await requireAuth();
     if (!canManageTiktok(session.user.role)) {
@@ -162,72 +311,192 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const data = bodySchema.parse(body ?? {});
+    const cfg = await getSttAndVisionConfig();
 
-    // If a local MP4 is uploaded, listen to up to the first 60s via OmniRoute/Groq Whisper!
-    let transcript = "";
-    if (data.localVideoUrl) {
-      transcript = await tryTranscribeFirstMinute(data.localVideoUrl);
+    // Normalize selected media list (backward-compatible with single localVideoUrl)
+    const rawMedia: Array<{ url: string; kind: "VIDEO" | "IMAGE"; name?: string }> =
+      data.selectedMedia && data.selectedMedia.length > 0
+        ? data.selectedMedia
+        : data.localVideoUrl
+          ? [{ url: data.localVideoUrl, kind: "VIDEO", name: data.fileNames?.[0] }]
+          : [];
+
+    const videos = rawMedia
+      .filter((m) => m.kind === "VIDEO" || SAFE_VIDEO_EXT_RE.test(m.url))
+      .slice(0, MAX_VIDEOS_TO_ANALYZE);
+    const photos = rawMedia
+      .filter((m) => m.kind === "IMAGE" && !SAFE_VIDEO_EXT_RE.test(m.url))
+      .slice(0, MAX_PHOTOS_TO_ANALYZE);
+
+    const imageDataUrls: string[] = [];
+    const imageLabels: string[] = [];
+    const videoTranscripts: Array<{ label: string; text: string }> = [];
+    let analyzedVideos = 0;
+    let analyzedPhotos = 0;
+
+    if (videos.length > 0 || photos.length > 0) {
+      await mkdir(workDir, { recursive: true });
     }
 
-    const fileContext = (data.fileNames || [])
+    // 1. Inspect videos: audio transcript + visual keyframes
+    const framesPerVideo = videos.length === 1 && photos.length === 0 ? 3 : videos.length <= 2 ? 2 : 1;
+    for (let i = 0; i < videos.length; i++) {
+      const v = videos[i];
+      const fullPath = await resolveSafeLocalMedia(v.url);
+      if (!fullPath) continue;
+      analyzedVideos++;
+      const label = v.name || `Video ${i + 1}`;
+      const [transcript, frames] = await Promise.all([
+        transcribeVideoAudio(fullPath, workDir, `vid-${i}`, cfg),
+        imageDataUrls.length < MAX_TOTAL_IMAGES
+          ? extractVideoKeyframes(fullPath, workDir, `vid-${i}`, framesPerVideo)
+          : Promise.resolve([]),
+      ]);
+      if (transcript) {
+        videoTranscripts.push({ label, text: transcript });
+      }
+      for (let f = 0; f < frames.length; f++) {
+        if (imageDataUrls.length >= MAX_TOTAL_IMAGES) break;
+        imageDataUrls.push(frames[f]);
+        imageLabels.push(`Frame ${f + 1} dari ${label}`);
+      }
+    }
+
+    // 2. Inspect photos visually
+    for (let i = 0; i < photos.length; i++) {
+      if (imageDataUrls.length >= MAX_TOTAL_IMAGES) break;
+      const p = photos[i];
+      const fullPath = await resolveSafeLocalMedia(p.url);
+      if (!fullPath) continue;
+      const dataUrl = await imageToDataUrl(fullPath);
+      if (dataUrl) {
+        analyzedPhotos++;
+        imageDataUrls.push(dataUrl);
+        imageLabels.push(`Foto ${i + 1}: ${p.name || path.basename(fullPath)}`);
+      }
+    }
+
+    const fileContext = (data.fileNames || rawMedia.map((m) => m.name || ""))
+      .filter(Boolean)
       .map((n) => n.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim())
       .filter(Boolean)
       .join(", ");
 
     const briefText = (data.brief || "").trim();
-    if (!briefText && !transcript && !fileContext && !data.sourceUrl) {
+    if (
+      !briefText &&
+      videoTranscripts.length === 0 &&
+      imageDataUrls.length === 0 &&
+      !fileContext &&
+      !data.sourceUrl
+    ) {
       throw new ApiError(
-        "Isi catatan/topik singkat atau unggah file foto/video terlebih dahulu agar AI punya konteks.",
+        "Unggah & centang foto/video atau isi catatan topik singkat agar AI bisa memahami konten.",
         400,
       );
     }
 
     const sourceCredit = (data.sourceCredit || "Kartawarta").trim();
+    const transcriptsBlock =
+      videoTranscripts.length > 0
+        ? videoTranscripts
+            .map((t) => `[TRANSKRIP AUDIO — ${t.label}]\n${t.text}`)
+            .join("\n\n")
+        : "";
+    const visualBlock =
+      imageLabels.length > 0
+        ? `GAMBAR / FRAME VIDEO YANG DILAMPIRKAN (${imageLabels.length} gambar secara berurutan):\n${imageLabels.map((l, i) => `${i + 1}. ${l}`).join("\n")}`
+        : "";
+
+    const systemPrompt = [
+      "Kamu adalah editor multimedia & produser berita sosial senior Kartawarta (media berita digital Bandung & Indonesia).",
+      "Analisis SEMUA foto, frame video, dan transkrip audio yang diberikan secara cermat untuk benar-benar memahami: konten ini tentang apa, siapa/lokasi/kejadian yang terlihat, teks/spanduk/logo yang terbaca di gambar, serta maksud dan tujuan utama kontennya.",
+      "Balas HANYA JSON valid tanpa markdown fence.",
+    ].join("\n");
+
     const userPrompt = [
-      "Buatkan paket teks siap tayang untuk video berita pendek vertikal (9:16, TikTok/Reels/Shorts, durasi ~1 menit) Kartawarta.",
-      briefText ? `CATATAN/TOPIK DARI REDAKSI:\n${briefText}` : "",
-      transcript ? `TRANSKRIP AUDIO (60 DETIK PERTAMA VIDEO):\n${transcript}` : "",
+      briefText ? `CATATAN / KONTEKS REDAKSI:\n${briefText}` : "",
+      transcriptsBlock,
+      visualBlock,
       fileContext ? `NAMA FILE MEDIA: ${fileContext}` : "",
+      rawMedia.length > videos.length + photos.length
+        ? `(Catatan: total ${rawMedia.length} file dipilih; sampel representatif ${analyzedVideos} video & ${analyzedPhotos} foto dianalisis.)`
+        : "",
       data.sourceUrl ? `LINK SUMBER: ${data.sourceUrl}` : "",
       data.categoryHint ? `KATEGORI AWAL: ${data.categoryHint}` : "",
       `KREDIT SUMBER: ${sourceCredit}`,
       "",
       "ATURAN WAJIB:",
-      "- HANYA gunakan fakta yang ada pada catatan/transkrip di atas. JANGAN mengarang nama, angka, atau kejadian baru.",
-      "- headline: punchy, jelas, informatif untuk dipasang di atas frame video (maks 75 karakter, tanpa emoji berlebihan, tanpa tanda kutip).",
-      "- caption: 2–3 paragraf pendek Bahasa Indonesia jurnalistik yang menarik untuk TikTok/Reels (hook kuat di baris pertama + ringkasan + ajakan baca selengkapnya di kartawarta.com). Sertakan 'Sumber: " + sourceCredit + "'.",
-      "- hashtags: array 5–7 hashtag relevan huruf kecil tanpa tanda # (selalu sertakan 'kartawarta').",
-      "- categoryLabel: 2 kata huruf kapital singkat (mis. 'BERITA BANDUNG', 'BISNIS EKONOMI', 'HUKUM KRIMINAL', 'SEPAK BOLA', 'OTOMOTIF', 'BERITA VIDEO').",
-      'Balas HANYA JSON valid: {"headline":"...","caption":"...","hashtags":["kartawarta","..."],"categoryLabel":"..."}',
+      "- Dasarkan seluruh analisis pada fakta yang BENAR-BENAR terlihat di gambar dan/atau terdengar di transkrip audio / catatan redaksi. JANGAN mengarang fakta, angka, atau nama yang tidak ada.",
+      "- Jika gambar & audio menunjukkan teks/nama/lokasi spesifik, sebutkan dengan jelas di ringkasan.",
+      "- summary: 2–3 kalimat jelas menjelaskan isi foto/video ini tentang apa (subjek, aktivitas, suasana, teks terlihat, inti pesan).",
+      "- purpose: 1–2 kalimat menjelaskan maksud & tujuan konten ini (mis. laporan berita lapangan, sosialisasi/edukasi, promosi produk/UMKM, klarifikasi, ajakan partisipasi, hiburan/olahraga).",
+      "- targetAudience: siapa penonton paling cocok untuk konten ini (singkat, 1 kalimat).",
+      "- recommendedTone: nada/gaya penyampaian yang paling pas (mis. Informatif & Tegas / Edukatif & Ramah / Breaking News).",
+      "- keyPoints: array 3–5 poin fakta/pesan utama yang ditemukan dari foto/video.",
+      "- headline: judul punchy untuk dipasang di atas frame video 9:16 (maks 75 karakter, akurat sesuai isi, tanpa tanda kutip).",
+      `- caption: 2–3 paragraf pendek Bahasa Indonesia siap tayang di TikTok/Reels (hook kuat di kalimat pertama + inti cerita + ajakan interaksi/baca selengkapnya di kartawarta.com). Sertakan 'Sumber: ${sourceCredit}'.`,
+      "- hashtags: array 5–7 hashtag relevan huruf kecil tanpa # (selalu sertakan 'kartawarta').",
+      "- categoryLabel: 2 kata huruf kapital singkat (mis. 'BERITA BANDUNG', 'BISNIS EKONOMI', 'HUKUM KRIMINAL', 'SEPAK BOLA', 'OTOMOTIF', 'PROMO UMKM', 'BERITA VIDEO').",
+      "",
+      'Format JSON wajib: {"summary":"...","purpose":"...","targetAudience":"...","recommendedTone":"...","keyPoints":["..."],"headline":"...","caption":"...","hashtags":["kartawarta","..."],"categoryLabel":"..."}',
     ]
       .filter(Boolean)
       .join("\n\n");
 
-    const aiRes = await callAI({
-      feature: "social_caption",
-      systemPrompt:
-        "Kamu adalah editor media sosial senior Kartawarta. Balas HANYA JSON valid tanpa markdown fence.",
-      userPrompt,
-      maxTokens: 700,
-      temperature: 0.5,
-      userId: session.user.id,
-      articleTitle: briefText.slice(0, 80) || fileContext.slice(0, 80) || "Clip Draft",
-    });
+    let rawText = "";
+    let provider = "ai";
+    let usedVision = false;
 
-    const trimmed = aiRes.text.trim();
+    // Primary: OmniRoute Vision (reads actual photos + video keyframes + transcripts!)
+    if (imageDataUrls.length > 0) {
+      const visionRes = await callOmniRouteVision(cfg, systemPrompt, userPrompt, imageDataUrls);
+      if (visionRes) {
+        rawText = visionRes.text;
+        provider = visionRes.provider;
+        usedVision = true;
+      }
+    }
+
+    // Fallback: text-only callAI (still uses full Whisper transcripts + redaksi brief!)
+    if (!rawText) {
+      const aiRes = await callAI({
+        feature: "social_caption",
+        systemPrompt,
+        userPrompt,
+        maxTokens: 1200,
+        temperature: 0.45,
+        userId: session.user.id,
+        articleTitle: briefText.slice(0, 80) || fileContext.slice(0, 80) || "Clip Draft",
+      });
+      rawText = aiRes.text;
+      provider = aiRes.provider;
+    }
+
+    const trimmed = rawText.trim();
     const fenced = trimmed.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/i);
     const candidate = fenced ? fenced[1].trim() : trimmed;
     const objMatch = candidate.match(/\{[\s\S]*\}/);
     if (!objMatch) {
-      throw new ApiError("Respons AI tidak valid. Silakan coba lagi.", 502);
+      throw new ApiError("Respons AI tidak dapat dibaca sebagai JSON. Silakan coba lagi.", 502);
     }
     const parsed = JSON.parse(objMatch[0]) as {
+      summary?: string;
+      purpose?: string;
+      targetAudience?: string;
+      recommendedTone?: string;
+      keyPoints?: unknown;
       headline?: string;
       caption?: string;
       hashtags?: unknown;
       categoryLabel?: string;
     };
 
+    const summary = cleanAILongText(parsed.summary) || "";
+    const purpose = cleanAILongText(parsed.purpose) || "";
+    const targetAudience = cleanAIShortText(parsed.targetAudience) || "";
+    const recommendedTone = cleanAIShortText(parsed.recommendedTone) || "";
+    const keyPoints = cleanStringArray(parsed.keyPoints, 5);
     const headline =
       (cleanAIShortText(parsed.headline) || "").replace(/^["']|["']$/g, "").slice(0, 120) ||
       (briefText || fileContext || "Sorotan Berita Terbaru").slice(0, 75);
@@ -243,14 +512,25 @@ export async function POST(request: NextRequest) {
         .slice(0, 32) || "BERITA VIDEO";
 
     return successResponse({
+      summary,
+      purpose,
+      targetAudience,
+      recommendedTone,
+      keyPoints,
       headline,
       caption,
       hashtags,
       categoryLabel,
-      usedTranscript: Boolean(transcript),
-      provider: aiRes.provider,
+      usedVision,
+      usedTranscript: videoTranscripts.length > 0,
+      analyzedVideos,
+      analyzedPhotos,
+      inspectedFrames: imageDataUrls.length,
+      provider,
     });
   } catch (err) {
     return errorResponse(err);
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
 }

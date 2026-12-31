@@ -375,6 +375,18 @@ function YoutubeImportModal({
   const [aiBrief, setAiBrief] = useState("");
   const [generatingDraft, setGeneratingDraft] = useState(false);
   const [aiDraftInfo, setAiDraftInfo] = useState("");
+  const [aiAnalysis, setAiAnalysis] = useState<{
+    summary: string;
+    purpose: string;
+    targetAudience: string;
+    recommendedTone: string;
+    keyPoints: string[];
+    usedVision: boolean;
+    usedTranscript: boolean;
+    inspectedFrames: number;
+    analyzedVideos: number;
+    analyzedPhotos: number;
+  } | null>(null);
   const [categoryLabel, setCategoryLabel] = useState("BERITA VIDEO");
   const [sourceCredit, setSourceCredit] = useState("");
   const [rightsBasis, setRightsBasis] = useState("");
@@ -536,6 +548,7 @@ function YoutubeImportModal({
   const handleGenerateAiDraft = async () => {
     setError("");
     setAiDraftInfo("");
+    setAiAnalysis(null);
     setGeneratingDraft(true);
     try {
       const firstVideo =
@@ -548,6 +561,10 @@ function YoutubeImportModal({
         body: JSON.stringify({
           brief: aiBrief.trim() || headline.trim() || undefined,
           fileNames: selectedFiles.map((f) => f.name),
+          selectedMedia:
+            sourceTab === "UPLOAD"
+              ? selectedFiles.map((f) => ({ url: f.url, kind: f.kind, name: f.name }))
+              : undefined,
           sourceUrl: sourceTab === "URL" ? url.trim() || undefined : undefined,
           localVideoUrl: firstVideo,
           categoryHint: categoryLabel.trim() || undefined,
@@ -560,9 +577,26 @@ function YoutubeImportModal({
       if (j.data.caption) setCaption(j.data.caption);
       if (j.data.hashtags) setHashtags(j.data.hashtags);
       if (j.data.categoryLabel) setCategoryLabel(j.data.categoryLabel);
+      if (j.data.summary || j.data.purpose || (j.data.keyPoints && j.data.keyPoints.length > 0)) {
+        setAiAnalysis({
+          summary: j.data.summary || "",
+          purpose: j.data.purpose || "",
+          targetAudience: j.data.targetAudience || "",
+          recommendedTone: j.data.recommendedTone || "",
+          keyPoints: Array.isArray(j.data.keyPoints) ? j.data.keyPoints : [],
+          usedVision: Boolean(j.data.usedVision),
+          usedTranscript: Boolean(j.data.usedTranscript),
+          inspectedFrames: Number(j.data.inspectedFrames) || 0,
+          analyzedVideos: Number(j.data.analyzedVideos) || 0,
+          analyzedPhotos: Number(j.data.analyzedPhotos) || 0,
+        });
+      }
+      const parts: string[] = [];
+      if (j.data.usedVision) parts.push(`${j.data.inspectedFrames} frame/foto`);
+      if (j.data.usedTranscript) parts.push(`audio ${j.data.analyzedVideos} video (Whisper)`);
       setAiDraftInfo(
-        j.data.usedTranscript
-          ? `Dibuat dari audio video (Whisper) + AI (${j.data.provider || "AI"}). Silakan baca & edit sebelum buat video.`
+        parts.length > 0
+          ? `Dianalisis dari ${parts.join(" + ")} via ${j.data.provider || "AI"}. Silakan baca & edit sebelum buat video.`
           : `Dibuat oleh AI (${j.data.provider || "AI"}). Silakan baca & edit sebelum buat video.`,
       );
     } catch (e) {
@@ -645,6 +679,7 @@ function YoutubeImportModal({
     setHashtags("");
     setAiBrief("");
     setAiDraftInfo("");
+    setAiAnalysis(null);
     setSourceCredit("");
     setError("");
     onClose();
@@ -1031,11 +1066,68 @@ function YoutubeImportModal({
                   rows={2}
                   value={aiBrief}
                   onChange={(e) => setAiBrief(e.target.value)}
-                  placeholder="Catatan / topik singkat untuk AI (opsional — jika upload video MP4, AI otomatis ikut dengar 60 detik pertama audio video)"
+                  placeholder="Catatan / konteks tambahan untuk AI (opsional — AI otomatis menganalisis isi foto, frame video, dan transkrip audio)"
                   className="input w-full bg-white text-xs"
                 />
                 {aiDraftInfo && (
                   <p className="text-[11px] font-medium text-emerald-700">✓ {aiDraftInfo}</p>
+                )}
+                {aiAnalysis && (
+                  <div className="space-y-2 rounded-md border border-primary/20 bg-white p-3 text-xs text-txt-primary">
+                    <div className="flex flex-wrap items-center justify-between gap-1 border-b border-stone-200/70 pb-1.5">
+                      <span className="font-bold text-primary">Pemahaman AI atas Foto &amp; Video</span>
+                      <div className="flex flex-wrap gap-1 text-[10px]">
+                        {aiAnalysis.usedVision && (
+                          <span className="rounded bg-blue-100 px-1.5 py-0.5 font-semibold text-blue-800">
+                            Visual: {aiAnalysis.inspectedFrames} frame/foto
+                          </span>
+                        )}
+                        {aiAnalysis.usedTranscript && (
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-semibold text-emerald-800">
+                            Audio: {aiAnalysis.analyzedVideos} video
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {aiAnalysis.summary && (
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wide text-txt-muted">Isi Konten</span>
+                        <p className="mt-0.5 leading-relaxed">{aiAnalysis.summary}</p>
+                      </div>
+                    )}
+                    {aiAnalysis.purpose && (
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wide text-txt-muted">Maksud &amp; Tujuan</span>
+                        <p className="mt-0.5 leading-relaxed">{aiAnalysis.purpose}</p>
+                      </div>
+                    )}
+                    {(aiAnalysis.targetAudience || aiAnalysis.recommendedTone) && (
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {aiAnalysis.targetAudience && (
+                          <div>
+                            <span className="block text-[10px] font-bold uppercase tracking-wide text-txt-muted">Target Audiens</span>
+                            <p className="mt-0.5 text-[11px]">{aiAnalysis.targetAudience}</p>
+                          </div>
+                        )}
+                        {aiAnalysis.recommendedTone && (
+                          <div>
+                            <span className="block text-[10px] font-bold uppercase tracking-wide text-txt-muted">Gaya / Nada</span>
+                            <p className="mt-0.5 text-[11px]">{aiAnalysis.recommendedTone}</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {aiAnalysis.keyPoints.length > 0 && (
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wide text-txt-muted">Poin Utama</span>
+                        <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-[11px] text-txt-secondary">
+                          {aiAnalysis.keyPoints.map((kp, i) => (
+                            <li key={i}>{kp}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
 
