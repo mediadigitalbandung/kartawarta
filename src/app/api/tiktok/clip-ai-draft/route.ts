@@ -146,8 +146,8 @@ async function imageToDataUrl(filePath: string): Promise<string | null> {
   try {
     const buf = await sharp(filePath)
       .rotate()
-      .resize({ width: 768, height: 768, fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 74 })
+      .resize({ width: 512, height: 512, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 70 })
       .toBuffer();
     return `data:image/jpeg;base64,${buf.toString("base64")}`;
   } catch {
@@ -259,7 +259,7 @@ async function callOmniRouteVision(
       const res = await fetch(`${cfg.omniBase}/chat/completions`, {
         method: "POST",
         headers,
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(60_000),
         body: JSON.stringify({
           model,
           max_tokens: 3000,
@@ -286,7 +286,7 @@ async function callOmniRouteVision(
       const elapsed = Date.now() - t0;
       console.warn(`[clip-ai-draft] vision ${model} error after ${elapsed}ms:`, err instanceof Error ? err.message : err);
       // Avoid double-waiting on a full timeout; fall back to text AI immediately.
-      if (elapsed >= 40_000) break;
+      if (elapsed >= 55_000) break;
     }
   }
   return null;
