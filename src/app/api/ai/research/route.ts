@@ -21,7 +21,6 @@
 
 import { NextRequest } from "next/server";
 import { requireAuth, successResponse, errorResponse, ApiError, logAudit } from "@/lib/api-utils";
-import { aiRateLimit } from "@/lib/rate-limit";
 import { callPerplexity, getPerplexityInstructions } from "@/lib/perplexity";
 import { callQwen, getPrimaryProvider } from "@/lib/ai-client";
 import { prisma } from "@/lib/prisma";
@@ -80,11 +79,6 @@ async function getQwenKey(): Promise<string | null> {
 export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth();
-
-    const { success: allowed } = aiRateLimit(session.user.id);
-    if (!allowed) {
-      throw new ApiError("Batas penggunaan AI tercapai (20 request/jam). Coba lagi nanti.", 429);
-    }
 
     const body = await req.json().catch(() => ({}));
     const topic = (body.topic ?? "").toString().trim().slice(0, 500);

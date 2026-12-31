@@ -1,6 +1,5 @@
 import { NextRequest } from "next/server";
 import { requireAuth, successResponse, errorResponse, ApiError, logAudit } from "@/lib/api-utils";
-import { aiRateLimit } from "@/lib/rate-limit";
 import { callAI, type AIFeature } from "@/lib/ai-client";
 import { callPerplexity, isPerplexityConfigured, getPerplexityInstructions } from "@/lib/perplexity";
 import { callLocalAI, getLocalAiConfig, isLocalAiReady } from "@/lib/local-ai";
@@ -56,12 +55,6 @@ const FEATURE_MAP: Record<string, AIFeature> = {
 export async function POST(req: NextRequest) {
   try {
     const session = await requireAuth();
-
-    // Rate limit per user
-    const { success: allowed } = aiRateLimit(session.user.id);
-    if (!allowed) {
-      throw new ApiError("Batas penggunaan AI tercapai (20 request/jam). Coba lagi nanti.", 429);
-    }
 
     const body = await req.json();
     const { feature, content, title } = body as {
