@@ -1,22 +1,26 @@
 /**
- * Sorotan generator — produces 10 re-framed perspectives per article by
- * delegating to `callAI()`. Each angle is a different reader entry-point so
- * a single news story can rank for 10 long-tail SEO queries; readers always
- * land back on the main article via the prominent "Lanjut baca artikel
- * lengkap" CTA at the end of every sorotan page.
+ * Sorotan generator — produces 10 rich, structured, SEO-differentiated
+ * perspectives per article by delegating to `callAI()`.
  *
- * Each sorotan is 300–500 words, saved to the `Sorotan` model with
- * `indexStatus: "pending"` and slug `{article-slug}-{angle-lowercase}`.
+ * Each angle is written as a genuine standalone deep-dive (target 600–850
+ * words, structured HTML with <h2>/<h3>/<ul>/<strong>, unique SEO title
+ * <= 60 chars) so qualifying Sorotan pages can pass Google's quality bar and
+ * be progressively indexed via `sorotan-quality.ts` + `sitemap-sorotan.xml`
+ * instead of falling into "Crawled - currently not indexed".
  */
 
 import { SorotanAngle } from "@prisma/client";
 import { callAI } from "@/lib/ai-client";
 import { prisma } from "@/lib/prisma";
-import { cleanAILongText, htmlToPlainParagraphs } from "@/lib/sanitize";
+import {
+  cleanAILongText,
+  cleanAIShortText,
+  htmlToPlainParagraphs,
+  sanitizeHtml,
+} from "@/lib/sanitize";
+import { clampSorotanTitle, countSorotanWords } from "@/lib/seo/sorotan-quality";
 
-// ANGLES = angle yang aktif diproduksi oleh generator. FAQ legacy enum
-// value tetap valid untuk read tapi tidak digenerate baru.
-const ANGLES: SorotanAngle[] = [
+export const ANGLES: SorotanAngle[] = [
   "KRONOLOGI",
   "ANALISIS",
   "DAMPAK",
@@ -44,29 +48,36 @@ const ANGLE_LABEL: Record<SorotanAngle, string> = {
 
 const ANGLE_PROMPTS: Record<SorotanAngle, string> = {
   KRONOLOGI:
-    "Rangkum artikel berikut dari sudut KRONOLOGI waktu — urutan peristiwa dari awal ke akhir. Tulis 300–500 kata bahasa Indonesia yang alami, paragraf dengan lead kuat, tanpa mengulang kata-per-kata artikel asli. Fokus: urutan kejadian, konteks temporal, perubahan dari waktu ke waktu. Jangan mengarang fakta baru.",
+    "Tulis bedah sudut KRONOLOGI waktu (600–850 kata, bahasa Indonesia jurnalistik alami). Susun dengan sub-judul <h2> untuk setiap fase waktu, ditambah daftar <ul><li> lini masa berurutan berdasarkan fakta yang ada di artikel sumber. Fokus pada urutan kejadian, perubahan situasi, dan titik balik. JANGAN mengarang fakta/tanggal baru.",
   ANALISIS:
-    "Rangkum artikel berikut dari sudut ANALISIS — apa penyebab, apa implikasinya, apa yang belum terjawab. Tulis 300–500 kata bahasa Indonesia yang alami, gaya op-ed ringan, paragraf dengan thesis yang jelas. Jangan mengarang fakta baru; hanya analisa yang dapat ditarik dari isi artikel.",
+    "Tulis bedah sudut ANALISIS mendalam (600–850 kata, gaya editorial analitis tajam). Gunakan minimal 3 sub-judul <h2> (mis. Akar Masalah, Poin Kunci / Pro-Kontra dalam <ul><li>, Hal yang Belum Terjawab). Hanya gunakan fakta yang tersurat/tersirat di sumber — jangan mengarang fakta baru.",
   DAMPAK:
-    "Rangkum artikel berikut dari sudut DAMPAK — siapa yang terpengaruh, bagaimana pengaruhnya, apa yang mungkin berubah. Tulis 300–500 kata bahasa Indonesia yang alami, paragraf dengan fokus pada stakeholder dan konsekuensi praktis. Jangan mengarang fakta baru.",
+    "Tulis bedah sudut DAMPAK (600–850 kata). Gunakan minimal 3 sub-judul <h2> dan daftar <ul><li> yang memetakan siapa saja pihak yang terdampak, konsekuensi jangka pendek vs jangka panjang, dan hal praktis yang perlu dicermati pembaca. Jangan mengarang fakta baru.",
   LATAR_BELAKANG:
-    "Rangkum artikel berikut dari sudut LATAR BELAKANG — konteks historis, kebijakan, atau peristiwa yang membuat berita ini relevan sekarang. Tulis 300–500 kata bahasa Indonesia yang alami. Fokus: kondisi sebelum peristiwa, faktor pemicu, kerangka regulasi/sejarah. Hanya gunakan informasi yang tersirat atau eksplisit di artikel; jangan menambah fakta baru di luar konteks.",
+    "Tulis bedah sudut LATAR BELAKANG (600–850 kata). Gunakan minimal 3 sub-judul <h2> yang mengulas kondisi sebelum peristiwa, faktor pemicu, serta konteks sejarah/kebijakan yang membuat topik ini relevan saat ini (plus <ul><li> ringkasan poin konteks). Hanya berbasis informasi sumber.",
   PROFIL:
-    "Rangkum artikel berikut dari sudut PROFIL TOKOH — sosok-sosok kunci yang disebut di artikel: jabatan, peran, kontribusi mereka dalam peristiwa ini. Tulis 300–500 kata bahasa Indonesia. Kalau ada beberapa tokoh, susun per paragraf. Jangan mengarang biografi; hanya ulang-bahas detail yang ada di artikel.",
+    "Tulis bedah sudut PROFIL TOKOH / ENTITAS KUNCI (600–850 kata). Gunakan sub-judul <h2> atau <h3> per tokoh/instansi/klub/lembaga yang disebut di artikel: peran, posisi, tindakan, dan pengaruh mereka dalam peristiwa ini, plus <ul><li> fakta penting. Jangan mengarang biografi di luar sumber.",
   REAKSI:
-    "Rangkum artikel berikut dari sudut REAKSI — bagaimana publik, pakar, atau pihak terkait merespons peristiwa ini. Tulis 300–500 kata bahasa Indonesia. Kutip-ulang reaksi yang ada di artikel (parafrase, bukan copy). Kalau artikel tidak menyebut reaksi konkret, sajikan reaksi yang lazim untuk peristiwa serupa berdasarkan konteks artikel — tetap netral, jangan mengada-ada.",
+    "Tulis bedah sudut REAKSI & RESPONS (600–850 kata). Gunakan minimal 3 sub-judul <h2> dan daftar <ul><li> yang memetakan tanggapan pihak terkait, sorotan pengamat/publik yang relevan dengan fakta sumber, serta isu yang masih menjadi perdebatan. Tetap netral dan faktual.",
   HUKUM:
-    "Rangkum artikel berikut dari sudut HUKUM — pasal, regulasi, prosedur peradilan, atau aspek legal yang relevan. Tulis 300–500 kata bahasa Indonesia. Sudut ini wajib akurat: hanya sebut UU/pasal/putusan yang DISEBUT di artikel sumber. Kalau artikel tidak menyebut detail hukum spesifik, fokus pada implikasi hukum umum yang dapat ditarik dari peristiwa.",
+    "Tulis bedah sudut ATURAN, REGULASI & HUKUM (600–850 kata). Gunakan minimal 3 sub-judul <h2> dan <ul><li>. Jika artikel memuat UU/pasal/putusan spesifik, bahas secara akurat TANPA menambah pasal karangan. Jika artikel bukan berita hukum keras (mis. olahraga/otomotif/bisnis), bahas aturan resmi, regulasi industri, kontrak, tata kelola, atau standar kompetisi yang memang relevan dengan konteks artikel — jangan mengarang pasal.",
   EKONOMI:
-    "Rangkum artikel berikut dari sudut EKONOMI — angka, transaksi, kerugian/keuntungan, sektor industri, dampak fiskal/moneter. Tulis 300–500 kata bahasa Indonesia. Hanya gunakan angka dan klaim ekonomi yang ada di artikel. Kalau artikel tidak punya sudut ekonomi langsung, fokus pada implikasi ekonomi tidak langsung dari peristiwa.",
+    "Tulis bedah sudut EKONOMI & NILAI BISNIS (600–850 kata). Gunakan minimal 3 sub-judul <h2> dan <ul><li>. Jika ada angka/transaksi/biaya di sumber, bedah implikasinya secara akurat. Jika tidak ada angka langsung, fokus pada dampak ekonomi tidak langsung, nilai komersial, pasar, atau ekosistem industri terkait berdasarkan fakta sumber — jangan mengarang nominal.",
   PROYEKSI:
-    "Rangkum artikel berikut dari sudut PROYEKSI — apa yang mungkin terjadi setelah peristiwa ini, langkah selanjutnya, agenda publik, kemungkinan keputusan/sidang/regulasi berikutnya. Tulis 300–500 kata bahasa Indonesia. Tetap berbasis fakta artikel — proyeksi yang masuk akal saja, hindari spekulasi liar.",
+    "Tulis bedah sudut PROYEKSI & LANGKAH BERIKUTNYA (600–850 kata). Gunakan minimal 3 sub-judul <h2> dan daftar <ul><li> skenario realistis, agenda lanjutan, serta indikator yang patut dipantau pembaca ke depan. Tetap berbasis fakta sumber, hindari spekulasi liar.",
   FAQ:
-    "Rangkum artikel berikut dari sudut TANYA JAWAB (FAQ) — 3 sampai 5 pertanyaan paling sering ditanyakan pembaca beserta jawabannya yang jelas dan informatif. Tulis 300–500 kata dalam Bahasa Indonesia. Format dalam bentuk paragraf atau tanya-jawab yang rapi. Jangan mengarang fakta baru di luar isi artikel.",
+    "Tulis panduan TANYA JAWAB (FAQ) lengkap (600–850 kata) berisi 5 sampai 7 pertanyaan paling sering dicari pembaca tentang topik ini. WAJIB gunakan format HTML tepat: setiap pertanyaan dibungkus <h3>Pertanyaan jelas diakhiri tanda tanya?</h3> diikuti 1–2 paragraf <p>Jawaban lugas dan informatif...</p> agar terbaca sebagai FAQ terstruktur. Tambahkan <h2> singkat di awal bila perlu. Jangan mengarang fakta baru.",
 };
 
-const SYSTEM_PROMPT =
-  "Kamu adalah editor senior Kartawarta — media berita digital Bandung dengan fokus bisnis, ekonomi, pemerintahan, dan hukum, plus topik general (olahraga, hiburan, teknologi, dll). Tugasmu menulis ringkasan sudut-pandang (sorotan) yang akurat, profesional, dan tidak menambah fakta baru. Output HANYA teks polos berparagraf (tanpa judul, tanpa tag HTML seperti <p>/<h2>/<strong>, tanpa markdown header, tanpa list bullet kecuali ditulis dalam prosa).";
+const SYSTEM_PROMPT = [
+  "Kamu adalah editor senior SEO Kartawarta (media berita digital Bandung & Indonesia).",
+  "Tugasmu menulis artikel sudut-pandang (Sorotan) yang BENAR-BENAR MENDALAM, terstruktur, dan punya judul unik yang berbeda dari judul artikel induk — agar layak diindeks Google secara mandiri tanpa dianggap duplikat atau konten tipis.",
+  "ATURAN WAJIB:",
+  "- Target panjang: 600–850 kata dalam HTML bersih (gunakan <h2>, <h3>, <p>, <ul>, <li>, <strong>; DILARANG <h1>, <html>, <body>, <img>, markdown code fence, atau disclaimer AI).",
+  "- Judul SEO ('title') WAJIB unik, menarik, spesifik sudut pandangnya, MAKSIMAL 60 karakter, dan BUKAN format '[Label]: [Judul Artikel Asli]'.",
+  "- Hanya gunakan fakta dari artikel sumber (parafrase penuh, jangan copy-paste kalimat sumber, ejaan nama orang/instansi/angka harus persis verbatim).",
+  'Balas HANYA JSON valid: {"title":"judul unik <= 60 karakter","contentHtml":"<h2>...</h2><p>...</p>"}',
+].join("\n");
 
 export interface GenerateSorotanResult {
   articleId: string;
@@ -87,8 +98,48 @@ function stripHtml(html: string): string {
     .trim();
 }
 
-function deriveTitle(article: { title: string }, angle: SorotanAngle): string {
-  return `${ANGLE_LABEL[angle]}: ${article.title}`;
+function deriveFallbackTitle(article: { title: string }, angle: SorotanAngle): string {
+  return clampSorotanTitle(`${ANGLE_LABEL[angle]}: ${article.title}`, article.title);
+}
+
+function parseSorotanJson(
+  raw: string,
+): { title?: string; contentHtml?: string } | null {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  const objMatch = candidate.match(/\{[\s\S]*\}/);
+  if (!objMatch) return null;
+  try {
+    const parsed = JSON.parse(objMatch[0]);
+    if (parsed && typeof parsed === "object") {
+      return {
+        title: typeof parsed.title === "string" ? parsed.title : undefined,
+        contentHtml:
+          typeof parsed.contentHtml === "string"
+            ? parsed.contentHtml
+            : typeof parsed.content === "string"
+              ? parsed.content
+              : undefined,
+      };
+    }
+  } catch {
+    /* fallback below */
+  }
+  return null;
+}
+
+function toSafeSorotanHtml(raw: string): string {
+  const cleaned = cleanAILongText(raw);
+  if (!cleaned) return "";
+  if (/<(h2|h3|p|ul|ol|li|strong)\b/i.test(cleaned)) {
+    return sanitizeHtml(cleaned);
+  }
+  const paragraphs = htmlToPlainParagraphs(cleaned)
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return sanitizeHtml(paragraphs.map((p) => `<p>${p}</p>`).join("\n"));
 }
 
 async function generateSingleAngle(
@@ -96,14 +147,13 @@ async function generateSingleAngle(
   angle: SorotanAngle,
 ): Promise<{ id: string; angle: SorotanAngle } | { error: string; angle: SorotanAngle }> {
   const sourceText = stripHtml(article.content);
-  // Trim context to ~6000 chars to keep prompt under model limits.
-  const context = sourceText.length > 6000 ? sourceText.slice(0, 6000) : sourceText;
+  const context = sourceText.length > 7000 ? sourceText.slice(0, 7000) : sourceText;
 
   const userPrompt = `${ANGLE_PROMPTS[angle]}
 
-JUDUL ARTIKEL: ${article.title}
+JUDUL ARTIKEL SUMBER: ${article.title}
 ${article.excerpt ? `RINGKASAN ARTIKEL: ${article.excerpt}\n` : ""}
-ISI ARTIKEL:
+ISI ARTIKEL SUMBER:
 ${context}`;
 
   try {
@@ -111,15 +161,26 @@ ${context}`;
       feature: "sorotan",
       systemPrompt: SYSTEM_PROMPT,
       userPrompt,
-      maxTokens: 1200,
-      temperature: 0.65,
+      maxTokens: 2200,
+      temperature: 0.55,
       articleTitle: article.title,
     });
 
-    const content = htmlToPlainParagraphs(cleanAILongText(result.text));
-    if (content.length < 200) {
-      return { error: `Content too short (${content.length} chars)`, angle };
+    const parsed = parseSorotanJson(result.text);
+    const rawHtml = parsed?.contentHtml || result.text;
+    const content = toSafeSorotanHtml(rawHtml);
+
+    if (countSorotanWords(content) < 120) {
+      return {
+        error: `Content too short (${countSorotanWords(content)} words)`,
+        angle,
+      };
     }
+
+    const aiTitle = parsed?.title ? cleanAIShortText(parsed.title) : "";
+    const title = aiTitle
+      ? clampSorotanTitle(aiTitle, article.title)
+      : deriveFallbackTitle(article, angle);
 
     const slug = `${article.slug}-${angle.toLowerCase()}`;
     const sorotan = await prisma.sorotan.create({
@@ -127,7 +188,7 @@ ${context}`;
         slug,
         articleId: article.id,
         angle,
-        title: deriveTitle(article, angle),
+        title,
         content,
         indexStatus: "pending",
       },
@@ -139,33 +200,9 @@ ${context}`;
   }
 }
 
-export const TARGET_SOROTAN_ANGLES = 3;
-
 /**
- * Pick 3 contextually relevant Sorotan angles based on the article's category
- * instead of forcing all 10 angles on every story (prevents filler HUKUM /
- * EKONOMI angles on sports or automotive articles and cuts AI cost by ~70%).
- */
-export function selectRelevantAngles(
-  categorySlug?: string | null,
-  categoryName?: string | null,
-): SorotanAngle[] {
-  const key = `${categorySlug || ""} ${categoryName || ""}`.toLowerCase();
-  if (/hukum|kriminal|peradilan|polisi|korupsi|regulasi/.test(key)) {
-    return ["KRONOLOGI", "HUKUM", "FAQ"];
-  }
-  if (/bisnis|ekonomi|keuangan|pasar|investasi|umkm|industri|saham/.test(key)) {
-    return ["EKONOMI", "DAMPAK", "FAQ"];
-  }
-  if (/pemerintah|politik|nasional|daerah|bandung|jabar|jawa-barat|kebijakan|publik/.test(key)) {
-    return ["KRONOLOGI", "DAMPAK", "FAQ"];
-  }
-  return ["ANALISIS", "DAMPAK", "FAQ"];
-}
-
-/**
- * Generate missing relevant sorotan (up to 3 angles tailored to category).
- * Angles that already exist are skipped.
+ * Generate all missing sorotan (all 10 angles) in controlled batches of 3
+ * to avoid overwhelming upstream AI rate limits / timeouts.
  */
 export async function generateSorotan(
   articleId: string,
@@ -178,7 +215,6 @@ export async function generateSorotan(
       title: true,
       content: true,
       excerpt: true,
-      category: { select: { slug: true, name: true } },
       sorotan: { select: { angle: true } },
     },
   });
@@ -193,12 +229,8 @@ export async function generateSorotan(
     };
   }
 
-  const targetAngles = selectRelevantAngles(
-    article.category?.slug,
-    article.category?.name,
-  );
   const existingAngles = new Set(article.sorotan.map((s) => s.angle));
-  const missingAngles = targetAngles.filter((a) => !existingAngles.has(a));
+  const missingAngles = ANGLES.filter((a) => !existingAngles.has(a));
 
   const result: GenerateSorotanResult = {
     articleId,
@@ -212,16 +244,19 @@ export async function generateSorotan(
     return result;
   }
 
-  const settled = await Promise.all(
-    missingAngles.map((angle) => generateSingleAngle(article, angle)),
-  );
-
-  for (const r of settled) {
-    if ("id" in r) {
-      result.created += 1;
-      result.sorotanIds.push(r.id);
-    } else {
-      result.errors.push(`${r.angle}: ${r.error}`);
+  const CONCURRENCY = 3;
+  for (let i = 0; i < missingAngles.length; i += CONCURRENCY) {
+    const batch = missingAngles.slice(i, i + CONCURRENCY);
+    const settled = await Promise.all(
+      batch.map((angle) => generateSingleAngle(article, angle)),
+    );
+    for (const r of settled) {
+      if ("id" in r) {
+        result.created += 1;
+        result.sorotanIds.push(r.id);
+      } else {
+        result.errors.push(`${r.angle}: ${r.error}`);
+      }
     }
   }
 
@@ -230,12 +265,12 @@ export async function generateSorotan(
 
 /**
  * Wrapper for use in publish chains: fire `generateSorotan` only if the article
- * doesn't yet have at least 3 relevant angles. Errors are swallowed — never block caller.
+ * doesn't yet have all 10 angles. Errors are swallowed — never block caller.
  */
 export async function generateSorotanIfMissing(articleId: string): Promise<void> {
   try {
     const count = await prisma.sorotan.count({ where: { articleId } });
-    if (count >= TARGET_SOROTAN_ANGLES) return;
+    if (count >= ANGLES.length) return;
     await generateSorotan(articleId);
   } catch {
     // swallow — non-blocking SEO enrichment

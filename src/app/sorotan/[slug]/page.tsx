@@ -6,12 +6,19 @@ import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArrowRight, BookOpen, Eye } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { htmlToPlainParagraphs } from "@/lib/sanitize";
 import {
   articleJsonLd,
   breadcrumbJsonLd,
+  faqJsonLd,
   organizationJsonLd,
 } from "@/lib/seo/json-ld";
+import {
+  clampSorotanTitle,
+  extractFaqItems,
+  isSorotanSlugApprovedForIndex,
+  renderSorotanPreview,
+  renderSorotanSafeHtml,
+} from "@/lib/seo/sorotan-quality";
 
 // Uniform editorial styling across all angles.
 const ANGLE_LABEL: Record<string, string> = {
@@ -48,22 +55,33 @@ export async function generateMetadata({ params: paramsPromise }: {
   const sorotan = await getSorotan(params.slug);
   if (!sorotan) return { title: "Sorotan Tidak Ditemukan" };
 
-  const title = `${ANGLE_LABEL[sorotan.angle] ?? sorotan.angle} — ${sorotan.article.title}`;
-  const plainText = htmlToPlainParagraphs(sorotan.content);
-  const description = plainText.slice(0, 160).replace(/\s+/g, " ").trim();
+  const title = clampSorotanTitle(
+    sorotan.title || `${ANGLE_LABEL[sorotan.angle] ?? sorotan.angle} — ${sorotan.article.title}`,
+    sorotan.article.title,
+  );
+  const description = renderSorotanPreview(sorotan.content, 155);
+  const allowIndex =
+    sorotan.article.status === "PUBLISHED" &&
+    (await isSorotanSlugApprovedForIndex(params.slug, sorotan.content));
 
   return {
     title,
     description,
-    // Standalone Sorotan pages are intentionally noindexed (follow kept so
-    // links funnel authority back to /berita/[slug]). All Sorotan angles are
-    // embedded directly inside the main article page so Google consolidates
-    // ranking signals instead of flagging thousands of scaled AI pages.
-    robots: {
-      index: false,
-      follow: true,
-      googleBot: { index: false, follow: true },
-    },
+    // Progressive quality gate: only Sorotan entries with >= 450 words + rich
+    // HTML structure AND within `SystemSetting.sorotan_index_limit` are indexed.
+    // Older thin plain-text entries stay `noindex, follow` until upgraded so
+    // Google doesn't dump ~24K pages into "Crawled - currently not indexed".
+    robots: allowIndex
+      ? {
+          index: true,
+          follow: true,
+          googleBot: { index: true, follow: true, "max-image-preview": "large" },
+        }
+      : {
+          index: false,
+          follow: true,
+          googleBot: { index: false, follow: true },
+        },
     openGraph: {
       title,
       description,
@@ -153,20 +171,20 @@ export default async function SorotanDetailPage({ params: paramsPromise }: {
   ]);
 
   const orgLd = organizationJsonLd();
+  const faqItems = sorotan.angle === "FAQ" ? extractFaqItems(sorotan.content) : [];
+  const jsonLdBlocks: unknown[] = [articleLd, breadcrumbLd, orgLd];
+  if (faqItems.length >= 2) {
+    jsonLdBlocks.push(faqJsonLd(faqItems));
+  }
 
-  // Strip any legacy HTML tags and split content into clean paragraphs.
-  const plainContent = htmlToPlainParagraphs(sorotan.content);
-  const paragraphs = plainContent
-    .split(/\n\s*\n/)
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const safeHtml = renderSorotanSafeHtml(sorotan.content);
 
   return (
     <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify([articleLd, breadcrumbLd, orgLd]),
+          __html: JSON.stringify(jsonLdBlocks),
         }}
       />
 
@@ -255,14 +273,11 @@ export default async function SorotanDetailPage({ params: paramsPromise }: {
                 </div>
               )}
 
-              {/* Content — left-aligned prose for clean reading rhythm */}
-              <div className="mt-8 space-y-5 text-[17px] leading-[1.8] text-on-surface/90">
-                {paragraphs.length > 0 ? (
-                  paragraphs.map((p, i) => <p key={i}>{p}</p>)
-                ) : (
-                  <p>{plainContent}</p>
-                )}
-              </div>
+              {/* Content — supports both rich structured HTML (h2/h3/ul/strong) and legacy paragraphs */}
+              <div
+                className="article-content mt-8 text-[17px] leading-[1.8] text-on-surface/90"
+                dangerouslySetInnerHTML={{ __html: safeHtml }}
+              />
 
               {/* Continue-reading CTA — sharp editorial rule banner */}
               <div className="mt-10 border-t-2 border-primary border-b border-border bg-surface-container-low/70">

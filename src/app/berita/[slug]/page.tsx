@@ -12,7 +12,6 @@ import {
   Flag,
   CheckCircle,
   Eye,
-  ChevronDown,
 } from "lucide-react";
 import CopyProtection from "@/components/artikel/CopyProtection";
 import ReadingProgress from "@/components/artikel/ReadingProgress";
@@ -34,7 +33,7 @@ import { notFound } from "next/navigation";
 import { getCached } from "@/lib/cache";
 // Note: DOMPurify removed — content sanitized at input via API validation
 import { slugify } from "@/lib/utils";
-import { htmlToPlainParagraphs } from "@/lib/sanitize";
+import { renderSorotanPreview } from "@/lib/seo/sorotan-quality";
 import { sourceLabelFromUrl, footerSourceHref } from "@/lib/scraper/source-label";
 import { faqJsonLd, newsArticleJsonLd } from "@/lib/seo/json-ld";
 import ReadTracker from "@/components/personalization/ReadTracker";
@@ -358,9 +357,9 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
   }));
   const bacaLainnyaGrid = relatedArticles.slice(0, 6);
 
-  // Sorotan: analytical angles embedded directly inside the main article page
-  // so SEO authority stays consolidated on /berita/[slug] (standalone /sorotan/*
-  // pages are noindex, follow to avoid scaled/duplicate content dilution).
+  // Sorotan cross-links: surface concise 1–2 sentence teasers (NOT full body
+  // text!) so readers can jump into each standalone 10-angle deep-dive without
+  // creating duplicate content between /berita/[slug] and /sorotan/[slug].
   const SOROTAN_DISPLAY_ORDER = [
     "ANALISIS", "KRONOLOGI", "DAMPAK", "FAQ", "LATAR_BELAKANG",
     "PROYEKSI", "REAKSI", "PROFIL", "HUKUM", "EKONOMI",
@@ -776,7 +775,7 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
                 <BannerAd slot="FOOTER" noWrapper />
               </div>
 
-              {/* Sorotan — embedded analytical angles (SSR HTML) consolidated on the main article */}
+              {/* Sorotan — teaser cards linking to standalone 10-angle deep-dives (avoids duplicating full text) */}
               {articleSorotan.length > 0 && (
                 <section className="mt-10 border-t-2 border-primary border-b border-border bg-surface-container-lowest">
                   {/* Header */}
@@ -784,63 +783,47 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
                     <div className="min-w-0">
                       <span className="kicker block">Bedah Mendalam</span>
                       <h2 className="font-serif text-headline-sm font-bold leading-tight tracking-tight text-on-surface">
-                        Sorotan &amp; Analisis
+                        Sorotan
                       </h2>
                     </div>
                     <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.1em] text-txt-muted">
                       {articleSorotan.length} sudut
                     </span>
                   </div>
-                  {/* Accessible SSR accordion — all angles remain crawlable inside /berita/[slug] */}
-                  <div className="divide-y divide-border">
-                    {articleSorotan.map((s, idx) => {
+                  {/* Angle teaser grid — concise preview only, full deep-dive lives on /sorotan/[slug] */}
+                  <div className="grid grid-cols-1 gap-px bg-border sm:grid-cols-2 lg:grid-cols-3">
+                    {articleSorotan.map((s) => {
                       const angleLabel: Record<string, string> = {
                         KRONOLOGI: "Kronologi", ANALISIS: "Analisis", DAMPAK: "Dampak",
                         LATAR_BELAKANG: "Latar Belakang", PROFIL: "Profil Tokoh", REAKSI: "Reaksi",
                         HUKUM: "Sudut Hukum", EKONOMI: "Sudut Ekonomi", PROYEKSI: "Proyeksi",
                         FAQ: "Tanya Jawab",
                       };
-                      const label = angleLabel[s.angle] || s.angle.replace(/_/g, " ");
-                      const paragraphs = htmlToPlainParagraphs(s.content)
-                        .split(/\n\s*\n/)
-                        .map((p) => p.trim())
-                        .filter(Boolean);
+                      const preview = renderSorotanPreview(s.content, 120);
                       return (
-                        <details key={s.slug} open={idx === 0} className="group">
-                          <summary className="flex cursor-pointer list-none items-start justify-between gap-4 px-5 py-4 transition-colors hover:bg-surface-container-low sm:px-6 [&::-webkit-details-marker]:hidden">
-                            <div className="min-w-0">
-                              <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-secondary">
-                                {label}
-                              </span>
-                              <h3 className="mt-1 font-serif text-[16px] font-semibold leading-snug text-on-surface group-hover:text-primary">
-                                {s.title}
-                              </h3>
-                            </div>
-                            <ChevronDown
-                              size={18}
-                              className="mt-1 shrink-0 text-txt-muted transition-transform duration-200 group-open:rotate-180"
-                              aria-hidden
-                            />
-                          </summary>
-                          <div className="border-t border-border/60 bg-surface-container-low/40 px-5 py-4 sm:px-6">
-                            <div className="space-y-3 text-[15px] leading-relaxed text-on-surface/90">
-                              {paragraphs.map((p, pIdx) => (
-                                <p key={pIdx}>{p}</p>
-                              ))}
-                            </div>
-                            <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-end">
-                              <Link
-                                href={`/sorotan/${s.slug}`}
-                                className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-[0.06em] text-primary transition-colors hover:text-secondary"
-                              >
-                                Buka halaman mandiri
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                                  <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
-                                </svg>
-                              </Link>
-                            </div>
-                          </div>
-                        </details>
+                        <Link
+                          key={s.slug}
+                          href={`/sorotan/${s.slug}`}
+                          className="group flex min-h-[140px] flex-col bg-surface-container-lowest p-4 transition-colors duration-200 hover:bg-surface-container-low sm:p-5"
+                        >
+                          <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-secondary">
+                            {angleLabel[s.angle] || s.angle.replace(/_/g, " ")}
+                          </span>
+                          <h3 className="mt-2 font-serif text-[15px] font-semibold leading-snug text-on-surface line-clamp-2 transition-colors group-hover:text-primary">
+                            {s.title}
+                          </h3>
+                          {preview && (
+                            <p className="mt-1.5 text-[12px] leading-relaxed text-txt-secondary line-clamp-2">
+                              {preview}
+                            </p>
+                          )}
+                          <span className="mt-auto flex items-center gap-1 pt-3 text-[11px] font-bold uppercase tracking-[0.06em] text-primary transition-colors group-hover:text-secondary">
+                            Baca
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden>
+                              <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
+                            </svg>
+                          </span>
+                        </Link>
                       );
                     })}
                   </div>
