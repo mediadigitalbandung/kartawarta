@@ -52,6 +52,9 @@ const bodySchema = z.object({
   videoTitle: z.string().max(300).optional().nullable(),
   caption: z.string().max(2200).optional().nullable(),
   hashtags: z.string().max(300).optional().nullable(),
+  introScript: z.string().max(400).optional().nullable(),
+  closingScript: z.string().max(400).optional().nullable(),
+  voVoice: z.enum(["kore", "iapetus", "aoede", "charon", "fenrir", "puck"]).optional().nullable(),
   rightsBasis: z.string().max(500).optional().nullable(),
 });
 
@@ -243,6 +246,10 @@ export async function POST(request: NextRequest) {
       multiItems,
       photoDurationSec: data.photoDurationSec ?? 4,
       burnCaptions: data.burnCaptions ?? true,
+      mandatoryIntroOutroVo: true,
+      introScript: data.introScript?.trim() || null,
+      closingScript: data.closingScript?.trim() || null,
+      voVoice: data.voVoice || "kore",
       categoryLabel: (data.categoryLabel?.trim() || "BERITA VIDEO").slice(0, 32),
       sourceCredit: (data.sourceCredit?.trim() || defaultSourceCredit).slice(0, 64),
       customCaption: data.caption?.trim() || null,

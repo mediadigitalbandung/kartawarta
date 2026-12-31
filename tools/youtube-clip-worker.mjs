@@ -650,6 +650,246 @@ function extractDeepgramWords(dgJson) {
     .filter((w) => w.word.length > 0);
 }
 
+const ALLOWED_VO_VOICES = new Set(["kore", "iapetus", "aoede", "charon", "fenrir", "puck"]);
+
+function buildAutoIntroScript({ headline, category, sourceCredit }) {
+  const cleanHead = String(headline || "sorotan berita terbaru").replace(/\s*\(Bagian \d+\)\s*$/i, "").trim();
+  const cat = String(category || "").toLowerCase();
+  const prefix = cat.includes("promo") || cat.includes("umkm")
+    ? "Sobat Kartawarta, simak informasi menarik berikut."
+    : cat.includes("bola") || cat.includes("olahraga")
+      ? "Pemirsa Kartawarta, inilah update olahraga terbaru."
+      : "Pemirsa Kartawarta, berikut laporan selengkapnya.";
+  const creditPart = sourceCredit && !/kartawarta|upload/i.test(sourceCredit) ? ` Laporan dari ${sourceCredit}.` : "";
+  return `${prefix} ${cleanHead}.${creditPart}`.slice(0, 260);
+}
+
+function buildAutoClosingScript({ sourceCredit }) {
+  const creditPart = sourceCredit && !/kartawarta|upload/i.test(sourceCredit) ? ` Terima kasih atas informasi dari ${sourceCredit}.` : "";
+  return `Demikian sorotan Kartawarta kali ini.${creditPart} Bagaimana menurut Anda? Tulis di kolom komentar dan baca berita lengkapnya di kartawarta.com.`.slice(0, 220);
+}
+
+async function synthesizeVoiceOverWav(text, outWavPath, preferredVoice = "kore") {
+  const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 320);
+  if (!clean) throw new Error("Naskah voice-over kosong.");
+  const voice = ALLOWED_VO_VOICES.has(String(preferredVoice || "").toLowerCase())
+    ? String(preferredVoice).toLowerCase()
+    : "kore";
+
+  // 1) Primary: OmniRoute Gemini TTS (zero extra keys, ~3-5s, crisp WAV 24kHz mono)
+  const omniCfg = await getOmniRouteSttConfig();
+  if (omniCfg?.baseUrl) {
+    const models = ["google/gemini-3.8-flash-tts", "google/gemini-3.8-flash-lite-tts", "google/gemini-2.5-flash-preview-tts"];
+    for (const model of models) {
+      const t0 = Date.now();
+      try {
+        const headers = { "Content-Type": "application/json" };
+        if (omniCfg.apiKey) headers.Authorization = `Bearer ${omniCfg.apiKey}`;
+        const res = await fetch(`${omniCfg.baseUrl}/audio/speech`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ model, input: clean, voice }),
+          signal: AbortSignal.timeout(45_000),
+        });
+        if (!res.ok) {
+          const body = await res.text().catch(() => "");
+          log(`VO OmniRoute ${model} HTTP ${res.status}: ${body.slice(0, 180)}`);
+          continue;
+        }
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (buf.length < 1024) continue;
+        await writeFile(outWavPath, buf);
+        const dur = await probeDurationSec(outWavPath);
+        if (dur >= 0.8) {
+          log(`VO synthesized via ${model} (${voice}) in ${Date.now() - t0}ms -> ${dur.toFixed(2)}s`);
+          return { durationSec: dur, provider: `omniroute-${model}` };
+        }
+      } catch (e) {
+        log(`VO OmniRoute ${model} error:`, e instanceof Error ? e.message.slice(0, 160) : e);
+      }
+    }
+  }
+
+  // 2) Fallback: Direct Gemini TTS API
+  try {
+    const gRow = await prisma.systemSetting.findUnique({ where: { key: "gemini_api_key" } });
+    const gKey = (gRow?.value ? decryptSecret(gRow.value.trim()) : null) || process.env.GEMINI_API_KEY || "";
+    if (gKey) {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(process.env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts")}:generateContent`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": gKey },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `Bacakan dengan jelas dan natural dalam Bahasa Indonesia: ${clean}` }] }],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice.charAt(0).toUpperCase() + voice.slice(1) } } },
+            },
+          }),
+          signal: AbortSignal.timeout(45_000),
+        },
+      );
+      if (res.ok) {
+        const j = await res.json().catch(() => ({}));
+        const b64 = j?.candidates?.[0]?.content?.parts?.find((p) => p?.inlineData?.data)?.inlineData?.data;
+        if (b64) {
+          const pcm = Buffer.from(b64, "base64");
+          const h = Buffer.alloc(44);
+          h.write("RIFF", 0);
+          h.writeUInt32LE(36 + pcm.length, 4);
+          h.write("WAVE", 8);
+          h.write("fmt ", 12);
+          h.writeUInt32LE(16, 16);
+          h.writeUInt16LE(1, 20);
+          h.writeUInt16LE(1, 22);
+          h.writeUInt32LE(24000, 24);
+          h.writeUInt32LE(48000, 28);
+          h.writeUInt16LE(2, 32);
+          h.writeUInt16LE(16, 34);
+          h.write("data", 36);
+          h.writeUInt32LE(pcm.length, 40);
+          await writeFile(outWavPath, Buffer.concat([h, pcm]));
+          const dur = await probeDurationSec(outWavPath);
+          if (dur >= 0.8) return { durationSec: dur, provider: "gemini-direct" };
+        }
+      }
+    }
+  } catch (e) {
+    log("VO Gemini direct fallback error:", e instanceof Error ? e.message.slice(0, 160) : e);
+  }
+
+  throw new Error("Gagal membuat voice-over wajib (Intro/Closing). Pastikan OmniRoute TTS aktif.");
+}
+
+async function buildVoCardPng(outPath, { variant, headline, category, sourceCredit, backdropJpgPath }) {
+  const isIntro = variant === "intro";
+  const cat = (category || "BERITA VIDEO").toUpperCase().slice(0, 24);
+  const badgeLabel = isIntro ? cat : "SIMAK SELENGKAPNYA";
+  const badgeW = Math.max(210, badgeLabel.length * 14 + 62);
+  const headlineLines = wrapText(
+    isIntro ? headline || "Sorotan Berita Terbaru" : "Baca Berita Lengkap & Terverifikasi",
+    24,
+    3,
+  );
+  const headlineTspans = headlineLines
+    .map((line, i) => `<tspan x="540" text-anchor="middle" dy="${i === 0 ? 0 : 68}">${escapeXml(line)}</tspan>`)
+    .join("");
+  const credit = (sourceCredit || "Kartawarta").slice(0, 40);
+
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#001530" stop-opacity="0.88" />
+      <stop offset="50%" stop-color="#071e3f" stop-opacity="0.78" />
+      <stop offset="100%" stop-color="#000a1a" stop-opacity="0.94" />
+    </linearGradient>
+    <linearGradient id="barGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#e11d48" />
+      <stop offset="100%" stop-color="#b7102a" />
+    </linearGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#bgGrad)" />
+
+  <!-- Top broadcast bar -->
+  <rect x="0" y="0" width="${W}" height="12" fill="url(#barGrad)" />
+  <rect x="380" y="130" rx="10" ry="10" width="320" height="58" fill="#000a1a" fill-opacity="0.82" stroke="#e11d48" stroke-opacity="0.6" stroke-width="2" />
+  <rect x="400" y="146" width="6" height="26" fill="#e11d48" />
+  <text x="550" y="169" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="28" font-weight="800" fill="#ffffff" letter-spacing="2.5">KARTAWARTA</text>
+
+  <!-- Center framed news card -->
+  <rect x="70" y="500" rx="28" ry="28" width="940" height="620" fill="#001530" fill-opacity="0.72" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2" />
+  <rect x="${Math.round((W - badgeW) / 2)}" y="560" rx="24" ry="24" width="${badgeW}" height="48" fill="#b7102a" />
+  <text x="540" y="592" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="800" fill="#ffffff" letter-spacing="2">${escapeXml(badgeLabel)}</text>
+
+  <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="56" font-weight="800" fill="#ffffff">
+    <tspan x="540" y="${isIntro ? 710 : 735}">${headlineTspans}</tspan>
+  </text>
+
+  <rect x="460" y="965" width="160" height="6" rx="3" fill="#facc15" />
+
+  ${
+    isIntro
+      ? `<text x="540" y="1025" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="26" font-weight="600" fill="#e2e8f0">Sumber: ${escapeXml(credit)}</text>
+         <text x="540" y="1068" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="21" font-weight="500" fill="#94a3b8">Simak cuplikan selengkapnya →</text>`
+      : `<text x="540" y="1022" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="38" font-weight="800" fill="#facc15">kartawarta.com</text>
+         <text x="540" y="1068" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="22" font-weight="500" fill="#cbd5e1">Follow @kartawarta • Tulis pendapat di komentar</text>`
+  }
+
+  <!-- Bottom safe footer -->
+  <rect x="0" y="1770" width="${W}" height="150" fill="#000a1a" fill-opacity="0.65" />
+  <text x="540" y="1828" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="21" font-weight="600" fill="#94a3b8" letter-spacing="1.5">MEDIA BERITA DIGITAL • BANDUNG &amp; INDONESIA</text>
+</svg>`;
+
+  if (backdropJpgPath) {
+    try {
+      const bg = await sharp(backdropJpgPath)
+        .rotate()
+        .resize(W, H, { fit: "cover" })
+        .blur(26)
+        .modulate({ brightness: 0.48, saturation: 0.85 })
+        .toBuffer();
+      await sharp(bg).composite([{ input: Buffer.from(svg) }]).png().toFile(outPath);
+      return;
+    } catch {
+      /* fallback solid gradient */
+    }
+  }
+  await sharp({
+    create: { width: W, height: H, channels: 4, background: { r: 0, g: 21, b: 48, alpha: 1 } },
+  })
+    .composite([{ input: Buffer.from(svg) }])
+    .png()
+    .toFile(outPath);
+}
+
+async function renderVoSlideSegment({ variant, script, voice, headline, category, sourceCredit, backdropJpgPath, workDir, outputPath }) {
+  const wavPath = path.join(workDir, `vo-${variant}.wav`);
+  const cardPngPath = path.join(workDir, `card-${variant}.png`);
+  const assPath = path.join(workDir, `subs-${variant}.ass`);
+
+  const vo = await synthesizeVoiceOverWav(script, wavPath, voice);
+  const segDur = Math.max(2.5, Math.min(22, vo.durationSec + 0.55));
+  await buildVoCardPng(cardPngPath, { variant, headline, category, sourceCredit, backdropJpgPath });
+
+  // Sync moving yellow/white captions to the VO (Whisper word timestamps, fallback proportional)
+  let voWords = await transcribeWindowWords(wavPath, 0, segDur, workDir, `vow-${variant}`);
+  if (!voWords.length) {
+    voWords = segmentsToApproxWords([{ start: 0.12, end: Math.max(0.8, vo.durationSec), text: script }]);
+  }
+  const hasAss = await buildAnimatedAssSubtitles({
+    words: voWords,
+    clipStartSec: 0,
+    clipEndSec: segDur,
+    outPath: assPath,
+    frameStyle: "VO_CARD",
+  });
+
+  const assChain = hasAss ? `,ass='${escapeAssFilterPath(assPath)}'` : "";
+  // Gentle Ken Burns slow push-in so intro/closing cards feel dynamic & broadcast-ready
+  const vf = `[0:v]zoompan=z='min(zoom+0.0005,1.06)':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${W}x${H}:fps=30,setsar=1${assChain},format=yuv420p[v]`;
+  await run(
+    FFMPEG,
+    [
+      "-y",
+      "-loop", "1", "-t", segDur.toFixed(3), "-i", cardPngPath,
+      "-i", wavPath,
+      "-filter_complex", vf,
+      "-map", "[v]", "-map", "1:a:0",
+      "-af", `apad=whole_dur=${segDur.toFixed(3)},aresample=async=1:first_pts=0`,
+      "-t", segDur.toFixed(3),
+      "-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", "23",
+      "-pix_fmt", "yuv420p", "-r", "30", "-g", "60", "-threads", "2",
+      "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+      "-movflags", "+faststart",
+      outputPath,
+    ],
+    { timeoutMs: 3 * 60_000 },
+  );
+  return { durationSec: segDur, provider: vo.provider };
+}
+
 /**
  * Generate TikTok/Reels-style animated ASS subtitles with word-by-word yellow
  * highlight & subtle pop-scale bounce. Uses installed `Inter` font via libass.
@@ -686,7 +926,8 @@ async function buildAnimatedAssSubtitles({ words, clipStartSec, clipEndSec, outP
   // Position cleanly in safe zone (never covering video window or TikTok UI)
   // NEWS_FRAME: video bottom border at y=1132, divider at y=1307, footer at y=1556 -> MarginV=405 puts captions right at y~1440..1515
   // FULL_VERTICAL: source pill at y=1502 -> MarginV=470 puts captions cleanly above it
-  const marginV = frameStyle === "FULL_VERTICAL" ? 470 : 405;
+  // VO_CARD: center card ends at y=1120 -> MarginV=480 puts captions prominently below card
+  const marginV = frameStyle === "VO_CARD" ? 480 : frameStyle === "FULL_VERTICAL" ? 470 : 405;
   const header = [
     "[Script Info]",
     "ScriptType: v4.00+",
@@ -1087,13 +1328,14 @@ async function processJob(job) {
       await setStage(job.id, "CUTTING", 72);
     }
 
-    // 3) CUT + FRAME each clip into Kartawarta 9:16 broadcast video
+    // 3) CUT + FRAME each clip + MANDATORY Intro VO & Closing VO cards
+    const voVoice = opts.voVoice || "kore";
     const cut = [];
     for (let i = 0; i < windows.length; i++) {
       const c = windows[i];
       // Slight natural breath padding so first/last syllables aren't clipped
       const rawStartSec = Math.max(0, (c.startMs || 0) / 1000 - (engine === "INHOUSE" ? 0.2 : 0));
-      const maxWindowDur = isMontageFramed ? 180 : 90;
+      const maxWindowDur = isMontageFramed ? 160 : 90;
       const rawEndSec = Math.min(
         totalDurSec,
         (c.startMs || 0) / 1000 + Math.max(2, Math.min(maxWindowDur, (c.durationMs || 30000) / 1000)) + (engine === "INHOUSE" ? 0.35 : 0),
@@ -1104,9 +1346,11 @@ async function processJob(job) {
       const slugId = `${Date.now()}-${randomBytes(5).toString("hex")}`;
       const mp4Name = `clip-${slugId}.mp4`;
       const jpgName = `clip-${slugId}.jpg`;
+      const mainPath = path.join(workDir, `main-${i}.mp4`);
       const outPath = path.join(UPLOAD_DIR, mp4Name);
       const thumbPath = path.join(UPLOAD_DIR, jpgName);
       const ovPngPath = path.join(workDir, `ov-${i}.png`);
+      const backdropPath = path.join(workDir, `backdrop-${i}.jpg`);
 
       await buildClipOverlayPng(ovPngPath, {
         headline,
@@ -1114,6 +1358,14 @@ async function processJob(job) {
         sourceCredit,
         frameStyle,
       });
+
+      // Extract a frame from the main content to use as blurred VO intro/closing backdrop
+      await run(
+        FFMPEG,
+        ["-y", "-ss", (startSec + Math.min(1, durationSec / 2)).toFixed(2), "-i", sourcePath, "-frames:v", "1", "-q:v", "4", backdropPath],
+        { timeoutMs: 25_000 },
+      ).catch(() => {});
+      const hasBackdrop = await stat(backdropPath).then((s) => s.size > 0).catch(() => false);
 
       // Build animated word-by-word ASS captions when enabled
       let assPath = null;
@@ -1145,7 +1397,7 @@ async function processJob(job) {
           startSec,
           durationSec,
           overlayPng: ovPngPath,
-          output: outPath,
+          output: mainPath,
           frameStyle,
           alreadyFramed: isMontageFramed,
           assPath,
@@ -1153,13 +1405,61 @@ async function processJob(job) {
         { timeoutMs: 10 * 60_000 },
       );
 
+      // MANDATORY Template: Intro VO card -> Main Content -> Closing VO card
+      const introScript =
+        (typeof opts.introScript === "string" && opts.introScript.trim()) ||
+        buildAutoIntroScript({ headline, category: categoryLabel, sourceCredit });
+      const closingScript =
+        (typeof opts.closingScript === "string" && opts.closingScript.trim()) ||
+        buildAutoClosingScript({ sourceCredit });
+      const introMp4 = path.join(workDir, `intro-${i}.mp4`);
+      const closingMp4 = path.join(workDir, `closing-${i}.mp4`);
+
+      const [introRes, closingRes] = await Promise.all([
+        renderVoSlideSegment({
+          variant: "intro",
+          script: introScript,
+          voice: voVoice,
+          headline,
+          category: categoryLabel,
+          sourceCredit,
+          backdropJpgPath: hasBackdrop ? backdropPath : null,
+          workDir,
+          outputPath: introMp4,
+        }),
+        renderVoSlideSegment({
+          variant: "closing",
+          script: closingScript,
+          voice: voVoice,
+          headline,
+          category: categoryLabel,
+          sourceCredit,
+          backdropJpgPath: hasBackdrop ? backdropPath : null,
+          workDir,
+          outputPath: closingMp4,
+        }),
+      ]);
+
+      const finalConcatList = path.join(workDir, `final-concat-${i}.txt`);
+      await writeFile(
+        finalConcatList,
+        [introMp4, mainPath, closingMp4].map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n"),
+        "utf8",
+      );
+      await run(
+        FFMPEG,
+        ["-y", "-f", "concat", "-safe", "0", "-i", finalConcatList, "-c", "copy", "-movflags", "+faststart", outPath],
+        { timeoutMs: 5 * 60_000 },
+      );
+
+      const finalDurSec = await probeDurationSec(outPath);
       const st = await stat(outPath).catch(() => null);
       if (!st || st.size === 0) continue;
 
-      // Extract cover frame
+      // Extract cover frame from the branded Intro opening card
       await run(
         FFMPEG,
-        ["-y", "-ss", Math.min(1, durationSec / 2).toFixed(2), "-i", outPath, "-frames:v", "1", thumbPath],
+        ["-y", "-ss", Math.min(1, introRes.durationSec / 2).toFixed(2), "-i", outPath, "-frames:v", "1", thumbPath],
         { timeoutMs: 30_000 },
       ).catch(() => {});
 
@@ -1167,10 +1467,16 @@ async function processJob(job) {
         url: `/uploads/tiktok-videos/${mp4Name}`,
         thumbUrl: `/uploads/tiktok-videos/${jpgName}`,
         filename: mp4Name,
-        durationMs: Math.round(durationSec * 1000),
-        durationSec: Math.round(durationSec),
+        durationMs: Math.round(finalDurSec * 1000),
+        durationSec: Math.round(finalDurSec),
         size: st.size,
         headline,
+        introScript,
+        closingScript,
+        voVoice,
+        voProvider: introRes.provider,
+        introDurSec: Math.round(introRes.durationSec * 10) / 10,
+        closingDurSec: Math.round(closingRes.durationSec * 10) / 10,
         summary: c.summary || "",
         reason: c.reason || "",
         score: c.score ?? null,
@@ -1228,6 +1534,13 @@ async function processJob(job) {
             category: categoryLabel,
             sourceCredit,
             transcriptSource,
+            hasIntroOutroVo: true,
+            introScript: c.introScript,
+            closingScript: c.closingScript,
+            voVoice: c.voVoice,
+            voProvider: c.voProvider,
+            introDurSec: c.introDurSec,
+            closingDurSec: c.closingDurSec,
             aiSummary: c.summary || undefined,
             aiReason: c.reason || undefined,
             aiScore: c.score,

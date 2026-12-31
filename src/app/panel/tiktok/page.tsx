@@ -371,6 +371,9 @@ function YoutubeImportModal({
   const [targetLength, setTargetLength] = useState(60);
   const [clips, setClips] = useState(5);
   const [headline, setHeadline] = useState("");
+  const [introScript, setIntroScript] = useState("");
+  const [closingScript, setClosingScript] = useState("");
+  const [voVoice, setVoVoice] = useState<"kore" | "iapetus" | "aoede" | "charon" | "fenrir" | "puck">("kore");
   const [caption, setCaption] = useState("");
   const [hashtags, setHashtags] = useState("");
   const [aiBrief, setAiBrief] = useState("");
@@ -598,6 +601,8 @@ function YoutubeImportModal({
         throw new Error(msg);
       }
       if (j.data.headline) setHeadline(j.data.headline);
+      if (j.data.introScript) setIntroScript(j.data.introScript);
+      if (j.data.closingScript) setClosingScript(j.data.closingScript);
       if (j.data.caption) setCaption(j.data.caption);
       if (j.data.hashtags) setHashtags(j.data.hashtags);
       if (j.data.categoryLabel) setCategoryLabel(j.data.categoryLabel);
@@ -654,6 +659,9 @@ function YoutubeImportModal({
         categoryLabel: categoryLabel.trim() || "BERITA VIDEO",
         sourceCredit: sourceCredit.trim() || null,
         videoTitle: headline.trim() || null,
+        introScript: introScript.trim() || null,
+        closingScript: closingScript.trim() || null,
+        voVoice,
         caption: caption.trim() || null,
         hashtags: hashtags.trim() || null,
         rightsBasis: rightsBasis.trim() || null,
@@ -703,6 +711,9 @@ function YoutubeImportModal({
     setUrl("");
     setUploadedFiles([]);
     setHeadline("");
+    setIntroScript("");
+    setClosingScript("");
+    setVoVoice("kore");
     setCaption("");
     setHashtags("");
     setAiBrief("");
@@ -1200,6 +1211,52 @@ function YoutubeImportModal({
                     placeholder="Isi manual atau klik Generate AI di atas"
                     className="input w-full text-sm"
                   />
+                </div>
+                <div className="col-span-2 rounded-lg border border-primary/25 bg-primary/5 p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-primary">
+                      Template Wajib: Voice-Over Intro &amp; Closing
+                    </span>
+                    <select
+                      value={voVoice}
+                      onChange={(e) => setVoVoice(e.target.value as typeof voVoice)}
+                      className="input py-1 px-2 text-[11px] bg-white w-auto"
+                    >
+                      <option value="kore">Suara: Kore (Wanita • Jernih)</option>
+                      <option value="aoede">Suara: Aoede (Wanita • Hangat)</option>
+                      <option value="iapetus">Suara: Iapetus (Pria • Netral)</option>
+                      <option value="charon">Suara: Charon (Pria • Tegas)</option>
+                      <option value="fenrir">Suara: Fenrir (Pria • Dinamis)</option>
+                      <option value="puck">Suara: Puck (Energik)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-txt-secondary">
+                      VO Pembukaan / Intro (wajib — otomatis diisi jika kosong)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={introScript}
+                      onChange={(e) => setIntroScript(e.target.value)}
+                      placeholder="Contoh: Pemirsa Kartawarta, inilah perkembangan terbaru terkait..."
+                      className="input w-full bg-white text-xs leading-relaxed"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-txt-secondary">
+                      VO Penutup / Closing (wajib — otomatis diisi jika kosong)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={closingScript}
+                      onChange={(e) => setClosingScript(e.target.value)}
+                      placeholder="Contoh: Bagaimana pendapat Anda? Tulis di komentar dan baca selengkapnya di kartawarta.com."
+                      className="input w-full bg-white text-xs leading-relaxed"
+                    />
+                  </div>
+                  <p className="text-[10px] text-txt-muted">
+                    Setiap video otomatis diawali kartu Pembukaan + Voice-Over Intro, masuk ke konten utama bersuara &amp; caption bergerak, lalu ditutup kartu Closing + Voice-Over.
+                  </p>
                 </div>
                 <div className="col-span-2">
                   <label className="mb-1 block text-xs font-medium text-txt-secondary">
