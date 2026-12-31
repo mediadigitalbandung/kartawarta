@@ -18,7 +18,7 @@ import {
   htmlToPlainParagraphs,
   sanitizeHtml,
 } from "@/lib/sanitize";
-import { clampSorotanTitle, countSorotanWords } from "@/lib/seo/sorotan-quality";
+import { clampSorotanTitle, countSorotanWords, isSorotanIndexable } from "@/lib/seo/sorotan-quality";
 
 export const ANGLES: SorotanAngle[] = [
   "KRONOLOGI",
@@ -145,7 +145,8 @@ function toSafeSorotanHtml(raw: string): string {
 async function generateSingleAngle(
   article: { id: string; slug: string; title: string; content: string; excerpt: string | null },
   angle: SorotanAngle,
-): Promise<{ id: string; angle: SorotanAngle } | { error: string; angle: SorotanAngle }> {
+  existingId?: string,
+): Promise<{ id: string; angle: SorotanAngle; upgraded?: boolean } | { error: string; angle: SorotanAngle }> {
   const sourceText = stripHtml(article.content);
   const context = sourceText.length > 7000 ? sourceText.slice(0, 7000) : sourceText;
 
@@ -183,6 +184,19 @@ ${context}`;
       : deriveFallbackTitle(article, angle);
 
     const slug = `${article.slug}-${angle.toLowerCase()}`;
+    if (existingId) {
+      // Upgrade in-place so existing URLs/slugs stay valid with zero 404s.
+      const sorotan = await prisma.sorotan.update({
+        where: { id: existingId },
+        data: {
+          title,
+          content,
+          indexStatus: "pending",
+        },
+        select: { id: true },
+      });
+      return { id: sorotan.id, angle, upgraded: true };
+    }
     const sorotan = await prisma.sorotan.create({
       data: {
         slug,
@@ -200,13 +214,24 @@ ${context}`;
   }
 }
 
+export interface GenerateSorotanOptions {
+  /**
+   * When true, regenerate existing Sorotan rows that do NOT yet pass
+   * `isSorotanIndexable()` (updates in-place, preserving slug & id).
+   */
+  upgradeLegacy?: boolean;
+}
+
 /**
  * Generate all missing sorotan (all 10 angles) in controlled batches of 3
  * to avoid overwhelming upstream AI rate limits / timeouts.
+ * When `options.upgradeLegacy` is true, also upgrades thin plain-text rows.
  */
 export async function generateSorotan(
   articleId: string,
+  options?: GenerateSorotanOptions,
 ): Promise<GenerateSorotanResult> {
+  const upgradeLegacy = options?.upgradeLegacy === true;
   const article = await prisma.article.findUnique({
     where: { id: articleId },
     select: {
@@ -215,7 +240,7 @@ export async function generateSorotan(
       title: true,
       content: true,
       excerpt: true,
-      sorotan: { select: { angle: true } },
+      sorotan: { select: { id: true, angle: true, content: true } },
     },
   });
 
@@ -229,26 +254,38 @@ export async function generateSorotan(
     };
   }
 
-  const existingAngles = new Set(article.sorotan.map((s) => s.angle));
-  const missingAngles = ANGLES.filter((a) => !existingAngles.has(a));
+  const existingByAngle = new Map(article.sorotan.map((s) => [s.angle, s]));
+  const tasks: Array<{ angle: SorotanAngle; existingId?: string }> = [];
+  let skipped = 0;
+
+  for (const angle of ANGLES) {
+    const existing = existingByAngle.get(angle);
+    if (!existing) {
+      tasks.push({ angle });
+    } else if (upgradeLegacy && !isSorotanIndexable(existing.content)) {
+      tasks.push({ angle, existingId: existing.id });
+    } else {
+      skipped++;
+    }
+  }
 
   const result: GenerateSorotanResult = {
     articleId,
     created: 0,
-    skipped: existingAngles.size,
+    skipped,
     errors: [],
     sorotanIds: [],
   };
 
-  if (missingAngles.length === 0) {
+  if (tasks.length === 0) {
     return result;
   }
 
   const CONCURRENCY = 3;
-  for (let i = 0; i < missingAngles.length; i += CONCURRENCY) {
-    const batch = missingAngles.slice(i, i + CONCURRENCY);
+  for (let i = 0; i < tasks.length; i += CONCURRENCY) {
+    const batch = tasks.slice(i, i + CONCURRENCY);
     const settled = await Promise.all(
-      batch.map((angle) => generateSingleAngle(article, angle)),
+      batch.map((t) => generateSingleAngle(article, t.angle, t.existingId)),
     );
     for (const r of settled) {
       if ("id" in r) {

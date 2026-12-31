@@ -112,6 +112,25 @@ const nextConfig = {
   poweredByHeader: false,
   async redirects() {
     return [
+      // Enforce canonical non-www host on page/SEO routes (fixes duplicate 200 OK on www.kartawarta.com).
+      {
+        source: "/",
+        has: [{ type: "host", value: "www.kartawarta.com" }],
+        destination: "https://kartawarta.com/",
+        statusCode: 301,
+      },
+      {
+        source: "/:path((?!api(?:/|$)).+)",
+        has: [{ type: "host", value: "www.kartawarta.com" }],
+        destination: "https://kartawarta.com/:path",
+        statusCode: 301,
+      },
+      // Legacy URL prefix redirect (fixes crawler 404s on /artikel/*).
+      {
+        source: "/artikel/:slug",
+        destination: "/berita/:slug",
+        statusCode: 301,
+      },
       // Browser standard (.well-known/change-password) — password managers
       // and Safari point users here when they want to change their pass.
       // Trust signal weighed by Chrome Safe Browsing & Apple ITP.

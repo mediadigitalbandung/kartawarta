@@ -30,7 +30,7 @@ export const maxDuration = 300;
 const bodySchema = z.object({
   articleIds: z.array(z.string()).optional(),
   limit: z.number().int().min(1).max(25).optional(),
-  mode: z.enum(["missing", "incomplete"]).optional(),
+  mode: z.enum(["missing", "incomplete", "upgrade"]).optional(),
 });
 
 export async function GET() {
@@ -83,6 +83,14 @@ export async function POST(req: NextRequest) {
           take: cap,
         });
         targets = missing.map((c) => c.id);
+      } else if (mode === "upgrade") {
+        const latest = await prisma.article.findMany({
+          where: { status: "PUBLISHED", ...ownerScope },
+          select: { id: true },
+          orderBy: { publishedAt: "desc" },
+          take: cap,
+        });
+        targets = latest.map((c) => c.id);
       } else {
         const candidates = await prisma.article.findMany({
           where: { status: "PUBLISHED", ...ownerScope },
@@ -100,10 +108,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const upgradeLegacy = mode === "upgrade";
     const results = [];
     for (const id of targets) {
       try {
-        const r = await generateSorotan(id);
+        const r = await generateSorotan(id, { upgradeLegacy });
         results.push(r);
       } catch (err) {
         results.push({
