@@ -3,11 +3,11 @@
  * Return exact counts of published articles missing Sorotan (0 angles).
  *
  * POST /api/seo/generate-sorotan
- * Batch-generate Sorotan (10 angles) for multiple articles.
+ * Batch-generate Sorotan (3 relevant angles per category) for multiple articles.
  * - If `articleIds` provided, processes those exact IDs.
  * - Otherwise picks PUBLISHED articles according to `mode`:
  *   - "missing" (default): articles with 0 Sorotan (`sorotan: { none: {} }`)
- *   - "incomplete": articles with fewer than 10 Sorotan angles
+ *   - "incomplete": articles with fewer than 3 Sorotan angles
  * Also returns `remainingMissing` so the UI can loop safely until 0.
  *
  * Auth: EDITOR+
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
           take: 500,
         });
         targets = candidates
-          .filter((c) => c._count.sorotan < 10)
+          .filter((c) => c._count.sorotan < 3)
           .slice(0, cap)
           .map((c) => c.id);
       }

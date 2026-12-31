@@ -54,7 +54,6 @@ export default function robots(): MetadataRoute.Robots {
       `${siteUrl}/sitemap.xml`,
       `${siteUrl}/sitemap-news.xml`,
       `${siteUrl}/sitemap-glossary.xml`,
-      `${siteUrl}/sitemap-sorotan.xml`,
       `${siteUrl}/sitemap-lokasi.xml`,
     ],
   };

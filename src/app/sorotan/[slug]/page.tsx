@@ -55,12 +55,14 @@ export async function generateMetadata({ params: paramsPromise }: {
   return {
     title,
     description,
-    // Index all Sorotan angle pages (10-angle editorial deep-dives) so Google
-    // can discover and rank each perspective alongside its main article.
+    // Standalone Sorotan pages are intentionally noindexed (follow kept so
+    // links funnel authority back to /berita/[slug]). All Sorotan angles are
+    // embedded directly inside the main article page so Google consolidates
+    // ranking signals instead of flagging thousands of scaled AI pages.
     robots: {
-      index: true,
+      index: false,
       follow: true,
-      googleBot: { index: true, follow: true, "max-image-preview": "large" },
+      googleBot: { index: false, follow: true },
     },
     openGraph: {
       title,

@@ -139,8 +139,32 @@ ${context}`;
   }
 }
 
+export const TARGET_SOROTAN_ANGLES = 3;
+
 /**
- * Generate all missing sorotan (up to 3) for an article.
+ * Pick 3 contextually relevant Sorotan angles based on the article's category
+ * instead of forcing all 10 angles on every story (prevents filler HUKUM /
+ * EKONOMI angles on sports or automotive articles and cuts AI cost by ~70%).
+ */
+export function selectRelevantAngles(
+  categorySlug?: string | null,
+  categoryName?: string | null,
+): SorotanAngle[] {
+  const key = `${categorySlug || ""} ${categoryName || ""}`.toLowerCase();
+  if (/hukum|kriminal|peradilan|polisi|korupsi|regulasi/.test(key)) {
+    return ["KRONOLOGI", "HUKUM", "FAQ"];
+  }
+  if (/bisnis|ekonomi|keuangan|pasar|investasi|umkm|industri|saham/.test(key)) {
+    return ["EKONOMI", "DAMPAK", "FAQ"];
+  }
+  if (/pemerintah|politik|nasional|daerah|bandung|jabar|jawa-barat|kebijakan|publik/.test(key)) {
+    return ["KRONOLOGI", "DAMPAK", "FAQ"];
+  }
+  return ["ANALISIS", "DAMPAK", "FAQ"];
+}
+
+/**
+ * Generate missing relevant sorotan (up to 3 angles tailored to category).
  * Angles that already exist are skipped.
  */
 export async function generateSorotan(
@@ -154,6 +178,7 @@ export async function generateSorotan(
       title: true,
       content: true,
       excerpt: true,
+      category: { select: { slug: true, name: true } },
       sorotan: { select: { angle: true } },
     },
   });
@@ -168,8 +193,12 @@ export async function generateSorotan(
     };
   }
 
+  const targetAngles = selectRelevantAngles(
+    article.category?.slug,
+    article.category?.name,
+  );
   const existingAngles = new Set(article.sorotan.map((s) => s.angle));
-  const missingAngles = ANGLES.filter((a) => !existingAngles.has(a));
+  const missingAngles = targetAngles.filter((a) => !existingAngles.has(a));
 
   const result: GenerateSorotanResult = {
     articleId,
@@ -201,12 +230,12 @@ export async function generateSorotan(
 
 /**
  * Wrapper for use in publish chains: fire `generateSorotan` only if the article
- * doesn't yet have all 3 angles. Errors are swallowed — never block caller.
+ * doesn't yet have at least 3 relevant angles. Errors are swallowed — never block caller.
  */
 export async function generateSorotanIfMissing(articleId: string): Promise<void> {
   try {
     const count = await prisma.sorotan.count({ where: { articleId } });
-    if (count >= ANGLES.length) return;
+    if (count >= TARGET_SOROTAN_ANGLES) return;
     await generateSorotan(articleId);
   } catch {
     // swallow — non-blocking SEO enrichment

@@ -34,7 +34,8 @@ export async function generateMetadata({
     title,
     description:
       "Sorotan — sudut pandang kronologi, analisis, dampak, dan latar belakang atas berita pilihan Kartawarta (bisnis, ekonomi, pemerintahan, hukum, olahraga, dan topik lainnya).",
-    robots: { index: true, follow: true },
+    // Noindex Sorotan listing hub so Google focuses crawl budget on main articles.
+    robots: { index: false, follow: true },
     openGraph: {
       title: `${title} - Kartawarta`,
       description:
