@@ -505,79 +505,172 @@ async function selectClips({ deepgramJson, segments }, job) {
   return data.data.clips || [];
 }
 
-/** Build crisp Kartawarta 9:16 transparent PNG overlay for NEWS_FRAME or FULL_VERTICAL. */
+/** Build crisp Kartawarta 9:16 broadcast-grade transparent PNG overlay for NEWS_FRAME or FULL_VERTICAL. */
 async function buildClipOverlayPng(outPath, { headline, category, sourceCredit, frameStyle }) {
-  const cat = (category || "BERITA VIDEO").toUpperCase().slice(0, 24);
-  const badgeW = Math.max(150, cat.length * 15 + 56);
-  const credit = (sourceCredit || "Sumber Video").slice(0, 44);
-  const creditW = Math.max(210, Math.min(CONTENT_W, credit.length * 13 + 120));
+  const cat = (category || "BERITA VIDEO").toUpperCase().slice(0, 22);
+  const badgeW = Math.max(170, cat.length * 14 + 62);
+  const credit = (sourceCredit || "Kartawarta").slice(0, 42);
+  const dateLabel = new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Jakarta",
+  })
+    .format(new Date())
+    .toUpperCase();
+  const dateW = Math.max(180, dateLabel.length * 12 + 44);
 
   let svg;
   if (frameStyle === "FULL_VERTICAL") {
+    const shortHead = wrapText(headline || "Cuplikan Berita Terkini", 44, 1)[0] || "";
     svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
     <linearGradient id="topScrim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#001530" stop-opacity="0.72" />
-      <stop offset="100%" stop-color="#001530" stop-opacity="0" />
+      <stop offset="0%" stop-color="#000d21" stop-opacity="0.82" />
+      <stop offset="100%" stop-color="#000d21" stop-opacity="0" />
     </linearGradient>
     <linearGradient id="botScrim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#001530" stop-opacity="0" />
-      <stop offset="100%" stop-color="#001530" stop-opacity="0.82" />
+      <stop offset="0%" stop-color="#000d21" stop-opacity="0" />
+      <stop offset="55%" stop-color="#000d21" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#000a1a" stop-opacity="0.94" />
+    </linearGradient>
+    <linearGradient id="topBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#e11d48" />
+      <stop offset="65%" stop-color="#b7102a" />
+      <stop offset="100%" stop-color="#facc15" />
     </linearGradient>
   </defs>
+
   <rect x="0" y="0" width="${W}" height="280" fill="url(#topScrim)" />
-  <rect x="0" y="1400" width="${W}" height="520" fill="url(#botScrim)" />
+  <rect x="0" y="1200" width="${W}" height="720" fill="url(#botScrim)" />
+  <rect x="0" y="0" width="${W}" height="10" fill="url(#topBar)" />
 
-  <rect x="${PAD_X}" y="96" rx="8" ry="8" width="276" height="48" fill="#001530" fill-opacity="0.78" />
-  <rect x="${PAD_X + 14}" y="108" width="6" height="24" fill="#e11d48" />
-  <text x="${PAD_X + 32}" y="129" font-family="'Newsreader','Georgia',serif" font-size="25" font-weight="800" fill="#ffffff" letter-spacing="1.5">KARTAWARTA</text>
+  <!-- Subtle broadcast outer viewfinder brackets -->
+  <path d="M36 106 L36 66 L76 66 M1004 66 L1044 66 L1044 106 M36 1614 L36 1654 L76 1654 M1004 1654 L1044 1654 L1044 1614" fill="none" stroke="#ffffff" stroke-opacity="0.38" stroke-width="3" />
 
-  <rect x="${PAD_X}" y="1502" rx="18" ry="18" width="${creditW}" height="38" fill="#000a1a" fill-opacity="0.75" />
-  <text x="${PAD_X + 18}" y="1528" font-family="'Work Sans','Helvetica',sans-serif" font-size="19" font-weight="600" fill="#e2e8f0">Sumber: ${escapeXml(credit)}</text>
+  <!-- Header row: brand left + category pill right -->
+  <rect x="52" y="84" rx="10" ry="10" width="286" height="52" fill="#001530" fill-opacity="0.88" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5" />
+  <rect x="68" y="97" width="6" height="26" rx="2" fill="#e11d48" />
+  <text x="86" y="119" font-family="'Inter','DejaVu Sans',sans-serif" font-size="25" font-weight="800" fill="#ffffff" letter-spacing="1.8">KARTAWARTA</text>
 
-  <rect x="${PAD_X}" y="1560" width="6" height="32" fill="#e11d48" />
-  <text x="${PAD_X + 18}" y="1586" font-family="'Work Sans','Helvetica',sans-serif" font-size="22" font-weight="700" fill="#f8fafc">kartawarta.com</text>
+  <rect x="${W - 52 - badgeW}" y="86" rx="24" ry="24" width="${badgeW}" height="48" fill="#b7102a" fill-opacity="0.94" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.5" />
+  <circle cx="${W - 52 - badgeW + 22}" cy="110" r="5" fill="#facc15" />
+  <text x="${W - 52 - badgeW + 38}" y="117" font-family="'Inter','DejaVu Sans',sans-serif" font-size="18" font-weight="800" fill="#ffffff" letter-spacing="1.4">${escapeXml(cat)}</text>
+
+  <!-- Dedicated lower caption + info glass panel -->
+  <rect x="44" y="1282" rx="22" ry="22" width="${W - 88}" height="346" fill="#001530" fill-opacity="0.62" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5" />
+  <rect x="44" y="1306" width="8" height="298" rx="4" fill="#e11d48" />
+
+  <!-- Small label for moving subtitle area (captions render at y~1300..1470) -->
+  <rect x="462" y="1266" rx="14" ry="14" width="156" height="30" fill="#001530" fill-opacity="0.92" stroke="#facc15" stroke-opacity="0.65" stroke-width="1.5" />
+  <text x="540" y="1287" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="14" font-weight="800" fill="#facc15" letter-spacing="1.6">SUBTITLE</text>
+
+  <!-- Info divider & metadata strip -->
+  <line x1="72" y1="1494" x2="${W - 72}" y2="1494" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5" />
+  <text x="76" y="1534" font-family="'Inter','DejaVu Sans',sans-serif" font-size="22" font-weight="700" fill="#ffffff">${escapeXml(shortHead)}</text>
+
+  <text x="76" y="1584" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="700" fill="#facc15">SUMBER:</text>
+  <text x="174" y="1584" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="600" fill="#e2e8f0">${escapeXml(credit)}</text>
+  <text x="${W - 76}" y="1584" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff">kartawarta.com</text>
 </svg>`;
   } else {
     const headlineLines = wrapText(headline || "Cuplikan Berita Terkini", 30, 3);
+    const lineCount = Math.max(1, headlineLines.length);
+    const headFontSize = lineCount >= 3 ? 42 : 48;
+    const headLineH = lineCount >= 3 ? 52 : 58;
+    const headlineY = lineCount >= 3 ? 286 : lineCount === 2 ? 304 : 330;
     const headlineTspans = headlineLines
-      .map((line, i) => `<tspan x="${PAD_X}" dy="${i === 0 ? 0 : 54}">${escapeXml(line)}</tspan>`)
+      .map((line, i) => `<tspan x="84" dy="${i === 0 ? 0 : headLineH}">${escapeXml(line)}</tspan>`)
       .join("");
-    const headlineY = headlineLines.length <= 2 ? 320 : 280;
 
     svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  <!-- Top brand pill -->
-  <rect x="${PAD_X}" y="96" rx="8" ry="8" width="278" height="48" fill="#001530" fill-opacity="0.82" />
-  <rect x="${PAD_X + 14}" y="108" width="6" height="24" fill="#e11d48" />
-  <text x="${PAD_X + 32}" y="129" font-family="'Newsreader','Georgia',serif" font-size="25" font-weight="800" fill="#ffffff" letter-spacing="1.5">KARTAWARTA</text>
+  <defs>
+    <linearGradient id="topPanelGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#000f24" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#001b3d" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="botPanelGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#001b3d" stop-opacity="0.76" />
+      <stop offset="65%" stop-color="#000f24" stop-opacity="0.90" />
+      <stop offset="100%" stop-color="#000814" stop-opacity="0.97" />
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#e11d48" />
+      <stop offset="68%" stop-color="#b7102a" />
+      <stop offset="100%" stop-color="#facc15" />
+    </linearGradient>
+    <pattern id="subtleGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1" />
+    </pattern>
+  </defs>
 
-  <!-- Category kicker -->
-  <rect x="${PAD_X}" y="${headlineY - 76}" rx="7" ry="7" width="${badgeW}" height="42" fill="#b7102a" />
-  <circle cx="${PAD_X + 20}" cy="${headlineY - 55}" r="5" fill="#ffffff" />
-  <text x="${PAD_X + 36}" y="${headlineY - 47}" font-family="'Work Sans','Helvetica',sans-serif" font-size="19" font-weight="700" fill="#ffffff" letter-spacing="1.8">${escapeXml(cat)}</text>
+  <!-- Structured dark-navy broadcast chrome above & below the 16:9 video window (y=520..1128) -->
+  <rect x="0" y="0" width="${W}" height="514" fill="url(#topPanelGrad)" />
+  <rect x="0" y="0" width="${W}" height="514" fill="url(#subtleGrid)" />
+  <rect x="0" y="1134" width="${W}" height="786" fill="url(#botPanelGrad)" />
+  <rect x="0" y="1134" width="${W}" height="786" fill="url(#subtleGrid)" />
 
-  <!-- Bold news headline above the video window -->
-  <text font-family="'Newsreader','Georgia',serif" font-size="45" font-weight="800" fill="#ffffff" letter-spacing="-0.4">
-    <tspan x="${PAD_X}" y="${headlineY}">${headlineTspans}</tspan>
+  <!-- Top crimson-to-gold accent bar -->
+  <rect x="0" y="0" width="${W}" height="10" fill="url(#accentGrad)" />
+
+  <!-- ZONE 1: Brand header bar (y=56..118) -->
+  <rect x="48" y="58" rx="10" ry="10" width="292" height="54" fill="#000a1a" fill-opacity="0.88" stroke="#e11d48" stroke-opacity="0.55" stroke-width="1.5" />
+  <rect x="64" y="72" width="6" height="26" rx="2" fill="#e11d48" />
+  <text x="82" y="94" font-family="'Inter','DejaVu Sans',sans-serif" font-size="26" font-weight="800" fill="#ffffff" letter-spacing="1.8">KARTAWARTA</text>
+
+  <rect x="${W - 48 - dateW}" y="62" rx="22" ry="22" width="${dateW}" height="46" fill="#001530" fill-opacity="0.85" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5" />
+  <text x="${W - 48 - dateW / 2}" y="91" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="17" font-weight="700" fill="#cbd5e1" letter-spacing="1.1">${escapeXml(dateLabel)}</text>
+
+  <!-- ZONE 2: Dedicated Headline Panel (y=142..490) -->
+  <rect x="48" y="142" rx="22" ry="22" width="${W - 96}" height="346" fill="#001530" fill-opacity="0.88" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5" />
+  <rect x="48" y="166" width="10" height="298" rx="5" fill="#e11d48" />
+
+  <!-- Category kicker badge -->
+  <rect x="84" y="170" rx="8" ry="8" width="${badgeW}" height="44" fill="#b7102a" />
+  <circle cx="106" cy="192" r="5" fill="#facc15" />
+  <text x="122" y="199" font-family="'Inter','DejaVu Sans',sans-serif" font-size="18" font-weight="800" fill="#ffffff" letter-spacing="1.5">${escapeXml(cat)}</text>
+
+  <!-- Bold news headline -->
+  <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="${headFontSize}" font-weight="800" fill="#ffffff" letter-spacing="-0.4">
+    <tspan x="84" y="${headlineY}">${headlineTspans}</tspan>
   </text>
 
-  <!-- Subtle frame borders around center 16:9 video window (y=520..1240 max) -->
-  <rect x="0" y="516" width="${W}" height="4" fill="#e11d48" />
-  <rect x="0" y="1128" width="${W}" height="4" fill="#e11d48" fill-opacity="0.85" />
+  <!-- Subtle bottom accent inside headline card -->
+  <rect x="84" y="438" width="90" height="5" rx="2.5" fill="#facc15" />
+  <text x="190" y="447" font-family="'Inter','DejaVu Sans',sans-serif" font-size="16" font-weight="700" fill="#94a3b8" letter-spacing="1.5">SOROTAN UTAMA • KARTAWARTA.COM</text>
 
-  <!-- Source credit pill & safe-zone footer (well above TikTok caption UI) -->
-  <rect x="${PAD_X}" y="1174" rx="18" ry="18" width="${creditW}" height="42" fill="#001530" fill-opacity="0.85" />
-  <text x="${PAD_X + 20}" y="1202" font-family="'Work Sans','Helvetica',sans-serif" font-size="20" font-weight="600" fill="#facc15">Sumber: ${escapeXml(credit)}</text>
+  <!-- ZONE 3: Framed 16:9 Video Viewport (y=520..1128) -->
+  <rect x="0" y="512" width="${W}" height="8" fill="url(#accentGrad)" />
+  <rect x="0" y="1128" width="${W}" height="8" fill="url(#accentGrad)" />
+  <!-- Crisp corner viewfinder brackets inside the video frame -->
+  <path d="M26 574 L26 538 L62 538 M1018 538 L1054 538 L1054 574 M26 1074 L26 1110 L62 1110 M1018 1110 L1054 1110 L1054 1074" fill="none" stroke="#ffffff" stroke-opacity="0.72" stroke-width="4" />
+  <!-- Video live-tag badge top-right inside viewport -->
+  <rect x="${W - 166}" y="538" rx="16" ry="16" width="128" height="34" fill="#000a1a" fill-opacity="0.78" stroke="#e11d48" stroke-opacity="0.8" stroke-width="1.5" />
+  <circle cx="${W - 144}" cy="555" r="5" fill="#e11d48" />
+  <text x="${W - 130}" y="561" font-family="'Inter','DejaVu Sans',sans-serif" font-size="15" font-weight="800" fill="#f8fafc" letter-spacing="1.5">VIDEO</text>
 
-  <text x="${PAD_X}" y="1272" font-family="'Work Sans','Helvetica',sans-serif" font-size="23" font-weight="500" fill="#cbd5e1">Selengkapnya &amp; berita terbaru lainnya</text>
-  <rect x="${PAD_X}" y="1302" width="100" height="5" rx="2.5" fill="#e11d48" />
+  <!-- ZONE 4: Source Credit Bar (y=1154..1212) -->
+  <rect x="48" y="1154" rx="14" ry="14" width="${W - 96}" height="58" fill="#001530" fill-opacity="0.90" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5" />
+  <rect x="48" y="1166" width="6" height="34" rx="3" fill="#facc15" />
+  <text x="72" y="1190" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#facc15" letter-spacing="0.8">SUMBER:</text>
+  <text x="172" y="1190" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="600" fill="#f1f5f9">${escapeXml(credit)}</text>
+  <text x="${W - 72}" y="1190" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="18" font-weight="700" fill="#94a3b8">kartawarta.com</text>
 
-  <rect x="0" y="1556" width="${W}" height="74" fill="#000a1a" fill-opacity="0.72" />
-  <rect x="${PAD_X}" y="1576" width="6" height="34" fill="#e11d48" />
-  <text x="${PAD_X + 20}" y="1602" font-family="'Newsreader','Georgia',serif" font-size="30" font-weight="800" fill="#ffffff" letter-spacing="1.2">KARTAWARTA</text>
-  <text x="${PAD_X + CONTENT_W}" y="1601" text-anchor="end" font-family="'Work Sans','Helvetica',sans-serif" font-size="20" font-weight="500" fill="#cbd5e1">kartawarta.com</text>
+  <!-- ZONE 5: Dedicated Animated Subtitle Stage (y=1246..1536) -->
+  <rect x="48" y="1248" rx="22" ry="22" width="${W - 96}" height="288" fill="#000f24" fill-opacity="0.72" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5" />
+  <rect x="462" y="1232" rx="14" ry="14" width="156" height="30" fill="#001530" fill-opacity="0.96" stroke="#facc15" stroke-opacity="0.7" stroke-width="1.5" />
+  <text x="540" y="1253" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="14" font-weight="800" fill="#facc15" letter-spacing="1.6">SUBTITLE</text>
+
+  <!-- ZONE 6: Broadcast Lower-Third Brand Footer (y=1568..1662, above TikTok UI) -->
+  <rect x="0" y="1568" width="${W}" height="94" fill="#000a1a" fill-opacity="0.92" />
+  <rect x="0" y="1568" width="${W}" height="4" fill="url(#accentGrad)" />
+  <rect x="48" y="1592" width="7" height="44" rx="2" fill="#e11d48" />
+  <text x="70" y="1615" font-family="'Inter','DejaVu Sans',sans-serif" font-size="28" font-weight="800" fill="#ffffff" letter-spacing="1.8">KARTAWARTA</text>
+  <text x="70" y="1638" font-family="'Inter','DejaVu Sans',sans-serif" font-size="15" font-weight="600" fill="#94a3b8" letter-spacing="1.4">MEDIA BERITA DIGITAL</text>
+  <text x="${W - 48}" y="1612" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="22" font-weight="800" fill="#facc15">kartawarta.com</text>
+  <text x="${W - 48}" y="1637" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="15" font-weight="600" fill="#cbd5e1">Follow @kartawarta</text>
 </svg>`;
   }
 
@@ -815,32 +908,43 @@ async function buildVoCardPng(
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
     <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#001530" stop-opacity="0.88" />
+      <stop offset="0%" stop-color="#000f24" stop-opacity="0.90" />
       <stop offset="50%" stop-color="#071e3f" stop-opacity="0.78" />
-      <stop offset="100%" stop-color="#000a1a" stop-opacity="0.94" />
+      <stop offset="100%" stop-color="#000814" stop-opacity="0.96" />
     </linearGradient>
     <linearGradient id="barGrad" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0%" stop-color="#e11d48" />
-      <stop offset="100%" stop-color="#b7102a" />
+      <stop offset="68%" stop-color="#b7102a" />
+      <stop offset="100%" stop-color="#facc15" />
     </linearGradient>
+    <pattern id="voGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1" />
+    </pattern>
   </defs>
   <rect width="${W}" height="${H}" fill="url(#bgGrad)" />
+  <rect width="${W}" height="${H}" fill="url(#voGrid)" />
 
-  <!-- Top broadcast bar -->
-  <rect x="0" y="0" width="${W}" height="12" fill="url(#barGrad)" />
-  <rect x="380" y="108" rx="10" ry="10" width="320" height="58" fill="#000a1a" fill-opacity="0.82" stroke="#e11d48" stroke-opacity="0.6" stroke-width="2" />
-  <rect x="400" y="124" width="6" height="26" fill="#e11d48" />
-  <text x="550" y="147" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="28" font-weight="800" fill="#ffffff" letter-spacing="2.5">KARTAWARTA</text>
+  <!-- Top broadcast accent bar -->
+  <rect x="0" y="0" width="${W}" height="10" fill="url(#barGrad)" />
+
+  <!-- Header row matching NEWS_FRAME -->
+  <rect x="48" y="58" rx="10" ry="10" width="292" height="54" fill="#000a1a" fill-opacity="0.88" stroke="#e11d48" stroke-opacity="0.55" stroke-width="1.5" />
+  <rect x="64" y="72" width="6" height="26" rx="2" fill="#e11d48" />
+  <text x="82" y="94" font-family="'Inter','DejaVu Sans',sans-serif" font-size="26" font-weight="800" fill="#ffffff" letter-spacing="1.8">KARTAWARTA</text>
+
+  <rect x="${W - 238}" y="62" rx="22" ry="22" width="190" height="46" fill="${isIntro ? "#b7102a" : "#001530"}" fill-opacity="0.92" stroke="${isIntro ? "#facc15" : "#e11d48"}" stroke-opacity="0.7" stroke-width="1.5" />
+  <text x="${W - 143}" y="91" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="17" font-weight="800" fill="#ffffff" letter-spacing="1.6">${isIntro ? "PEMBUKAAN" : "PENUTUP"}</text>
 
   ${
     hasThumb
-      ? `<rect x="${TX - 4}" y="${TY - 4}" rx="28" ry="28" width="${TW + 8}" height="${TH + 8}" fill="#000a1a" fill-opacity="0.55" />`
+      ? `<rect x="${TX - 5}" y="${TY - 5}" rx="28" ry="28" width="${TW + 10}" height="${TH + 10}" fill="#000a1a" fill-opacity="0.6" />`
       : ""
   }
 
-  <!-- Center framed news card -->
-  <rect x="70" y="${cardY}" rx="28" ry="28" width="940" height="${cardH}" fill="#001530" fill-opacity="0.78" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2" />
-  <rect x="${Math.round((W - badgeW) / 2)}" y="${badgeY}" rx="24" ry="24" width="${badgeW}" height="46" fill="#b7102a" />
+  <!-- Center framed news card with crimson left accent -->
+  <rect x="48" y="${cardY}" rx="22" ry="22" width="${W - 96}" height="${cardH}" fill="#001530" fill-opacity="0.86" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5" />
+  <rect x="48" y="${cardY + 24}" width="10" height="${cardH - 48}" rx="5" fill="#e11d48" />
+  <rect x="${Math.round((W - badgeW) / 2)}" y="${badgeY}" rx="23" ry="23" width="${badgeW}" height="46" fill="#b7102a" />
   <text x="540" y="${badgeY + 31}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff" letter-spacing="2">${escapeXml(badgeLabel)}</text>
 
   <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="${hasThumb ? 48 : 56}" font-weight="800" fill="#ffffff">
@@ -857,9 +961,19 @@ async function buildVoCardPng(
          <text x="540" y="${metaY2}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="21" font-weight="500" fill="#cbd5e1">Follow @kartawarta • Tulis pendapat di komentar</text>`
   }
 
-  <!-- Bottom safe footer -->
-  <rect x="0" y="1770" width="${W}" height="150" fill="#000a1a" fill-opacity="0.65" />
-  <text x="540" y="1828" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="21" font-weight="600" fill="#94a3b8" letter-spacing="1.5">MEDIA BERITA DIGITAL • BANDUNG &amp; INDONESIA</text>
+  <!-- Dedicated animated VO subtitle stage matching NEWS_FRAME -->
+  <rect x="48" y="1268" rx="22" ry="22" width="${W - 96}" height="268" fill="#000f24" fill-opacity="0.72" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5" />
+  <rect x="462" y="1252" rx="14" ry="14" width="156" height="30" fill="#001530" fill-opacity="0.96" stroke="#facc15" stroke-opacity="0.7" stroke-width="1.5" />
+  <text x="540" y="1273" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="14" font-weight="800" fill="#facc15" letter-spacing="1.6">NARASI</text>
+
+  <!-- Broadcast Lower-Third Brand Footer (matches NEWS_FRAME, above TikTok UI) -->
+  <rect x="0" y="1568" width="${W}" height="94" fill="#000a1a" fill-opacity="0.92" />
+  <rect x="0" y="1568" width="${W}" height="4" fill="url(#barGrad)" />
+  <rect x="48" y="1592" width="7" height="44" rx="2" fill="#e11d48" />
+  <text x="70" y="1615" font-family="'Inter','DejaVu Sans',sans-serif" font-size="28" font-weight="800" fill="#ffffff" letter-spacing="1.8">KARTAWARTA</text>
+  <text x="70" y="1638" font-family="'Inter','DejaVu Sans',sans-serif" font-size="15" font-weight="600" fill="#94a3b8" letter-spacing="1.4">MEDIA BERITA DIGITAL</text>
+  <text x="${W - 48}" y="1612" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="22" font-weight="800" fill="#facc15">kartawarta.com</text>
+  <text x="${W - 48}" y="1637" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="15" font-weight="600" fill="#cbd5e1">Follow @kartawarta</text>
 </svg>`;
 
   const composites = [{ input: Buffer.from(svgBase) }];
@@ -1003,11 +1117,11 @@ async function buildAnimatedAssSubtitles({ words, clipStartSec, clipEndSec, outP
   }
   if (cur.length > 0) chunks.push(cur);
 
-  // Position cleanly in safe zone (never covering video window or TikTok UI)
-  // NEWS_FRAME: video bottom border at y=1132, divider at y=1307, footer at y=1556 -> MarginV=405 puts captions right at y~1440..1515
-  // FULL_VERTICAL: source pill at y=1502 -> MarginV=470 puts captions cleanly above it
-  // VO_CARD: center card ends at y=1242, footer at y=1770 -> MarginV=420 puts captions cleanly below card
-  const marginV = frameStyle === "VO_CARD" ? 420 : frameStyle === "FULL_VERTICAL" ? 470 : 405;
+  // Position cleanly inside each frame's dedicated subtitle panel (never covering video or TikTok UI)
+  // NEWS_FRAME: subtitle box y=1248..1536 -> MarginV=445 puts 1-2 lines centered cleanly inside box
+  // FULL_VERTICAL: glass card subtitle area y=1282..1494 -> MarginV=470 sits cleanly above divider
+  // VO_CARD: narration box y=1268..1536 -> MarginV=445 puts 1-2 lines centered cleanly inside box
+  const marginV = frameStyle === "FULL_VERTICAL" ? 470 : 445;
   const header = [
     "[Script Info]",
     "ScriptType: v4.00+",
