@@ -358,8 +358,9 @@ function YoutubeImportModal({
   const [sourceTab, setSourceTab] = useState<"UPLOAD" | "URL">("UPLOAD");
   const [url, setUrl] = useState("");
   const [uploadedFiles, setUploadedFiles] = useState<
-    Array<{ url: string; name: string; kind: "VIDEO" | "IMAGE"; sizeMb: number }>
+    Array<{ url: string; name: string; kind: "VIDEO" | "IMAGE"; sizeMb: number; selected: boolean }>
   >([]);
+  const [uploadProgressText, setUploadProgressText] = useState("");
   const [photoDurationSec, setPhotoDurationSec] = useState(4);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [mode, setMode] = useState<"DIRECT" | "INHOUSE">("DIRECT");
@@ -451,25 +452,28 @@ function YoutubeImportModal({
     return "Link Video Web";
   })();
 
+  const selectedFiles = uploadedFiles.filter((f) => f.selected);
   const isMontageUpload =
     sourceTab === "UPLOAD" &&
-    (uploadedFiles.length > 1 ||
-      (uploadedFiles.length === 1 && uploadedFiles[0].kind === "IMAGE"));
+    (selectedFiles.length > 1 ||
+      (selectedFiles.length === 1 && selectedFiles[0].kind === "IMAGE"));
   const hasPhotoUpload =
-    sourceTab === "UPLOAD" && uploadedFiles.some((f) => f.kind === "IMAGE");
+    sourceTab === "UPLOAD" && selectedFiles.some((f) => f.kind === "IMAGE");
 
   const handleFilesUpload = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     setError("");
     const incoming = Array.from(fileList);
-    if (uploadedFiles.length + incoming.length > 15) {
-      setError("Maksimal 15 foto/video per sekali proses.");
+    if (uploadedFiles.length + incoming.length > 50) {
+      setError("Maksimal 50 foto/video per batch upload.");
       return;
     }
     setUploadingFile(true);
     try {
-      const added: Array<{ url: string; name: string; kind: "VIDEO" | "IMAGE"; sizeMb: number }> = [];
-      for (const file of incoming) {
+      const added: Array<{ url: string; name: string; kind: "VIDEO" | "IMAGE"; sizeMb: number; selected: boolean }> = [];
+      for (let i = 0; i < incoming.length; i++) {
+        const file = incoming[i];
+        setUploadProgressText(`Mengunggah ${i + 1} / ${incoming.length}: ${file.name}`);
         const isImg = /^image\//i.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name);
         if (isImg && file.size > 8 * 1024 * 1024) {
           throw new Error(`Foto "${file.name}" melebihi batas 8MB.`);
@@ -488,6 +492,7 @@ function YoutubeImportModal({
           name: file.name,
           kind: j.data.kind === "IMAGE" || isImg ? "IMAGE" : "VIDEO",
           sizeMb: Math.round((file.size / (1024 * 1024)) * 10) / 10,
+          selected: true,
         });
       }
       setUploadedFiles((prev) => [...prev, ...added]);
@@ -499,7 +504,18 @@ function YoutubeImportModal({
       setError(e instanceof Error ? e.message : "Gagal upload file media");
     } finally {
       setUploadingFile(false);
+      setUploadProgressText("");
     }
+  };
+
+  const toggleSelected = (idx: number) => {
+    setUploadedFiles((prev) =>
+      prev.map((item, i) => (i === idx ? { ...item, selected: !item.selected } : item)),
+    );
+  };
+
+  const setAllSelected = (val: boolean) => {
+    setUploadedFiles((prev) => prev.map((item) => ({ ...item, selected: val })));
   };
 
   const moveUploaded = (idx: number, dir: -1 | 1) => {
@@ -524,14 +540,14 @@ function YoutubeImportModal({
     try {
       const firstVideo =
         sourceTab === "UPLOAD"
-          ? uploadedFiles.find((f) => f.kind === "VIDEO")?.url
+          ? selectedFiles.find((f) => f.kind === "VIDEO")?.url
           : undefined;
       const res = await fetch("/api/tiktok/clip-ai-draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           brief: aiBrief.trim() || headline.trim() || undefined,
-          fileNames: uploadedFiles.map((f) => f.name),
+          fileNames: selectedFiles.map((f) => f.name),
           sourceUrl: sourceTab === "URL" ? url.trim() || undefined : undefined,
           localVideoUrl: firstVideo,
           categoryHint: categoryLabel.trim() || undefined,
@@ -557,8 +573,8 @@ function YoutubeImportModal({
   };
 
   const submit = async () => {
-    if (sourceTab === "UPLOAD" && uploadedFiles.length === 0) {
-      setError("Pilih & unggah minimal 1 foto atau video terlebih dahulu.");
+    if (sourceTab === "UPLOAD" && selectedFiles.length === 0) {
+      setError("Centang minimal 1 foto atau video yang ingin diklip/digabung.");
       return;
     }
     if (sourceTab === "URL" && !url.trim()) {
@@ -581,7 +597,7 @@ function YoutubeImportModal({
         rightsBasis: rightsBasis.trim() || null,
       };
       if (sourceTab === "UPLOAD") {
-        payload.localFiles = uploadedFiles.map((f) => ({ url: f.url, kind: f.kind }));
+        payload.localFiles = selectedFiles.map((f) => ({ url: f.url, kind: f.kind }));
         if (hasPhotoUpload) payload.photoDurationSec = photoDurationSec;
       } else {
         payload.url = url.trim();
@@ -691,7 +707,7 @@ function YoutubeImportModal({
               {sourceTab === "UPLOAD" ? (
                 <div className="space-y-2.5">
                   <label className="mb-1 block text-xs font-semibold text-txt-secondary">
-                    Upload Foto &amp;/atau Video (bisa lebih dari 1, maks 15 file — Video ≤100MB, Foto ≤8MB)
+                    Upload Foto &amp;/atau Video (maks 50 file — centang yang perlu diklip, Video ≤100MB, Foto ≤8MB)
                   </label>
                   <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-stone-300 bg-stone-50/70 px-4 py-4 text-center transition hover:border-primary/50 hover:bg-primary/5">
                     <input
@@ -707,72 +723,100 @@ function YoutubeImportModal({
                     />
                     {uploadingFile ? (
                       <div className="flex items-center gap-2 text-xs font-semibold text-primary">
-                        <Loader2 size={16} className="animate-spin" /> Mengunggah media ke server…
+                        <Loader2 size={16} className="animate-spin" /> {uploadProgressText || "Mengunggah media ke server…"}
                       </div>
                     ) : (
                       <div className="space-y-1">
                         <Upload size={18} className="mx-auto text-txt-muted" />
                         <p className="text-xs font-semibold text-txt-primary">
-                          {uploadedFiles.length > 0 ? "Tambah foto / video lagi" : "Klik untuk pilih foto &/atau video"}
+                          {uploadedFiles.length > 0 ? `Tambah foto / video lagi (${uploadedFiles.length}/50)` : "Klik untuk pilih foto &/atau video (maks 50)"}
                         </p>
                         <p className="text-[10px] text-txt-muted">
-                          1 video → AI Auto-Clip ~1 mnt • Lebih dari 1 file / foto → gabung jadi video montage 9:16
+                          Centang 1 video → AI Auto-Clip ~1 mnt • Centang &gt;1 file / foto → Montage 9:16
                         </p>
                       </div>
                     )}
                   </label>
 
                   {uploadedFiles.length > 0 && (
-                    <ul className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-stone-200 bg-[#faf9f6] p-2">
-                      {uploadedFiles.map((f, idx) => (
-                        <li
-                          key={`${f.url}-${idx}`}
-                          className="flex items-center justify-between gap-2 rounded bg-white px-2.5 py-1.5 text-[11px] border border-stone-200/70"
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span
-                              className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
-                                f.kind === "IMAGE"
-                                  ? "bg-blue-100 text-blue-800"
-                                  : "bg-red-100 text-red-800"
-                              }`}
-                            >
-                              {f.kind === "IMAGE" ? "Foto" : "Video"}
-                            </span>
-                            <span className="truncate font-medium text-txt-primary">{f.name}</span>
-                            <span className="shrink-0 text-[10px] text-txt-muted">{f.sizeMb} MB</span>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-0.5">
-                            <button
-                              type="button"
-                              onClick={() => moveUploaded(idx, -1)}
-                              disabled={idx === 0}
-                              className="rounded px-1 text-txt-muted hover:bg-stone-100 disabled:opacity-30"
-                              title="Geser naik"
-                            >
-                              ↑
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => moveUploaded(idx, 1)}
-                              disabled={idx === uploadedFiles.length - 1}
-                              className="rounded px-1 text-txt-muted hover:bg-stone-100 disabled:opacity-30"
-                              title="Geser turun"
-                            >
-                              ↓
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => removeUploaded(idx)}
-                              className="rounded px-1 text-red-500 hover:bg-red-50"
-                              title="Hapus"
-                            >
-                              ×
-                            </button>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
+                    <div className="space-y-1.5 rounded-lg border border-stone-200 bg-[#faf9f6] p-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px]">
+                        <span className="font-semibold text-txt-primary">
+                          Dipilih: {selectedFiles.length} / {uploadedFiles.length} file
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button type="button" onClick={() => setAllSelected(true)} className="text-primary hover:underline font-medium">
+                            Pilih semua
+                          </button>
+                          <button type="button" onClick={() => setAllSelected(false)} className="text-txt-muted hover:underline">
+                            Lepas semua
+                          </button>
+                          <button type="button" onClick={() => setUploadedFiles([])} className="text-red-600 hover:underline">
+                            Hapus semua
+                          </button>
+                        </div>
+                      </div>
+                      <ul className="max-h-52 space-y-1 overflow-y-auto">
+                        {uploadedFiles.map((f, idx) => (
+                          <li
+                            key={`${f.url}-${idx}`}
+                            className={`flex items-center justify-between gap-2 rounded px-2.5 py-1.5 text-[11px] border transition ${
+                              f.selected
+                                ? "bg-white border-primary/40"
+                                : "bg-stone-50/70 border-stone-200/60 opacity-65"
+                            }`}
+                          >
+                            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={f.selected}
+                                onChange={() => toggleSelected(idx)}
+                                className="rounded border-stone-300"
+                              />
+                              <span
+                                className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                                  f.kind === "IMAGE"
+                                    ? "bg-blue-100 text-blue-800"
+                                    : "bg-red-100 text-red-800"
+                                }`}
+                              >
+                                {f.kind === "IMAGE" ? "Foto" : "Video"}
+                              </span>
+                              <span className="truncate font-medium text-txt-primary">{f.name}</span>
+                              <span className="shrink-0 text-[10px] text-txt-muted">{f.sizeMb} MB</span>
+                            </label>
+                            <div className="flex shrink-0 items-center gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => moveUploaded(idx, -1)}
+                                disabled={idx === 0}
+                                className="rounded px-1 text-txt-muted hover:bg-stone-100 disabled:opacity-30"
+                                title="Geser naik"
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => moveUploaded(idx, 1)}
+                                disabled={idx === uploadedFiles.length - 1}
+                                className="rounded px-1 text-txt-muted hover:bg-stone-100 disabled:opacity-30"
+                                title="Geser turun"
+                              >
+                                ↓
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeUploaded(idx)}
+                                className="rounded px-1 text-red-500 hover:bg-red-50"
+                                title="Hapus"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
                 </div>
               ) : (
@@ -798,7 +842,7 @@ function YoutubeImportModal({
               {/* Mode selector (hidden when assembling a multi-file montage) */}
               {isMontageUpload ? (
                 <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-900">
-                  <p className="font-bold">Mode Montage 9:16 ({uploadedFiles.length} file)</p>
+                  <p className="font-bold">Mode Montage 9:16 ({selectedFiles.length} file dipilih)</p>
                   <p className="mt-0.5 text-[11px] text-blue-800">
                     Semua foto &amp; video digabung berurutan (bisa diatur naik/turun ↑↓) menjadi 1 video 9:16 siap preview sebelum publish.
                   </p>
@@ -1130,7 +1174,7 @@ function YoutubeImportModal({
               >
                 {submitting ? <Loader2 size={14} className="animate-spin" /> : <Scissors size={14} />}
                 {isMontageUpload
-                  ? `Gabung ${uploadedFiles.length} Media → Video 9:16`
+                  ? `Gabung ${selectedFiles.length} Media → Video 9:16`
                   : mode === "DIRECT"
                     ? autoSplit
                       ? `Bagi & Buat Klip ~${targetLength}s`

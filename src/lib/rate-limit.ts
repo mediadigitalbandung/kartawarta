@@ -95,7 +95,7 @@ export function pollVoteRateLimit(ip: string): { success: boolean; remaining: nu
 // TikTok media upload rate limit per user — each upload writes a file to disk
 // (up to 100MB), so cap to avoid disk/CPU abuse from a single editor session.
 export function tiktokUploadRateLimit(userId: string): { success: boolean; remaining: number } {
-  return rateLimit(`tiktok-upload:${userId}`, 30, 5 * 60 * 1000); // 30 uploads per 5 min
+  return rateLimit(`tiktok-upload:${userId}`, 80, 5 * 60 * 1000); // 80 uploads per 5 min (supports 50-file batch)
 }
 
 // YouTube auto-clip import per user — each job downloads + transcodes + STT +

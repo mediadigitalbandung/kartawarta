@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
  * POST /api/tiktok/youtube/import
  *
  * Enqueue a video clip or multi-media montage job from:
- *   - `localFiles`: 1–15 directly uploaded photos/videos in `/uploads/tiktok-media/`
+ *   - `localFiles`: 1–50 directly uploaded photos/videos in `/uploads/tiktok-media/`
  *     (recommended — zero YouTube/yt-dlp, supports mixed photo+video 9:16 montage!)
  *   - `localUrl`: single directly uploaded MP4/MOV/WebM/image in `/uploads/tiktok-media/`
  *   - `url`: public video URL supported by yt-dlp (optional fallback)
@@ -35,7 +35,7 @@ const localFileItemSchema = z.object({
 const bodySchema = z.object({
   url: z.string().max(1000).optional(),
   localUrl: z.string().max(300).optional(),
-  localFiles: z.array(localFileItemSchema).min(1).max(15).optional(),
+  localFiles: z.array(localFileItemSchema).min(1).max(50).optional(),
   photoDurationSec: z.number().min(2).max(10).optional(),
   mode: z.enum(["DIRECT", "INHOUSE"]).default("DIRECT"),
   autoSplit: z.boolean().optional(),

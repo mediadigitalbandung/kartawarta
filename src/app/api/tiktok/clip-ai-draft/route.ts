@@ -22,7 +22,7 @@ export const maxDuration = 120;
 
 const bodySchema = z.object({
   brief: z.string().max(1500).optional(),
-  fileNames: z.array(z.string().max(200)).max(15).optional(),
+  fileNames: z.array(z.string().max(200)).max(50).optional(),
   sourceUrl: z.string().max(1000).optional(),
   localVideoUrl: z.string().max(300).optional(),
   categoryHint: z.string().max(60).optional(),
