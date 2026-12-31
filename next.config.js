@@ -131,6 +131,12 @@ const nextConfig = {
         destination: "/berita/:slug",
         statusCode: 301,
       },
+      // Canonical RSS feed alias (/rss.xml -> /feed.xml).
+      {
+        source: "/rss.xml",
+        destination: "/feed.xml",
+        statusCode: 301,
+      },
       // Browser standard (.well-known/change-password) — password managers
       // and Safari point users here when they want to change their pass.
       // Trust signal weighed by Chrome Safe Browsing & Apple ITP.

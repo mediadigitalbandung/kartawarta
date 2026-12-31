@@ -36,12 +36,27 @@ import { slugify } from "@/lib/utils";
 import { renderSorotanPreview } from "@/lib/seo/sorotan-quality";
 import { sourceLabelFromUrl, footerSourceHref } from "@/lib/scraper/source-label";
 import { faqJsonLd, newsArticleJsonLd } from "@/lib/seo/json-ld";
+import {
+  INDEXABLE_TAG_OVERRIDE_SLUGS,
+  MIN_INDEXABLE_TAG_ARTICLES,
+} from "@/lib/seo/constants";
 import ReadTracker from "@/components/personalization/ReadTracker";
+
+const INDEXABLE_TAG_OVERRIDE_SET = new Set(INDEXABLE_TAG_OVERRIDE_SLUGS);
 
 async function getArticle(slug: string) {
   const article = await prisma.article.findUnique({
     where: { slug },
-    include: { author: true, category: true, sources: true, tags: true },
+    include: {
+      author: true,
+      category: true,
+      sources: true,
+      tags: {
+        include: {
+          _count: { select: { articles: { where: { status: "PUBLISHED" } } } },
+        },
+      },
+    },
   });
   return article;
 }
@@ -708,19 +723,31 @@ export default async function ArticlePage({ params: paramsPromise }: { params: P
                 </div>
               )}
 
-              {/* Tags */}
+              {/* Tags — only link indexable tag hubs (>= 5 published articles or override) to avoid wasting crawl budget on 7K+ thin noindex tag pages */}
               {article.tags.length > 0 && (
                 <div className="mt-8 flex flex-wrap items-center gap-2">
                   <span className="text-xs font-semibold uppercase tracking-wider text-txt-secondary">Tags</span>
-                  {article.tags.map((tag) => (
-                    <Link
-                      key={tag.slug}
-                      href={`/tag/${tag.slug}`}
-                      className="text-[11px] font-semibold uppercase tracking-[0.06em] text-primary border border-border-strong rounded-none px-2.5 py-1 hover:bg-primary hover:text-white hover:border-primary transition-colors"
-                    >
-                      #{tag.name}
-                    </Link>
-                  ))}
+                  {article.tags.map((tag) => {
+                    const isIndexableTag =
+                      INDEXABLE_TAG_OVERRIDE_SET.has(tag.slug) ||
+                      tag._count.articles >= MIN_INDEXABLE_TAG_ARTICLES;
+                    return isIndexableTag ? (
+                      <Link
+                        key={tag.slug}
+                        href={`/tag/${tag.slug}`}
+                        className="text-[11px] font-semibold uppercase tracking-[0.06em] text-primary border border-border-strong rounded-none px-2.5 py-1 hover:bg-primary hover:text-white hover:border-primary transition-colors"
+                      >
+                        #{tag.name}
+                      </Link>
+                    ) : (
+                      <span
+                        key={tag.slug}
+                        className="text-[11px] font-semibold uppercase tracking-[0.06em] text-txt-secondary border border-border rounded-none px-2.5 py-1"
+                      >
+                        #{tag.name}
+                      </span>
+                    );
+                  })}
                 </div>
               )}
 
