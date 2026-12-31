@@ -762,22 +762,56 @@ async function synthesizeVoiceOverWav(text, outWavPath, preferredVoice = "kore")
   throw new Error("Gagal membuat voice-over wajib (Intro/Closing). Pastikan OmniRoute TTS aktif.");
 }
 
-async function buildVoCardPng(outPath, { variant, headline, category, sourceCredit, backdropJpgPath }) {
+async function buildRoundedThumbBuffer(srcPath, tw, th, radius = 24) {
+  const mask = Buffer.from(
+    `<svg width="${tw}" height="${th}" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="${tw}" height="${th}" rx="${radius}" ry="${radius}" fill="#fff"/></svg>`,
+  );
+  const img = await sharp(srcPath)
+    .rotate()
+    .resize(tw, th, { fit: "cover", position: "attention" })
+    .ensureAlpha()
+    .toBuffer();
+  return sharp(img)
+    .composite([{ input: mask, blend: "dest-in" }])
+    .png()
+    .toBuffer();
+}
+
+async function buildVoCardPng(
+  outPath,
+  { variant, headline, category, sourceCredit, backdropJpgPath, thumbSourcePath = null, thumbIsPhoto = false },
+) {
   const isIntro = variant === "intro";
   const cat = (category || "BERITA VIDEO").toUpperCase().slice(0, 24);
   const badgeLabel = isIntro ? cat : "SIMAK SELENGKAPNYA";
   const badgeW = Math.max(210, badgeLabel.length * 14 + 62);
   const headlineLines = wrapText(
     isIntro ? headline || "Sorotan Berita Terbaru" : "Baca Berita Lengkap & Terverifikasi",
-    24,
+    26,
     3,
   );
   const headlineTspans = headlineLines
-    .map((line, i) => `<tspan x="540" text-anchor="middle" dy="${i === 0 ? 0 : 68}">${escapeXml(line)}</tspan>`)
+    .map((line, i) => `<tspan x="540" text-anchor="middle" dy="${i === 0 ? 0 : 60}">${escapeXml(line)}</tspan>`)
     .join("");
   const credit = (sourceCredit || "Kartawarta").slice(0, 40);
 
-  const svg = `<?xml version="1.0" encoding="UTF-8"?>
+  const hasThumb = Boolean(thumbSourcePath);
+  const TW = 860;
+  const TH = 484;
+  const TX = Math.round((W - TW) / 2); // 110
+  const TY = 225;
+  const thumbPillLabel = thumbIsPhoto ? "FOTO" : isIntro ? "CUPLIKAN" : "RINGKASAN";
+  const thumbPillW = thumbPillLabel.length * 13 + 36;
+
+  const cardY = hasThumb ? 742 : 500;
+  const cardH = hasThumb ? 500 : 620;
+  const badgeY = hasThumb ? cardY + 38 : 560;
+  const headY = hasThumb ? cardY + 148 : isIntro ? 710 : 735;
+  const dividerY = hasThumb ? cardY + 332 : 965;
+  const metaY1 = hasThumb ? cardY + 392 : isIntro ? 1025 : 1022;
+  const metaY2 = hasThumb ? cardY + 436 : 1068;
+
+  const svgBase = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
     <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
@@ -794,27 +828,33 @@ async function buildVoCardPng(outPath, { variant, headline, category, sourceCred
 
   <!-- Top broadcast bar -->
   <rect x="0" y="0" width="${W}" height="12" fill="url(#barGrad)" />
-  <rect x="380" y="130" rx="10" ry="10" width="320" height="58" fill="#000a1a" fill-opacity="0.82" stroke="#e11d48" stroke-opacity="0.6" stroke-width="2" />
-  <rect x="400" y="146" width="6" height="26" fill="#e11d48" />
-  <text x="550" y="169" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="28" font-weight="800" fill="#ffffff" letter-spacing="2.5">KARTAWARTA</text>
+  <rect x="380" y="108" rx="10" ry="10" width="320" height="58" fill="#000a1a" fill-opacity="0.82" stroke="#e11d48" stroke-opacity="0.6" stroke-width="2" />
+  <rect x="400" y="124" width="6" height="26" fill="#e11d48" />
+  <text x="550" y="147" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="28" font-weight="800" fill="#ffffff" letter-spacing="2.5">KARTAWARTA</text>
+
+  ${
+    hasThumb
+      ? `<rect x="${TX - 4}" y="${TY - 4}" rx="28" ry="28" width="${TW + 8}" height="${TH + 8}" fill="#000a1a" fill-opacity="0.55" />`
+      : ""
+  }
 
   <!-- Center framed news card -->
-  <rect x="70" y="500" rx="28" ry="28" width="940" height="620" fill="#001530" fill-opacity="0.72" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2" />
-  <rect x="${Math.round((W - badgeW) / 2)}" y="560" rx="24" ry="24" width="${badgeW}" height="48" fill="#b7102a" />
-  <text x="540" y="592" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="800" fill="#ffffff" letter-spacing="2">${escapeXml(badgeLabel)}</text>
+  <rect x="70" y="${cardY}" rx="28" ry="28" width="940" height="${cardH}" fill="#001530" fill-opacity="0.78" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2" />
+  <rect x="${Math.round((W - badgeW) / 2)}" y="${badgeY}" rx="24" ry="24" width="${badgeW}" height="46" fill="#b7102a" />
+  <text x="540" y="${badgeY + 31}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff" letter-spacing="2">${escapeXml(badgeLabel)}</text>
 
-  <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="56" font-weight="800" fill="#ffffff">
-    <tspan x="540" y="${isIntro ? 710 : 735}">${headlineTspans}</tspan>
+  <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="${hasThumb ? 48 : 56}" font-weight="800" fill="#ffffff">
+    <tspan x="540" y="${headY}">${headlineTspans}</tspan>
   </text>
 
-  <rect x="460" y="965" width="160" height="6" rx="3" fill="#facc15" />
+  <rect x="460" y="${dividerY}" width="160" height="6" rx="3" fill="#facc15" />
 
   ${
     isIntro
-      ? `<text x="540" y="1025" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="26" font-weight="600" fill="#e2e8f0">Sumber: ${escapeXml(credit)}</text>
-         <text x="540" y="1068" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="21" font-weight="500" fill="#94a3b8">Simak cuplikan selengkapnya →</text>`
-      : `<text x="540" y="1022" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="38" font-weight="800" fill="#facc15">kartawarta.com</text>
-         <text x="540" y="1068" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="22" font-weight="500" fill="#cbd5e1">Follow @kartawarta • Tulis pendapat di komentar</text>`
+      ? `<text x="540" y="${metaY1}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="25" font-weight="600" fill="#e2e8f0">Sumber: ${escapeXml(credit)}</text>
+         <text x="540" y="${metaY2}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="500" fill="#94a3b8">Simak cuplikan selengkapnya →</text>`
+      : `<text x="540" y="${metaY1}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="36" font-weight="800" fill="#facc15">kartawarta.com</text>
+         <text x="540" y="${metaY2}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="21" font-weight="500" fill="#cbd5e1">Follow @kartawarta • Tulis pendapat di komentar</text>`
   }
 
   <!-- Bottom safe footer -->
@@ -822,15 +862,35 @@ async function buildVoCardPng(outPath, { variant, headline, category, sourceCred
   <text x="540" y="1828" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="21" font-weight="600" fill="#94a3b8" letter-spacing="1.5">MEDIA BERITA DIGITAL • BANDUNG &amp; INDONESIA</text>
 </svg>`;
 
-  if (backdropJpgPath) {
+  const composites = [{ input: Buffer.from(svgBase) }];
+  if (thumbSourcePath) {
     try {
-      const bg = await sharp(backdropJpgPath)
+      const thumbBuf = await buildRoundedThumbBuffer(thumbSourcePath, TW, TH, 24);
+      const svgThumbOverlay = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <rect x="${TX}" y="${TY}" rx="24" ry="24" width="${TW}" height="${TH}" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="3" />
+  <rect x="${TX}" y="${TY + TH - 5}" rx="0" ry="0" width="${TW}" height="5" fill="#e11d48" fill-opacity="0.9" />
+  <rect x="${TX + 22}" y="${TY + TH - 58}" rx="18" ry="18" width="${thumbPillW}" height="36" fill="#000a1a" fill-opacity="0.82" stroke="#facc15" stroke-opacity="0.7" stroke-width="1.5" />
+  <circle cx="${TX + 40}" cy="${TY + TH - 40}" r="5" fill="#e11d48" />
+  <text x="${TX + 54}" y="${TY + TH - 34}" font-family="'Inter','DejaVu Sans',sans-serif" font-size="16" font-weight="800" fill="#f8fafc" letter-spacing="1.4">${thumbPillLabel}</text>
+</svg>`;
+      composites.push({ input: thumbBuf, left: TX, top: TY });
+      composites.push({ input: Buffer.from(svgThumbOverlay) });
+    } catch (e) {
+      log("VO card thumbnail composite skipped:", e instanceof Error ? e.message.slice(0, 120) : e);
+    }
+  }
+
+  const bgSource = backdropJpgPath || thumbSourcePath;
+  if (bgSource) {
+    try {
+      const bg = await sharp(bgSource)
         .rotate()
         .resize(W, H, { fit: "cover" })
         .blur(26)
         .modulate({ brightness: 0.48, saturation: 0.85 })
         .toBuffer();
-      await sharp(bg).composite([{ input: Buffer.from(svg) }]).png().toFile(outPath);
+      await sharp(bg).composite(composites).png().toFile(outPath);
       return;
     } catch {
       /* fallback solid gradient */
@@ -839,19 +899,39 @@ async function buildVoCardPng(outPath, { variant, headline, category, sourceCred
   await sharp({
     create: { width: W, height: H, channels: 4, background: { r: 0, g: 21, b: 48, alpha: 1 } },
   })
-    .composite([{ input: Buffer.from(svg) }])
+    .composite(composites)
     .png()
     .toFile(outPath);
 }
 
-async function renderVoSlideSegment({ variant, script, voice, headline, category, sourceCredit, backdropJpgPath, workDir, outputPath }) {
+async function renderVoSlideSegment({
+  variant,
+  script,
+  voice,
+  headline,
+  category,
+  sourceCredit,
+  backdropJpgPath,
+  thumbSourcePath = null,
+  thumbIsPhoto = false,
+  workDir,
+  outputPath,
+}) {
   const wavPath = path.join(workDir, `vo-${variant}.wav`);
   const cardPngPath = path.join(workDir, `card-${variant}.png`);
   const assPath = path.join(workDir, `subs-${variant}.ass`);
 
   const vo = await synthesizeVoiceOverWav(script, wavPath, voice);
   const segDur = Math.max(2.5, Math.min(22, vo.durationSec + 0.55));
-  await buildVoCardPng(cardPngPath, { variant, headline, category, sourceCredit, backdropJpgPath });
+  await buildVoCardPng(cardPngPath, {
+    variant,
+    headline,
+    category,
+    sourceCredit,
+    backdropJpgPath,
+    thumbSourcePath,
+    thumbIsPhoto,
+  });
 
   // Sync moving yellow/white captions to the VO (Whisper word timestamps, fallback proportional)
   let voWords = await transcribeWindowWords(wavPath, 0, segDur, workDir, `vow-${variant}`);
@@ -926,8 +1006,8 @@ async function buildAnimatedAssSubtitles({ words, clipStartSec, clipEndSec, outP
   // Position cleanly in safe zone (never covering video window or TikTok UI)
   // NEWS_FRAME: video bottom border at y=1132, divider at y=1307, footer at y=1556 -> MarginV=405 puts captions right at y~1440..1515
   // FULL_VERTICAL: source pill at y=1502 -> MarginV=470 puts captions cleanly above it
-  // VO_CARD: center card ends at y=1120 -> MarginV=480 puts captions prominently below card
-  const marginV = frameStyle === "VO_CARD" ? 480 : frameStyle === "FULL_VERTICAL" ? 470 : 405;
+  // VO_CARD: center card ends at y=1242, footer at y=1770 -> MarginV=420 puts captions cleanly below card
+  const marginV = frameStyle === "VO_CARD" ? 420 : frameStyle === "FULL_VERTICAL" ? 470 : 405;
   const header = [
     "[Script Info]",
     "ScriptType: v4.00+",
@@ -1351,6 +1431,7 @@ async function processJob(job) {
       const thumbPath = path.join(UPLOAD_DIR, jpgName);
       const ovPngPath = path.join(workDir, `ov-${i}.png`);
       const backdropPath = path.join(workDir, `backdrop-${i}.jpg`);
+      const closingSnapPath = path.join(workDir, `backdrop-end-${i}.jpg`);
 
       await buildClipOverlayPng(ovPngPath, {
         headline,
@@ -1359,13 +1440,44 @@ async function processJob(job) {
         frameStyle,
       });
 
-      // Extract a frame from the main content to use as blurred VO intro/closing backdrop
+      // Prefer an uploaded PHOTO as thumbnail/backdrop on Intro & Closing cards!
+      let preferredPhotoPath = null;
+      if (multiItems) {
+        const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
+        const firstImg = multiItems.find((m) => m && m.kind === "IMAGE" && typeof m.url === "string");
+        if (firstImg) {
+          const candidate = path.resolve(process.cwd(), "public", firstImg.url.trim().replace(/^\/+/, ""));
+          if (candidate.startsWith(mediaRoot + path.sep)) {
+            const exists = await stat(candidate).then((s) => s.isFile() && s.size > 0).catch(() => false);
+            if (exists) preferredPhotoPath = candidate;
+          }
+        }
+      }
+
+      // Extract clean video screenshot(s) for backdrop / thumbnail (crop center window if already NEWS_FRAME montage)
+      const snapVf = isMontageFramed && frameStyle !== "FULL_VERTICAL" ? ["-vf", "crop=1080:608:0:520"] : [];
+      const introSnapTs = startSec + Math.min(1.5, Math.max(0.2, durationSec * 0.25));
       await run(
         FFMPEG,
-        ["-y", "-ss", (startSec + Math.min(1, durationSec / 2)).toFixed(2), "-i", sourcePath, "-frames:v", "1", "-q:v", "4", backdropPath],
+        ["-y", "-ss", introSnapTs.toFixed(2), "-i", sourcePath, "-frames:v", "1", ...snapVf, "-q:v", "3", backdropPath],
         { timeoutMs: 25_000 },
       ).catch(() => {});
-      const hasBackdrop = await stat(backdropPath).then((s) => s.size > 0).catch(() => false);
+      const hasIntroSnap = await stat(backdropPath).then((s) => s.size > 0).catch(() => false);
+
+      let hasClosingSnap = false;
+      if (!preferredPhotoPath && durationSec > 4) {
+        const closingSnapTs = startSec + Math.max(0.5, durationSec * 0.78);
+        await run(
+          FFMPEG,
+          ["-y", "-ss", closingSnapTs.toFixed(2), "-i", sourcePath, "-frames:v", "1", ...snapVf, "-q:v", "3", closingSnapPath],
+          { timeoutMs: 25_000 },
+        ).catch(() => {});
+        hasClosingSnap = await stat(closingSnapPath).then((s) => s.size > 0).catch(() => false);
+      }
+
+      const introThumbPath = preferredPhotoPath || (hasIntroSnap ? backdropPath : null);
+      const closingThumbPath = preferredPhotoPath || (hasClosingSnap ? closingSnapPath : introThumbPath);
+      const thumbIsPhoto = Boolean(preferredPhotoPath);
 
       // Build animated word-by-word ASS captions when enabled
       let assPath = null;
@@ -1423,7 +1535,9 @@ async function processJob(job) {
           headline,
           category: categoryLabel,
           sourceCredit,
-          backdropJpgPath: hasBackdrop ? backdropPath : null,
+          backdropJpgPath: introThumbPath,
+          thumbSourcePath: introThumbPath,
+          thumbIsPhoto,
           workDir,
           outputPath: introMp4,
         }),
@@ -1434,7 +1548,9 @@ async function processJob(job) {
           headline,
           category: categoryLabel,
           sourceCredit,
-          backdropJpgPath: hasBackdrop ? backdropPath : null,
+          backdropJpgPath: closingThumbPath,
+          thumbSourcePath: closingThumbPath,
+          thumbIsPhoto,
           workDir,
           outputPath: closingMp4,
         }),
