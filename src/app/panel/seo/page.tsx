@@ -105,6 +105,7 @@ export default function SeoDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [reindexing, setReindexing] = useState(false);
+  const [retryingFailed, setRetryingFailed] = useState(false);
   const [testingCreds, setTestingCreds] = useState(false);
   const [credResult, setCredResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [auditFilter, setAuditFilter] = useState<"all" | "perfect" | "issues">("all");
@@ -114,10 +115,25 @@ export default function SeoDashboardPage() {
   const { success: showSuccess, error: showError } = useToast();
   const { confirm } = useConfirm();
 
+  async function handleRetryFailed() {
+    try {
+      setRetryingFailed(true);
+      const res = await fetch("/api/seo/retry-failed", { method: "POST" });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || "Gagal retry");
+      showSuccess(json.data?.message || "Retry selesai.");
+      fetchData();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Gagal retry artikel failed/pending");
+    } finally {
+      setRetryingFailed(false);
+    }
+  }
+
   async function handleBulkReindex() {
     const ok = await confirm({
       title: "Re-index Semua",
-      message: "Semua artikel PUBLISHED akan ditandai 'pending' dan disubmit ulang oleh cron. Lanjutkan?",
+      message: "PERINGATAN: Ini akan mereset SEMUA artikel PUBLISHED (termasuk yang sudah submitted) menjadi 'pending' dan memakai kuota 200/hari selama beberapa hari. Gunakan 'Retry Gagal' jika hanya ingin mengirim ulang yang failed/pending. Tetap lanjutkan?",
       variant: "warning",
     });
     if (!ok) return;
@@ -521,7 +537,20 @@ export default function SeoDashboardPage() {
           <h3 className="text-sm font-bold text-txt-primary flex items-center gap-1.5">
             <Activity size={14} className="text-primary" /> Monitor Index (Google + IndexNow)
           </h3>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={handleRetryFailed}
+              disabled={
+                retryingFailed ||
+                !indexing.googleIndexingEnabled ||
+                ((indexStatus?.counts.failed ?? 0) + (indexStatus?.counts.pending ?? 0)) === 0
+              }
+              className="btn-primary flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Kirim ulang HANYA artikel failed/pending (maks 50 per klik, aman untuk kuota 200/hari)"
+            >
+              {retryingFailed ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+              Retry Gagal ({(indexStatus?.counts.failed ?? 0) + (indexStatus?.counts.pending ?? 0)})
+            </button>
             <button
               onClick={handleTestCredentials}
               disabled={testingCreds || !indexing.googleIndexingEnabled}

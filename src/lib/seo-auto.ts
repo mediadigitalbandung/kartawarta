@@ -11,6 +11,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { submitUrlToGoogle } from "./seo/google-indexing";
 import { pingIndexNow } from "./seo/indexnow";
+import { isQuotaError } from "./seo/retry-indexing";
 import { generateSorotanIfMissing } from "./seo/sorotan-generator";
 import { publishArticleToSocial, autoRenderReelIfEnabled } from "./social/orchestrator";
 import { autoDraftTiktokIfEnabled } from "./tiktok/video-generator";
@@ -347,20 +348,27 @@ export async function onArticlePublished(
         : { ok: false, error: String(pushRes.reason) },
   };
 
-  // Update Article.indexStatus based on Google Indexing result. Capture the
-  // error reason on failure so the SEO panel can show *why* (most common:
-  // "Permission denied. Failed to verify the URL ownership." — meaning the
-  // service account hasn't been added as Owner in Google Search Console
-  // for this domain). On success we clear the previous error.
+  // Update Article.indexStatus based on Google Indexing result.
+  // When Google's daily quota is reached (QUOTA_EXCEEDED_DAILY / 429), keep
+  // status as "pending" instead of "failed" so the retry cron picks it up
+  // cleanly without triggering false "Indexing gagal" warnings.
   if (resolvedId) {
+    const quotaDeferred =
+      !summary.googleIndexing.ok && isQuotaError(summary.googleIndexing.error);
     try {
       await prisma.article.update({
         where: { id: resolvedId },
         data: {
-          indexStatus: summary.googleIndexing.ok ? "submitted" : "failed",
+          indexStatus: summary.googleIndexing.ok
+            ? "submitted"
+            : quotaDeferred
+              ? "pending"
+              : "failed",
           indexLastError: summary.googleIndexing.ok
             ? null
-            : (summary.googleIndexing.error ?? "Unknown error").slice(0, 500),
+            : quotaDeferred
+              ? "QUOTA_EXCEEDED_DAILY"
+              : (summary.googleIndexing.error ?? "Unknown error").slice(0, 500),
           lastIndexedAt: new Date(),
         },
       });

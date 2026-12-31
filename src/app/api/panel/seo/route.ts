@@ -115,6 +115,7 @@ export async function GET() {
           publishedAt: true,
           viewCount: true,
           indexStatus: true,
+          indexLastError: true,
           lastIndexedAt: true,
           category: { select: { name: true } },
           _count: { select: { sorotan: true } },
@@ -189,7 +190,15 @@ export async function GET() {
       if (a.seoTitle && a.seoTitle.length > 60) issues.push("SEO Title terlalu panjang (> 60)");
       if (a.seoDescription && a.seoDescription.length > 160) issues.push("Meta Description terlalu panjang (> 160)");
       if (a._count.sorotan === 0) issues.push("Belum ada Sorotan SEO");
-      if (a.indexStatus === "failed") issues.push("Indexing gagal — perlu retry");
+      if (a.indexStatus === "failed") {
+        issues.push("Indexing gagal — perlu retry");
+      } else if (
+        a.indexStatus === "pending" &&
+        a.indexLastError &&
+        /QUOTA_EXCEEDED_DAILY|Quota exceeded|429/i.test(a.indexLastError)
+      ) {
+        issues.push("Menunggu kuota harian Google");
+      }
       return {
         id: a.id,
         title: a.title,
