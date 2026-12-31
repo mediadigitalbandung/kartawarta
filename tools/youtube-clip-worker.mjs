@@ -260,13 +260,15 @@ async function getOmniRouteSttConfig() {
   }
 }
 
-async function whisperTranscribeSegments(audioFilePath, { endpointUrl, apiKey, model, filename = "audio.mp3", mimeType = "audio/mpeg", label = "Whisper" }) {
+async function whisperTranscribeFull(audioFilePath, { endpointUrl, apiKey, model, filename = "audio.mp3", mimeType = "audio/mpeg", label = "Whisper" }) {
   const bytes = await readFile(audioFilePath);
   const form = new FormData();
   form.append("file", new Blob([bytes], { type: mimeType }), filename);
   form.append("model", model);
   form.append("language", "id");
   form.append("response_format", "verbose_json");
+  form.append("timestamp_granularities[]", "word");
+  form.append("timestamp_granularities[]", "segment");
   form.append("temperature", "0");
 
   const headers = {};
@@ -295,17 +297,26 @@ async function whisperTranscribeSegments(audioFilePath, { endpointUrl, apiKey, m
         text: String(s.text || "").replace(/\s+/g, " ").trim(),
       }))
       .filter((s) => s.text.length >= 2);
-    if (mapped.length === 0 && typeof data?.text === "string" && data.text.trim()) {
-      return [{ idx: 0, start: 0, end: 60, text: data.text.trim() }];
-    }
-    return mapped;
+    const segments =
+      mapped.length === 0 && typeof data?.text === "string" && data.text.trim()
+        ? [{ idx: 0, start: 0, end: 60, text: data.text.trim() }]
+        : mapped;
+    const rawWords = Array.isArray(data?.words) ? data.words : [];
+    const words = rawWords
+      .map((w) => ({
+        word: String(w.word || "").replace(/\s+/g, " ").trim(),
+        start: Number(w.start) || 0,
+        end: Math.max(Number(w.end) || 0, (Number(w.start) || 0) + 0.08),
+      }))
+      .filter((w) => w.word.length > 0);
+    return { segments, words };
   } finally {
     clearTimeout(t);
   }
 }
 
-async function groqTranscribeSegments(audioFilePath, key) {
-  return whisperTranscribeSegments(audioFilePath, {
+async function groqTranscribeFull(audioFilePath, key) {
+  return whisperTranscribeFull(audioFilePath, {
     endpointUrl: "https://api.groq.com/openai/v1/audio/transcriptions",
     apiKey: key,
     model: "whisper-large-v3-turbo",
@@ -313,13 +324,13 @@ async function groqTranscribeSegments(audioFilePath, key) {
   });
 }
 
-async function omniRouteTranscribeSegments(audioFilePath, cfg) {
+async function omniRouteTranscribeFull(audioFilePath, cfg) {
   const endpointUrl = `${cfg.baseUrl}/audio/transcriptions`;
   const models = ["groq/whisper-large-v3-turbo", "groq/whisper-large-v3"];
   let lastErr = null;
   for (const model of models) {
     try {
-      return await whisperTranscribeSegments(audioFilePath, {
+      return await whisperTranscribeFull(audioFilePath, {
         endpointUrl,
         apiKey: cfg.apiKey,
         model,
@@ -575,17 +586,190 @@ async function buildClipOverlayPng(outPath, { headline, category, sourceCredit, 
 
 async function probeHasAudio(filePath) {
   try {
-    const { stdout } = await run(FFPROBE, [
-      "-v", "error",
-      "-select_streams", "a:0",
-      "-show_entries", "stream=index",
-      "-of", "csv=p=0",
-      filePath,
-    ]);
-    return stdout.trim().length > 0;
+    const out = await run(
+      FFPROBE,
+      [
+        "-v", "error",
+        "-select_streams", "a:0",
+        "-show_entries", "stream=index",
+        "-of", "csv=p=0",
+        filePath,
+      ],
+      { timeoutMs: 15_000, captureStdout: true },
+    );
+    return out.trim().length > 0;
   } catch {
     return false;
   }
+}
+
+function fmtAssTime(sec) {
+  const safe = Math.max(0, Number(sec) || 0);
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = Math.floor(safe % 60);
+  const cs = Math.min(99, Math.floor((safe - Math.floor(safe)) * 100));
+  return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(cs).padStart(2, "0")}`;
+}
+
+function escAssText(str) {
+  return String(str || "")
+    .replace(/[{}\\]/g, "")
+    .replace(/\r?\n/g, " ")
+    .trim();
+}
+
+function segmentsToApproxWords(segments) {
+  const out = [];
+  for (const seg of segments || []) {
+    const tokens = String(seg.text || "").trim().split(/\s+/).filter(Boolean);
+    if (!tokens.length) continue;
+    const start = Math.max(0, Number(seg.start) || 0);
+    const end = Math.max(start + 0.3, Number(seg.end) || start + tokens.length * 0.35);
+    const totalChars = tokens.reduce((sum, t) => sum + Math.max(1, t.length), 0);
+    let cursor = start;
+    for (const tok of tokens) {
+      const share = (Math.max(1, tok.length) / totalChars) * (end - start);
+      const wEnd = Math.min(end, cursor + Math.max(0.08, share));
+      out.push({ word: tok, start: cursor, end: wEnd });
+      cursor = wEnd;
+    }
+  }
+  return out;
+}
+
+function extractDeepgramWords(dgJson) {
+  const raw = dgJson?.results?.channels?.[0]?.alternatives?.[0]?.words;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((w) => ({
+      word: String(w.punctuated_word || w.word || "").trim(),
+      start: Number(w.start) || 0,
+      end: Math.max(Number(w.end) || 0, (Number(w.start) || 0) + 0.08),
+    }))
+    .filter((w) => w.word.length > 0);
+}
+
+/**
+ * Generate TikTok/Reels-style animated ASS subtitles with word-by-word yellow
+ * highlight & subtle pop-scale bounce. Uses installed `Inter` font via libass.
+ */
+async function buildAnimatedAssSubtitles({ words, clipStartSec, clipEndSec, outPath, frameStyle }) {
+  const winWords = (words || [])
+    .filter((w) => w.end > clipStartSec + 0.05 && w.start < clipEndSec - 0.05)
+    .map((w) => ({
+      word: escAssText(w.word),
+      start: Math.max(0, w.start - clipStartSec),
+      end: Math.min(clipEndSec - clipStartSec, w.end - clipStartSec),
+    }))
+    .filter((w) => w.word.length > 0 && w.end > w.start + 0.02);
+
+  if (winWords.length === 0) return false;
+
+  // Group into punchy 3-4 word display chunks (break on punctuation, pause, or length)
+  const chunks = [];
+  let cur = [];
+  for (let i = 0; i < winWords.length; i++) {
+    const w = winWords[i];
+    const prev = cur[cur.length - 1];
+    const curLen = cur.reduce((n, x) => n + x.word.length + 1, 0);
+    const pauseGap = prev ? w.start - prev.end : 0;
+    const prevEnded = prev && /[.?!,;:]$/.test(prev.word);
+    if (cur.length > 0 && (cur.length >= 4 || curLen + w.word.length > 26 || pauseGap > 0.5 || prevEnded)) {
+      chunks.push(cur);
+      cur = [];
+    }
+    cur.push(w);
+  }
+  if (cur.length > 0) chunks.push(cur);
+
+  // Position cleanly in safe zone (never covering video window or TikTok UI)
+  // NEWS_FRAME: video bottom border at y=1132, divider at y=1307, footer at y=1556 -> MarginV=405 puts captions right at y~1440..1515
+  // FULL_VERTICAL: source pill at y=1502 -> MarginV=470 puts captions cleanly above it
+  const marginV = frameStyle === "FULL_VERTICAL" ? 470 : 405;
+  const header = [
+    "[Script Info]",
+    "ScriptType: v4.00+",
+    "PlayResX: 1080",
+    "PlayResY: 1920",
+    "WrapStyle: 0",
+    "ScaledBorderAndShadow: yes",
+    "",
+    "[V4+ Styles]",
+    "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+    `Style: Cap,Inter,54,&H00FFFFFF,&H0015CCFA,&H00081020,&H99000000,-1,0,0,0,100,100,0.5,0,1,5,2,2,80,108,${marginV},1`,
+    "",
+    "[Events]",
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+  ];
+
+  const events = [];
+  for (let c = 0; c < chunks.length; c++) {
+    const chunk = chunks[c];
+    const nextChunkStart = chunks[c + 1]?.[0]?.start ?? (clipEndSec - clipStartSec);
+    for (let k = 0; k < chunk.length; k++) {
+      const active = chunk[k];
+      const evStart = active.start;
+      let evEnd = k < chunk.length - 1 ? chunk[k + 1].start : active.end + 0.18;
+      if (k === chunk.length - 1 && nextChunkStart > evStart + 0.1) {
+        evEnd = Math.min(evEnd, nextChunkStart);
+      }
+      if (evEnd <= evStart + 0.04) evEnd = evStart + 0.12;
+      evEnd = Math.min(evEnd, clipEndSec - clipStartSec);
+      if (evEnd <= evStart) continue;
+
+      const textParts = chunk.map((w, j) => {
+        const up = w.word.toUpperCase();
+        if (j === k) {
+          // Bright yellow (#FACC15 -> BGR &H0015CCFA&) with crisp pop bounce
+          return `{\\c&H0015CCFA&\\fscx110\\fscy110\\t(0,85,\\fscx100\\fscy100)}${up}{\\c&H00FFFFFF&\\fscx100\\fscy100}`;
+        }
+        return up;
+      });
+      events.push(`Dialogue: 0,${fmtAssTime(evStart)},${fmtAssTime(evEnd)},Cap,,0,0,0,,${textParts.join(" ")}`);
+    }
+  }
+
+  if (events.length === 0) return false;
+  await writeFile(outPath, [...header, ...events, ""].join("\n"), "utf8");
+  return true;
+}
+
+async function transcribeWindowWords(videoPath, startSec, durationSec, workDir, prefix) {
+  const hasAudio = await probeHasAudio(videoPath);
+  if (!hasAudio) return [];
+  const groqKey = await getGroqKey();
+  const omniCfg = await getOmniRouteSttConfig();
+  if (!groqKey && !omniCfg) return [];
+  const mp3Path = path.join(workDir, `${prefix}.mp3`);
+  try {
+    await run(
+      FFMPEG,
+      [
+        "-y", "-ss", Math.max(0, startSec).toFixed(2), "-t", Math.min(180, durationSec).toFixed(2),
+        "-i", videoPath, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "48k",
+        mp3Path,
+      ],
+      { timeoutMs: 60_000 },
+    );
+    const st = await stat(mp3Path).catch(() => null);
+    if (!st || st.size < 1024) return [];
+    const res = groqKey
+      ? await groqTranscribeFull(mp3Path, groqKey)
+      : await omniRouteTranscribeFull(mp3Path, omniCfg);
+    if (res.words && res.words.length > 0) {
+      // Shift word timestamps to align with clipStartSec
+      return res.words.map((w) => ({ word: w.word, start: w.start + startSec, end: w.end + startSec }));
+    }
+    return segmentsToApproxWords(res.segments).map((w) => ({ word: w.word, start: w.start + startSec, end: w.end + startSec }));
+  } catch (e) {
+    log(`caption STT skipped (${prefix}):`, e instanceof Error ? e.message.slice(0, 180) : e);
+    return [];
+  }
+}
+
+function escapeAssFilterPath(p) {
+  return String(p || "").replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
 }
 
 async function normalizeMontageSegment({ inputPath, kind, durationSec, outputPath, frameStyle }) {
@@ -627,6 +811,7 @@ async function normalizeMontageSegment({ inputPath, kind, durationSec, outputPat
       "-t", segDur.toFixed(3),
       "-filter_complex", vf,
       "-map", "[v]", "-map", "0:a:0",
+      "-af", "aresample=async=1:first_pts=0",
       ...commonTail,
     ], { timeoutMs: 6 * 60_000 });
   } else {
@@ -643,26 +828,27 @@ async function normalizeMontageSegment({ inputPath, kind, durationSec, outputPat
   return segDur;
 }
 
-function encodeClipArgs({ input, startSec, durationSec, overlayPng, output, frameStyle, alreadyFramed = false }) {
+function encodeClipArgs({ input, startSec, durationSec, overlayPng, output, frameStyle, alreadyFramed = false, assPath = null }) {
   const args = ["-y", "-ss", startSec.toFixed(3), "-t", durationSec.toFixed(3), "-i", input, "-i", overlayPng];
+  const assChain = assPath ? `,ass='${escapeAssFilterPath(assPath)}'` : "";
 
   if (alreadyFramed) {
     args.push(
       "-filter_complex",
-      `[0:v][1:v]overlay=0:0:format=auto,format=yuv420p[v]`,
+      `[0:v][1:v]overlay=0:0:format=auto${assChain},format=yuv420p[v]`,
     );
   } else if (frameStyle === "FULL_VERTICAL") {
     args.push(
       "-filter_complex",
-      `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30[bg];[bg][1:v]overlay=0:0:format=auto,format=yuv420p[v]`,
+      `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30[bg];[bg][1:v]overlay=0:0:format=auto${assChain},format=yuv420p[v]`,
     );
   } else {
-    // Live blurred background + sharp centered 16:9 video window (y=520, h=608) + crisp PNG overlay
+    // Live blurred background + sharp centered 16:9 video window (y=520, h=608) + crisp PNG overlay + animated captions
     args.push(
       "-filter_complex",
       `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=28:6,eq=brightness=-0.28:saturation=0.9,setsar=1,fps=30[bg];` +
         `[0:v]scale=${W}:608:force_original_aspect_ratio=decrease,pad=${W}:608:(ow-iw)/2:(oh-ih)/2:color=#001530,setsar=1,fps=30[fg];` +
-        `[bg][fg]overlay=0:520[mid];[mid][1:v]overlay=0:0:format=auto,format=yuv420p[v]`,
+        `[bg][fg]overlay=0:520[mid];[mid][1:v]overlay=0:0:format=auto${assChain},format=yuv420p[v]`,
     );
   }
 
@@ -780,8 +966,10 @@ async function processJob(job) {
     }
 
     // 2) DETERMINE WINDOWS (MONTAGE / DIRECT trim / auto-split ~60s OR INHOUSE AI Auto-Clip)
+    const wantBurnCaptions = opts.burnCaptions !== undefined ? Boolean(opts.burnCaptions) : Boolean(job.burnCaptions);
     let windows = [];
     let transcriptSource = "direct";
+    let captionWords = [];
     if (isMontageFramed) {
       const montageDur = Math.max(2, Math.min(180, totalDurSec));
       windows = [
@@ -849,6 +1037,7 @@ async function processJob(job) {
       if (subtitleSegments.length >= 3) {
         transcriptSource = "subtitles";
         sttSegments = subtitleSegments;
+        captionWords = segmentsToApproxWords(subtitleSegments);
         log(`job ${job.id}: extracted ${subtitleSegments.length} subtitle segments (FREE)`);
       } else {
         const dgKey = await getDeepgramKey();
@@ -864,6 +1053,7 @@ async function processJob(job) {
           await run(FFMPEG, ["-y", "-i", sourcePath, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", audioPath]);
           transcriptSource = "deepgram";
           deepgramJson = await deepgramTranscribe(audioPath, dgKey);
+          captionWords = extractDeepgramWords(deepgramJson);
           log(`job ${job.id}: transcribed with Deepgram Nova-2`);
         } else {
           // Whisper endpoints (Groq / OmniRoute) cap uploads ~25MB — compact 48kbps mono MP3 fits ~1h easily!
@@ -871,12 +1061,16 @@ async function processJob(job) {
           await run(FFMPEG, ["-y", "-i", sourcePath, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "48k", mp3Path]);
           if (groqKey) {
             transcriptSource = "groq-whisper";
-            sttSegments = await groqTranscribeSegments(mp3Path, groqKey);
-            log(`job ${job.id}: transcribed ${sttSegments.length} segments with Groq Whisper`);
+            const res = await groqTranscribeFull(mp3Path, groqKey);
+            sttSegments = res.segments;
+            captionWords = res.words.length ? res.words : segmentsToApproxWords(res.segments);
+            log(`job ${job.id}: transcribed ${sttSegments.length} segments / ${captionWords.length} words with Groq Whisper`);
           } else {
             transcriptSource = "omniroute-whisper";
-            sttSegments = await omniRouteTranscribeSegments(mp3Path, omniCfg);
-            log(`job ${job.id}: transcribed ${sttSegments.length} segments with OmniRoute (Groq Whisper)`);
+            const res = await omniRouteTranscribeFull(mp3Path, omniCfg);
+            sttSegments = res.segments;
+            captionWords = res.words.length ? res.words : segmentsToApproxWords(res.segments);
+            log(`job ${job.id}: transcribed ${sttSegments.length} segments / ${captionWords.length} words with OmniRoute (Groq Whisper)`);
           }
         }
       }
@@ -921,6 +1115,29 @@ async function processJob(job) {
         frameStyle,
       });
 
+      // Build animated word-by-word ASS captions when enabled
+      let assPath = null;
+      if (wantBurnCaptions) {
+        let clipWords = captionWords;
+        if (!clipWords.length) {
+          clipWords = await transcribeWindowWords(sourcePath, startSec, durationSec, workDir, `cap-${i}`);
+        }
+        if (clipWords.length > 0) {
+          const candidateAss = path.join(workDir, `subs-${i}.ass`);
+          const wrote = await buildAnimatedAssSubtitles({
+            words: clipWords,
+            clipStartSec: startSec,
+            clipEndSec: startSec + durationSec,
+            outPath: candidateAss,
+            frameStyle,
+          });
+          if (wrote) {
+            assPath = candidateAss;
+            log(`job ${job.id}: burning animated captions on clip ${i + 1} (${clipWords.length} words)`);
+          }
+        }
+      }
+
       await run(
         FFMPEG,
         encodeClipArgs({
@@ -931,6 +1148,7 @@ async function processJob(job) {
           output: outPath,
           frameStyle,
           alreadyFramed: isMontageFramed,
+          assPath,
         }),
         { timeoutMs: 10 * 60_000 },
       );

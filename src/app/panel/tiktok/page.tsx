@@ -365,6 +365,7 @@ function YoutubeImportModal({
   const [uploadingFile, setUploadingFile] = useState(false);
   const [mode, setMode] = useState<"DIRECT" | "INHOUSE">("DIRECT");
   const [autoSplit, setAutoSplit] = useState(true);
+  const [burnCaptions, setBurnCaptions] = useState(true);
   const [frameStyle, setFrameStyle] = useState<"NEWS_FRAME" | "FULL_VERTICAL">("NEWS_FRAME");
   const [startSec, setStartSec] = useState(0);
   const [targetLength, setTargetLength] = useState(60);
@@ -648,6 +649,7 @@ function YoutubeImportModal({
         mode: isMontageUpload ? "DIRECT" : mode,
         frameStyle,
         reframe: true,
+        burnCaptions,
         targetLengthSec: targetLength,
         categoryLabel: categoryLabel.trim() || "BERITA VIDEO",
         sourceCredit: sourceCredit.trim() || null,
@@ -993,6 +995,17 @@ function YoutubeImportModal({
                     <span className="block text-[10px] font-normal text-txt-muted">Ideal untuk Shorts / Reels</span>
                   </button>
                 </div>
+                <label className="mt-2.5 flex items-center gap-2 rounded-md border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs text-txt-primary cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={burnCaptions}
+                    onChange={(e) => setBurnCaptions(e.target.checked)}
+                    className="rounded border-stone-300"
+                  />
+                  <span>
+                    <strong>Caption bergerak otomatis</strong> (subtitle kuning/putih per kata via AI Whisper)
+                  </span>
+                </label>
               </div>
 
               {/* Timing controls (hidden in montage mode) */}
