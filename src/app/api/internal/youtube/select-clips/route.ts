@@ -40,7 +40,7 @@ const bodySchema = z.object({
   deepgram: z.unknown().optional(),
   segments: z.array(segmentSchema).optional(),
   count: z.number().int().min(1).max(20).default(5),
-  targetLengthSec: z.number().int().min(5).max(60).optional(),
+  targetLengthSec: z.number().int().min(5).max(90).optional(),
   videoTitle: z.string().optional().nullable(),
   userId: z.string().optional(),
 });

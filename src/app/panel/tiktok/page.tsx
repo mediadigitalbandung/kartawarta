@@ -18,6 +18,7 @@ import {
   Loader2,
   Scissors,
   ExternalLink,
+  Upload,
 } from "lucide-react";
 
 interface SlotPreview {
@@ -354,17 +355,25 @@ function YoutubeImportModal({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const [sourceTab, setSourceTab] = useState<"UPLOAD" | "URL">("UPLOAD");
   const [url, setUrl] = useState("");
-  const [mode, setMode] = useState<"DIRECT" | "INHOUSE">("INHOUSE");
+  const [uploadedUrl, setUploadedUrl] = useState("");
+  const [uploadedName, setUploadedName] = useState("");
+  const [uploadedSizeMb, setUploadedSizeMb] = useState<number | null>(null);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [mode, setMode] = useState<"DIRECT" | "INHOUSE">("DIRECT");
+  const [autoSplit, setAutoSplit] = useState(true);
   const [frameStyle, setFrameStyle] = useState<"NEWS_FRAME" | "FULL_VERTICAL">("NEWS_FRAME");
   const [startSec, setStartSec] = useState(0);
-  const [targetLength, setTargetLength] = useState(30);
-  const [clips, setClips] = useState(3);
+  const [targetLength, setTargetLength] = useState(60);
+  const [clips, setClips] = useState(5);
   const [headline, setHeadline] = useState("");
   const [categoryLabel, setCategoryLabel] = useState("BERITA VIDEO");
   const [sourceCredit, setSourceCredit] = useState("");
   const [rightsBasis, setRightsBasis] = useState("");
   const [deepgramReady, setDeepgramReady] = useState<boolean | null>(null);
+  const [groqReady, setGroqReady] = useState<boolean | null>(null);
+  const [sttReady, setSttReady] = useState<boolean | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [jobId, setJobId] = useState<string | null>(null);
@@ -375,7 +384,15 @@ function YoutubeImportModal({
     fetch("/api/tiktok/youtube/status")
       .then((r) => r.json())
       .then((j) => {
-        if (j?.success) setDeepgramReady(Boolean(j.data?.deepgramConfigured));
+        if (j?.success) {
+          const dg = Boolean(j.data?.deepgramConfigured);
+          const gq = Boolean(j.data?.groqConfigured);
+          const ready = Boolean(j.data?.sttReady ?? (dg || gq));
+          setDeepgramReady(dg);
+          setGroqReady(gq);
+          setSttReady(ready);
+          if (ready) setMode("INHOUSE");
+        }
       })
       .catch(() => {});
   }, [open]);
@@ -425,8 +442,41 @@ function YoutubeImportModal({
     return "Link Video Web";
   })();
 
+  const handleFileUpload = async (file: File | null) => {
+    if (!file) return;
+    setError("");
+    if (file.size > 100 * 1024 * 1024) {
+      setError("Ukuran file maksimal 100MB.");
+      return;
+    }
+    setUploadingFile(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("target", "slot");
+      const res = await fetch("/api/tiktok/upload", { method: "POST", body: fd });
+      const j = await res.json();
+      if (!res.ok || !j.success) throw new Error(j.error || "Gagal upload video");
+      setUploadedUrl(j.data.url);
+      setUploadedName(file.name);
+      setUploadedSizeMb(Math.round((file.size / (1024 * 1024)) * 10) / 10);
+      if (!headline.trim()) {
+        const base = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+        if (base) setHeadline(base.slice(0, 120));
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal upload file video");
+    } finally {
+      setUploadingFile(false);
+    }
+  };
+
   const submit = async () => {
-    if (!url.trim()) {
+    if (sourceTab === "UPLOAD" && !uploadedUrl) {
+      setError("Pilih & unggah file video MP4/MOV/WebM terlebih dahulu.");
+      return;
+    }
+    if (sourceTab === "URL" && !url.trim()) {
       setError("Tempel tautan video terlebih dahulu.");
       return;
     }
@@ -434,7 +484,6 @@ function YoutubeImportModal({
     setSubmitting(true);
     try {
       const payload: Record<string, unknown> = {
-        url: url.trim(),
         mode,
         frameStyle,
         reframe: true,
@@ -444,9 +493,19 @@ function YoutubeImportModal({
         videoTitle: headline.trim() || null,
         rightsBasis: rightsBasis.trim() || null,
       };
+      if (sourceTab === "UPLOAD") {
+        payload.localUrl = uploadedUrl;
+      } else {
+        payload.url = url.trim();
+      }
       if (mode === "DIRECT") {
-        payload.startSec = Math.max(0, startSec);
-        payload.endSec = Math.max(0, startSec) + Math.max(5, Math.min(60, targetLength));
+        payload.autoSplit = autoSplit;
+        if (autoSplit) {
+          payload.clips = clips;
+        } else {
+          payload.startSec = Math.max(0, startSec);
+          payload.endSec = Math.max(0, startSec) + Math.max(5, Math.min(90, targetLength));
+        }
       } else {
         payload.clips = clips;
       }
@@ -474,6 +533,9 @@ function YoutubeImportModal({
   const close = () => {
     reset();
     setUrl("");
+    setUploadedUrl("");
+    setUploadedName("");
+    setUploadedSizeMb(null);
     setHeadline("");
     setSourceCredit("");
     setError("");
@@ -488,7 +550,7 @@ function YoutubeImportModal({
         <div className="flex items-center justify-between border-b border-stone-200/80 p-4">
           <h3 className="flex items-center gap-2 text-base font-bold text-txt-primary">
             <Scissors size={18} className="text-red-600" />
-            Clipper Video Multi-Link → TikTok 9:16
+            Auto-Clipper Video → TikTok &amp; Reels 9:16
           </h3>
           <button onClick={close} className="rounded-lg p-1 text-txt-muted hover:bg-stone-100">
             <X size={18} />
@@ -496,11 +558,12 @@ function YoutubeImportModal({
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
-          <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900">
+          <div className="flex items-start gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-[11px] text-emerald-900">
             <AlertCircle size={14} className="mt-0.5 shrink-0" />
             <span>
-              Mendukung <strong>YouTube, Shorts, TikTok, Instagram, Facebook, X, Vimeo &amp; link MP4</strong>.
-              Setiap klip otomatis mencantumkan label <strong>Sumber:</strong> dan tersimpan sebagai siap preview sebelum tayang.
+              <strong>Upload langsung MP4/MOV/WebM</strong> (bebas error YouTube 429 &amp; blokir bot).
+              Semua klip otomatis terpotong <strong>~1 menit (9:16)</strong>, berlabel <strong>Sumber:</strong>,
+              dan tersimpan sebagai <strong>draft preview</strong> sebelum publish ke TikTok/Reels.
             </span>
           </div>
 
@@ -510,6 +573,82 @@ function YoutubeImportModal({
 
           {!jobId && (
             <>
+              {/* Source tabs: Upload MP4 (default) vs Link Video */}
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-stone-100 p-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setSourceTab("UPLOAD")}
+                  className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 font-semibold transition ${
+                    sourceTab === "UPLOAD" ? "bg-white text-txt-primary shadow-sm" : "text-txt-muted hover:text-txt-primary"
+                  }`}
+                >
+                  <Upload size={13} /> Upload File MP4
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSourceTab("URL")}
+                  className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 font-semibold transition ${
+                    sourceTab === "URL" ? "bg-white text-txt-primary shadow-sm" : "text-txt-muted hover:text-txt-primary"
+                  }`}
+                >
+                  Link Video (Opsional)
+                </button>
+              </div>
+
+              {/* Source input */}
+              {sourceTab === "UPLOAD" ? (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-txt-secondary">
+                    File Video Sumber (MP4 / MOV / WebM, maks 100MB)
+                  </label>
+                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-stone-300 bg-stone-50/70 px-4 py-5 text-center transition hover:border-primary/50 hover:bg-primary/5">
+                    <input
+                      type="file"
+                      accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"
+                      className="hidden"
+                      disabled={uploadingFile}
+                      onChange={(e) => handleFileUpload(e.target.files?.[0] || null)}
+                    />
+                    {uploadingFile ? (
+                      <div className="flex items-center gap-2 text-xs font-semibold text-primary">
+                        <Loader2 size={16} className="animate-spin" /> Mengunggah video ke server…
+                      </div>
+                    ) : uploadedUrl ? (
+                      <div className="space-y-1">
+                        <p className="text-xs font-bold text-emerald-700">✓ {uploadedName}</p>
+                        <p className="text-[10px] text-txt-muted">
+                          {uploadedSizeMb} MB • Klik untuk ganti file
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-1">
+                        <Upload size={20} className="mx-auto text-txt-muted" />
+                        <p className="text-xs font-semibold text-txt-primary">Klik untuk pilih video MP4</p>
+                        <p className="text-[10px] text-txt-muted">Langsung diproses di server tanpa YouTube</p>
+                      </div>
+                    )}
+                  </label>
+                </div>
+              ) : (
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="text-xs font-semibold text-txt-secondary">Link Video Sumber</label>
+                    {detectedLabel && (
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                        {detectedLabel}
+                      </span>
+                    )}
+                  </div>
+                  <input
+                    type="url"
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    placeholder="Link TikTok, Instagram, X, Vimeo, atau MP4 langsung"
+                    className="input w-full text-sm"
+                  />
+                </div>
+              )}
+
               {/* Mode selector */}
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -522,13 +661,17 @@ function YoutubeImportModal({
                   }`}
                 >
                   <p className="text-xs font-bold text-txt-primary flex items-center gap-1">
-                    AI Auto-Clip (Rekomendasi)
-                    <span className="rounded bg-emerald-100 px-1 py-0.5 text-[9px] text-emerald-800">AI</span>
+                    AI Auto-Clip (~1 mnt)
+                    <span className={`rounded px-1 py-0.5 text-[9px] ${sttReady ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                      {sttReady ? "Siap" : "Perlu STT Key"}
+                    </span>
                   </p>
                   <p className="text-[10px] text-txt-muted mt-0.5">
                     {deepgramReady
-                      ? "Subtitle YT / Deepgram • anti-potong kalimat"
-                      : "Subtitle YT Gratis • filter bagian nyambung"}
+                      ? "Deepgram (ID) • pilih momen terbaik"
+                      : groqReady
+                        ? "Groq Whisper (ID) • pilih momen terbaik"
+                        : "Set DEEPGRAM_API_KEY atau GROQ_API_KEY"}
                   </p>
                 </button>
                 <button
@@ -540,28 +683,9 @@ function YoutubeImportModal({
                       : "border-stone-200 hover:bg-stone-50"
                   }`}
                 >
-                  <p className="text-xs font-bold text-txt-primary">Potong Cepat Manual</p>
-                  <p className="text-[10px] text-txt-muted mt-0.5">Pilih detik mulai &amp; durasi sendiri</p>
+                  <p className="text-xs font-bold text-txt-primary">Auto-Bagi / Manual (~1 mnt)</p>
+                  <p className="text-[10px] text-txt-muted mt-0.5">Langsung jalan • tanpa API key STT</p>
                 </button>
-              </div>
-
-              {/* URL */}
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label className="text-xs font-semibold text-txt-secondary">Link Video Sumber</label>
-                  {detectedLabel && (
-                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
-                      {detectedLabel}
-                    </span>
-                  )}
-                </div>
-                <input
-                  type="url"
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  placeholder="https://www.youtube.com/watch?v=... atau link IG/TikTok/X/MP4"
-                  className="input w-full text-sm"
-                />
               </div>
 
               {/* Frame style */}
@@ -597,28 +721,53 @@ function YoutubeImportModal({
 
               {/* Timing controls */}
               {mode === "DIRECT" ? (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-txt-secondary">Mulai detik ke-</label>
+                <div className="space-y-2.5">
+                  <label className="flex items-center gap-2 text-xs font-medium text-txt-primary cursor-pointer">
                     <input
-                      type="number"
-                      min={0}
-                      max={36000}
-                      value={startSec}
-                      onChange={(e) => setStartSec(Math.max(0, parseInt(e.target.value) || 0))}
-                      className="input w-full text-sm tabular-nums"
+                      type="checkbox"
+                      checked={autoSplit}
+                      onChange={(e) => setAutoSplit(e.target.checked)}
+                      className="rounded border-stone-300"
                     />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-txt-secondary">Durasi klip (detik)</label>
-                    <input
-                      type="number"
-                      min={5}
-                      max={60}
-                      value={targetLength}
-                      onChange={(e) => setTargetLength(Math.max(5, Math.min(60, parseInt(e.target.value) || 30)))}
-                      className="input w-full text-sm tabular-nums"
-                    />
+                    Auto-bagi seluruh video menjadi klip per ~{targetLength} detik
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    {autoSplit ? (
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-txt-secondary">Maks. jumlah klip</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={20}
+                          value={clips}
+                          onChange={(e) => setClips(Math.max(1, Math.min(20, parseInt(e.target.value) || 1)))}
+                          className="input w-full text-sm tabular-nums"
+                        />
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-txt-secondary">Mulai detik ke-</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={36000}
+                          value={startSec}
+                          onChange={(e) => setStartSec(Math.max(0, parseInt(e.target.value) || 0))}
+                          className="input w-full text-sm tabular-nums"
+                        />
+                      </div>
+                    )}
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-txt-secondary">Durasi klip (detik)</label>
+                      <input
+                        type="number"
+                        min={5}
+                        max={90}
+                        value={targetLength}
+                        onChange={(e) => setTargetLength(Math.max(5, Math.min(90, parseInt(e.target.value) || 60)))}
+                        className="input w-full text-sm tabular-nums"
+                      />
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -639,9 +788,9 @@ function YoutubeImportModal({
                     <input
                       type="number"
                       min={5}
-                      max={60}
+                      max={90}
                       value={targetLength}
-                      onChange={(e) => setTargetLength(Math.max(5, Math.min(60, parseInt(e.target.value) || 30)))}
+                      onChange={(e) => setTargetLength(Math.max(5, Math.min(90, parseInt(e.target.value) || 60)))}
                       className="input w-full text-sm tabular-nums"
                     />
                   </div>
@@ -758,7 +907,11 @@ function YoutubeImportModal({
                 className="btn-primary flex items-center gap-1.5 text-sm disabled:opacity-50"
               >
                 {submitting ? <Loader2 size={14} className="animate-spin" /> : <Scissors size={14} />}
-                {mode === "DIRECT" ? "Ambil & Buat Klip 9:16" : "Mulai AI Auto-Clip"}
+                {mode === "DIRECT"
+                  ? autoSplit
+                    ? `Bagi & Buat Klip ~${targetLength}s`
+                    : "Buat Klip 9:16"
+                  : "Mulai AI Auto-Clip"}
               </button>
             </>
           )}

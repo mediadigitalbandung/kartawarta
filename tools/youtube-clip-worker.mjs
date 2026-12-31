@@ -17,7 +17,7 @@
 
 import { PrismaClient } from "@prisma/client";
 import { spawn } from "node:child_process";
-import { mkdir, rm, readFile, stat, readdir } from "node:fs/promises";
+import { mkdir, rm, readFile, stat, readdir, copyFile } from "node:fs/promises";
 import { randomBytes, createDecipheriv } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
@@ -224,6 +224,58 @@ async function getDeepgramKey() {
   }
   const env = process.env.DEEPGRAM_API_KEY;
   return env && env.trim() ? env.trim() : null;
+}
+
+async function getGroqKey() {
+  try {
+    const s = await prisma.systemSetting.findUnique({ where: { key: "groq_api_key" } });
+    if (s?.value && s.value.trim()) {
+      const dec = decryptSecret(s.value.trim());
+      if (dec && dec.trim()) return dec.trim();
+    }
+  } catch {
+    /* ignore */
+  }
+  const env = process.env.GROQ_API_KEY;
+  return env && env.trim() ? env.trim() : null;
+}
+
+async function groqTranscribeSegments(wavPath, key) {
+  const bytes = await readFile(wavPath);
+  // Groq Whisper accepts multipart/form-data audio up to 25MB
+  const form = new FormData();
+  form.append("file", new Blob([bytes], { type: "audio/wav" }), "audio.wav");
+  form.append("model", "whisper-large-v3-turbo");
+  form.append("language", "id");
+  form.append("response_format", "verbose_json");
+  form.append("temperature", "0");
+
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), 5 * 60_000);
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+      method: "POST",
+      signal: controller.signal,
+      headers: { Authorization: `Bearer ${key}` },
+      body: form,
+    });
+    if (!res.ok) {
+      const b = await res.text().catch(() => "");
+      throw new Error(`Groq Whisper HTTP ${res.status}: ${b.slice(0, 300)}`);
+    }
+    const data = await res.json();
+    const rawSegs = Array.isArray(data?.segments) ? data.segments : [];
+    return rawSegs
+      .map((s, idx) => ({
+        idx,
+        start: Number(s.start) || 0,
+        end: Math.max(Number(s.end) || 0, (Number(s.start) || 0) + 0.5),
+        text: String(s.text || "").replace(/\s+/g, " ").trim(),
+      }))
+      .filter((s) => s.text.length >= 2);
+  } finally {
+    clearTimeout(t);
+  }
 }
 
 async function deepgramTranscribe(wavPath, key) {
@@ -511,74 +563,128 @@ async function processJob(job) {
   const audioPath = path.join(workDir, "audio.wav");
   const resultContentIds = [];
 
+  const localFileRel =
+    typeof opts.localFilePath === "string" && opts.localFilePath.trim()
+      ? opts.localFilePath.trim()
+      : null;
+
   try {
-    // 1) DOWNLOAD (with `--` separator to prevent yt-dlp option injection)
-    await setStage(job.id, "DOWNLOADING", 12);
-    const ytArgs = [
-      "-f", "best[height<=1080][ext=mp4]/bestvideo[height<=1080][ext=mp4]+bestaudio/best[height<=1080]/best",
-      "--no-playlist",
-      "--merge-output-format", "mp4",
-      "--max-filesize", "350M",
-    ];
-    if (process.env.YTDLP_COOKIES) ytArgs.push("--cookies", process.env.YTDLP_COOKIES);
-    ytArgs.push("-o", sourcePath, "--", job.sourceUrl);
-    await run(YTDLP, ytArgs, { timeoutMs: 10 * 60_000 });
-    await stat(sourcePath);
+    // 1) ACQUIRE SOURCE — direct local uploaded MP4 (zero yt-dlp/YouTube!) OR yt-dlp URL
+    if (localFileRel) {
+      await setStage(job.id, "DOWNLOADING", 15);
+      const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
+      const resolved = path.resolve(process.cwd(), "public", localFileRel.replace(/^\/+/, ""));
+      if (!resolved.startsWith(mediaRoot + path.sep)) {
+        throw new Error("Path file upload tidak diizinkan.");
+      }
+      await stat(resolved);
+      await copyFile(resolved, sourcePath);
+      log(`job ${job.id}: using local uploaded file (${localFileRel})`);
+    } else {
+      await setStage(job.id, "DOWNLOADING", 12);
+      const ytArgs = [
+        "-f", "best[height<=1080][ext=mp4]/bestvideo[height<=1080][ext=mp4]+bestaudio/best[height<=1080]/best",
+        "--no-playlist",
+        "--merge-output-format", "mp4",
+        "--max-filesize", "350M",
+      ];
+      if (process.env.YTDLP_COOKIES) ytArgs.push("--cookies", process.env.YTDLP_COOKIES);
+      ytArgs.push("-o", sourcePath, "--", job.sourceUrl);
+      await run(YTDLP, ytArgs, { timeoutMs: 10 * 60_000 });
+      await stat(sourcePath);
+    }
 
     const totalDurSec = await probeDurationSec(sourcePath);
     let baseTitle = (job.videoTitle || "").trim();
     if (!baseTitle) {
-      baseTitle = (await fetchVideoTitle(job.sourceUrl)) || `Klip ${sourceCredit}`;
+      if (localFileRel) {
+        baseTitle = `Berita Video — ${sourceCredit}`;
+      } else {
+        baseTitle = (await fetchVideoTitle(job.sourceUrl)) || `Klip ${sourceCredit}`;
+      }
     }
 
-    // 2) DETERMINE WINDOWS (DIRECT fast trim OR INHOUSE AI Auto-Clip via free subtitles / Deepgram)
+    // 2) DETERMINE WINDOWS (DIRECT trim / auto-split ~60s OR INHOUSE AI Auto-Clip via subtitles / Deepgram / Groq Whisper)
     let windows = [];
     let transcriptSource = "direct";
     if (engine === "DIRECT") {
-      const startSec = Math.max(0, Math.min(totalDurSec - 1, Number(opts.startSec) || 0));
-      const requestedEnd = opts.endSec !== null && opts.endSec !== undefined ? Number(opts.endSec) : null;
-      const defaultLen = Math.max(5, Math.min(60, Number(job.targetLengthSec) || 30));
-      const endSec = requestedEnd && requestedEnd > startSec
-        ? Math.min(totalDurSec, requestedEnd)
-        : Math.min(totalDurSec, startSec + defaultLen);
-      const durationSec = Math.max(2, Math.min(90, endSec - startSec));
-      windows = [
-        {
-          startMs: Math.round(startSec * 1000),
-          durationMs: Math.round(durationSec * 1000),
-          hookCaption: baseTitle,
-          summary: "",
-          reason: "",
-          score: null,
-        },
-      ];
+      const chunkLen = Math.max(5, Math.min(90, Number(job.targetLengthSec) || 60));
+      if (opts.autoSplit) {
+        const maxClips = Math.max(1, Math.min(20, Number(job.requestedClips) || 10));
+        let cursor = 0;
+        let part = 1;
+        while (cursor < totalDurSec && windows.length < maxClips) {
+          const remaining = totalDurSec - cursor;
+          if (remaining < 3 && windows.length > 0) break;
+          const dur = Math.min(chunkLen, remaining);
+          windows.push({
+            startMs: Math.round(cursor * 1000),
+            durationMs: Math.round(dur * 1000),
+            hookCaption: totalDurSec > chunkLen + 3 ? `${baseTitle} (Bagian ${part})` : baseTitle,
+            summary: "",
+            reason: "Auto-split ~" + chunkLen + "s",
+            score: null,
+          });
+          cursor += chunkLen;
+          part += 1;
+        }
+        transcriptSource = "autosplit";
+      } else {
+        const startSec = Math.max(0, Math.min(Math.max(0, totalDurSec - 1), Number(opts.startSec) || 0));
+        const requestedEnd = opts.endSec !== null && opts.endSec !== undefined ? Number(opts.endSec) : null;
+        const endSec = requestedEnd && requestedEnd > startSec
+          ? Math.min(totalDurSec, requestedEnd)
+          : Math.min(totalDurSec, startSec + chunkLen);
+        const durationSec = Math.max(2, Math.min(90, endSec - startSec));
+        windows = [
+          {
+            startMs: Math.round(startSec * 1000),
+            durationMs: Math.round(durationSec * 1000),
+            hookCaption: baseTitle,
+            summary: "",
+            reason: "",
+            score: null,
+          },
+        ];
+      }
       await setStage(job.id, "CUTTING", 55);
     } else {
       await setStage(job.id, "TRANSCRIBING", 35);
-      // Try FREE timestamped subtitles first (zero API key required!)
-      const subtitleSegments = await extractSubtitlesAsSegments(job.sourceUrl, workDir);
+      // Try FREE subtitles only for URL sources (skip for local uploaded MP4)
+      const subtitleSegments = localFileRel
+        ? []
+        : await extractSubtitlesAsSegments(job.sourceUrl, workDir);
       let deepgramJson = null;
+      let sttSegments = null;
 
       if (subtitleSegments.length >= 3) {
         transcriptSource = "subtitles";
+        sttSegments = subtitleSegments;
         log(`job ${job.id}: extracted ${subtitleSegments.length} subtitle segments (FREE)`);
       } else {
         const dgKey = await getDeepgramKey();
-        if (!dgKey) {
+        const groqKey = await getGroqKey();
+        if (!dgKey && !groqKey) {
           throw new Error(
-            "Video ini tidak memiliki subtitle/auto-caption bawaan dan DEEPGRAM_API_KEY belum diset. Gunakan mode Potong Cepat atau isi DEEPGRAM_API_KEY.",
+            "AI Auto-Clip butuh DEEPGRAM_API_KEY atau GROQ_API_KEY (Whisper) di .env / Pengaturan. Untuk langsung jalan tanpa API key, pilih mode 'Auto-Bagi ~60 Detik'.",
           );
         }
-        transcriptSource = "deepgram";
+        // Extract compressed mono 16kHz audio for speech-to-text (small & fast)
         await run(FFMPEG, ["-y", "-i", sourcePath, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", audioPath]);
-        deepgramJson = await deepgramTranscribe(audioPath, dgKey);
+        if (dgKey) {
+          transcriptSource = "deepgram";
+          deepgramJson = await deepgramTranscribe(audioPath, dgKey);
+          log(`job ${job.id}: transcribed with Deepgram Nova-2`);
+        } else {
+          transcriptSource = "groq-whisper";
+          sttSegments = await groqTranscribeSegments(audioPath, groqKey);
+          log(`job ${job.id}: transcribed ${sttSegments.length} segments with Groq Whisper`);
+        }
       }
 
       await setStage(job.id, "SELECTING", 60);
       const clips = await selectClips(
-        transcriptSource === "subtitles"
-          ? { segments: subtitleSegments }
-          : { deepgramJson },
+        sttSegments ? { segments: sttSegments } : { deepgramJson },
         job,
       );
       if (!clips.length) {
