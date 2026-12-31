@@ -966,18 +966,37 @@ async function processJob(job) {
     for (let i = 0; i < cut.length; i++) {
       const c = cut[i];
       const titleSuffix = cut.length > 1 ? ` — Klip ${i + 1}` : "";
-      const caption = [
-        c.headline,
-        c.summary || "",
-        `Sumber: ${sourceCredit}\nSelengkapnya di kartawarta.com`,
-      ]
-        .filter(Boolean)
-        .join("\n\n");
+      const customCaption =
+        typeof opts.customCaption === "string" && opts.customCaption.trim()
+          ? opts.customCaption.trim().slice(0, 2200)
+          : "";
+      const caption =
+        customCaption ||
+        [
+          c.headline,
+          c.summary || "",
+          `Sumber: ${sourceCredit}\nSelengkapnya di kartawarta.com`,
+        ]
+          .filter(Boolean)
+          .join("\n\n");
+      const rawTags =
+        typeof opts.customHashtags === "string" && opts.customHashtags.trim()
+          ? opts.customHashtags
+          : "kartawarta,beritaterkini,infobandung,fyp";
+      const normalizedHashtags =
+        Array.from(
+          new Set(
+            rawTags
+              .split(/[,\s]+/)
+              .map((t) => t.replace(/^#+/, "").replace(/[^a-zA-Z0-9_]/g, "").toLowerCase().trim())
+              .filter((t) => t.length >= 2 && t.length <= 40),
+          ),
+        ).join(",") || "kartawarta,beritaterkini,infobandung,fyp";
       const content = await prisma.tiktokContent.create({
         data: {
           title: `${baseTitle.slice(0, 120)}${titleSuffix}`,
           caption,
-          hashtags: "kartawarta,beritaterkini,infobandung,fyp",
+          hashtags: normalizedHashtags,
           aspectRatio: "PORTRAIT_9_16",
           outputUrl: c.url,
           thumbnailUrl: c.thumbUrl,

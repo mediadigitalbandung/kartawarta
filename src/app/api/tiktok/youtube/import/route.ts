@@ -50,6 +50,8 @@ const bodySchema = z.object({
   burnCaptions: z.boolean().optional(),
   accountId: z.string().optional().nullable(),
   videoTitle: z.string().max(300).optional().nullable(),
+  caption: z.string().max(2200).optional().nullable(),
+  hashtags: z.string().max(300).optional().nullable(),
   rightsBasis: z.string().max(500).optional().nullable(),
 });
 
@@ -242,6 +244,8 @@ export async function POST(request: NextRequest) {
       photoDurationSec: data.photoDurationSec ?? 4,
       categoryLabel: (data.categoryLabel?.trim() || "BERITA VIDEO").slice(0, 32),
       sourceCredit: (data.sourceCredit?.trim() || defaultSourceCredit).slice(0, 64),
+      customCaption: data.caption?.trim() || null,
+      customHashtags: data.hashtags?.trim() || null,
     };
     await prisma.systemSetting.upsert({
       where: { key: `yt_clip_opts_${job.id}` },

@@ -369,6 +369,11 @@ function YoutubeImportModal({
   const [targetLength, setTargetLength] = useState(60);
   const [clips, setClips] = useState(5);
   const [headline, setHeadline] = useState("");
+  const [caption, setCaption] = useState("");
+  const [hashtags, setHashtags] = useState("");
+  const [aiBrief, setAiBrief] = useState("");
+  const [generatingDraft, setGeneratingDraft] = useState(false);
+  const [aiDraftInfo, setAiDraftInfo] = useState("");
   const [categoryLabel, setCategoryLabel] = useState("BERITA VIDEO");
   const [sourceCredit, setSourceCredit] = useState("");
   const [rightsBasis, setRightsBasis] = useState("");
@@ -512,6 +517,45 @@ function YoutubeImportModal({
     setUploadedFiles((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  const handleGenerateAiDraft = async () => {
+    setError("");
+    setAiDraftInfo("");
+    setGeneratingDraft(true);
+    try {
+      const firstVideo =
+        sourceTab === "UPLOAD"
+          ? uploadedFiles.find((f) => f.kind === "VIDEO")?.url
+          : undefined;
+      const res = await fetch("/api/tiktok/clip-ai-draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          brief: aiBrief.trim() || headline.trim() || undefined,
+          fileNames: uploadedFiles.map((f) => f.name),
+          sourceUrl: sourceTab === "URL" ? url.trim() || undefined : undefined,
+          localVideoUrl: firstVideo,
+          categoryHint: categoryLabel.trim() || undefined,
+          sourceCredit: sourceCredit.trim() || undefined,
+        }),
+      });
+      const j = await res.json();
+      if (!res.ok || !j.success) throw new Error(j.error || "Gagal generate draft AI");
+      if (j.data.headline) setHeadline(j.data.headline);
+      if (j.data.caption) setCaption(j.data.caption);
+      if (j.data.hashtags) setHashtags(j.data.hashtags);
+      if (j.data.categoryLabel) setCategoryLabel(j.data.categoryLabel);
+      setAiDraftInfo(
+        j.data.usedTranscript
+          ? `Dibuat dari audio video (Whisper) + AI (${j.data.provider || "AI"}). Silakan baca & edit sebelum buat video.`
+          : `Dibuat oleh AI (${j.data.provider || "AI"}). Silakan baca & edit sebelum buat video.`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal generate headline & caption AI");
+    } finally {
+      setGeneratingDraft(false);
+    }
+  };
+
   const submit = async () => {
     if (sourceTab === "UPLOAD" && uploadedFiles.length === 0) {
       setError("Pilih & unggah minimal 1 foto atau video terlebih dahulu.");
@@ -532,6 +576,8 @@ function YoutubeImportModal({
         categoryLabel: categoryLabel.trim() || "BERITA VIDEO",
         sourceCredit: sourceCredit.trim() || null,
         videoTitle: headline.trim() || null,
+        caption: caption.trim() || null,
+        hashtags: hashtags.trim() || null,
         rightsBasis: rightsBasis.trim() || null,
       };
       if (sourceTab === "UPLOAD") {
@@ -579,6 +625,10 @@ function YoutubeImportModal({
     setUrl("");
     setUploadedFiles([]);
     setHeadline("");
+    setCaption("");
+    setHashtags("");
+    setAiBrief("");
+    setAiDraftInfo("");
     setSourceCredit("");
     setError("");
     onClose();
@@ -917,18 +967,70 @@ function YoutubeImportModal({
                 </div>
               )}
 
-              {/* Branding metadata */}
+              {/* AI Headline & Caption Generator (review/edit BEFORE rendering video) */}
+              <div className="space-y-2.5 rounded-lg border border-primary/20 bg-primary/5 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-bold text-primary">
+                    <Sparkles size={13} /> Generate Headline &amp; Caption dengan AI
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleGenerateAiDraft}
+                    disabled={generatingDraft || uploadingFile}
+                    className="btn-primary flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
+                  >
+                    {generatingDraft ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                    {generatingDraft ? "AI Menulis…" : "Generate AI"}
+                  </button>
+                </div>
+                <textarea
+                  rows={2}
+                  value={aiBrief}
+                  onChange={(e) => setAiBrief(e.target.value)}
+                  placeholder="Catatan / topik singkat untuk AI (opsional — jika upload video MP4, AI otomatis ikut dengar 60 detik pertama audio video)"
+                  className="input w-full bg-white text-xs"
+                />
+                {aiDraftInfo && (
+                  <p className="text-[11px] font-medium text-emerald-700">✓ {aiDraftInfo}</p>
+                )}
+              </div>
+
+              {/* Branding metadata (editable preview BEFORE creating video) */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
                   <label className="mb-1 block text-xs font-medium text-txt-secondary">
-                    Headline di Frame Video (opsional — otomatis dari judul video)
+                    Headline di Frame Video (bisa diedit sebelum dibuat)
                   </label>
                   <input
                     type="text"
                     value={headline}
                     onChange={(e) => setHeadline(e.target.value)}
-                    placeholder="Kosongkan untuk ambil judul asli video"
+                    placeholder="Isi manual atau klik Generate AI di atas"
                     className="input w-full text-sm"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="mb-1 block text-xs font-medium text-txt-secondary">
+                    Caption TikTok / Reels (bisa dibaca &amp; diedit dulu)
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={caption}
+                    onChange={(e) => setCaption(e.target.value)}
+                    placeholder="Otomatis terisi saat klik Generate AI (atau ketik manual)"
+                    className="input w-full text-xs leading-relaxed"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="mb-1 block text-xs font-medium text-txt-secondary">
+                    Hashtags (pisahkan dengan koma)
+                  </label>
+                  <input
+                    type="text"
+                    value={hashtags}
+                    onChange={(e) => setHashtags(e.target.value)}
+                    placeholder="kartawarta, bandung, beritaterkini, fyp"
+                    className="input w-full text-xs"
                   />
                 </div>
                 <div>
