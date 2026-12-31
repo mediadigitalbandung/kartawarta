@@ -375,6 +375,7 @@ function YoutubeImportModal({
   const [aiBrief, setAiBrief] = useState("");
   const [generatingDraft, setGeneratingDraft] = useState(false);
   const [aiDraftInfo, setAiDraftInfo] = useState("");
+  const [aiError, setAiError] = useState("");
   const [aiAnalysis, setAiAnalysis] = useState<{
     summary: string;
     purpose: string;
@@ -510,7 +511,8 @@ function YoutubeImportModal({
       setUploadedFiles((prev) => [...prev, ...added]);
       if (!headline.trim() && added[0]?.name) {
         const base = added[0].name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
-        if (base) setHeadline(base.slice(0, 120));
+        const isGenericCamName = /^(whatsapp\s+(video|image)|img|vid|dsc|pxl|mov|mvi)\b/i.test(base);
+        if (base && !isGenericCamName) setHeadline(base.slice(0, 120));
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal upload file media");
@@ -547,8 +549,22 @@ function YoutubeImportModal({
 
   const handleGenerateAiDraft = async () => {
     setError("");
+    setAiError("");
     setAiDraftInfo("");
     setAiAnalysis(null);
+
+    const isGenericHeadline = /^(whatsapp\s+(video|image)|img|vid|dsc|pxl|mov|mvi)\b/i.test(
+      headline.trim(),
+    );
+    const effectiveBrief =
+      aiBrief.trim() || (!isGenericHeadline ? headline.trim() : "") || undefined;
+    const hasUploadSelection = sourceTab === "UPLOAD" && selectedFiles.length > 0;
+    const hasSourceUrl = sourceTab === "URL" && Boolean(url.trim());
+    if (!effectiveBrief && !hasUploadSelection && !hasSourceUrl) {
+      setAiError("Unggah & centang foto/video atau isi catatan topik singkat terlebih dahulu.");
+      return;
+    }
+
     setGeneratingDraft(true);
     try {
       const firstVideo =
@@ -559,7 +575,7 @@ function YoutubeImportModal({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          brief: aiBrief.trim() || headline.trim() || undefined,
+          brief: effectiveBrief,
           fileNames: selectedFiles.map((f) => f.name),
           selectedMedia:
             sourceTab === "UPLOAD"
@@ -571,8 +587,15 @@ function YoutubeImportModal({
           sourceCredit: sourceCredit.trim() || undefined,
         }),
       });
-      const j = await res.json();
-      if (!res.ok || !j.success) throw new Error(j.error || "Gagal generate draft AI");
+      const j = await res.json().catch(() => null);
+      if (!res.ok || !j?.success) {
+        const msg =
+          j?.error ||
+          (res.status === 504
+            ? "Waktu analisis AI habis (timeout). Coba ulangi atau kurangi jumlah file terpilih."
+            : `Gagal generate draft AI (HTTP ${res.status}).`);
+        throw new Error(msg);
+      }
       if (j.data.headline) setHeadline(j.data.headline);
       if (j.data.caption) setCaption(j.data.caption);
       if (j.data.hashtags) setHashtags(j.data.hashtags);
@@ -594,13 +617,16 @@ function YoutubeImportModal({
       const parts: string[] = [];
       if (j.data.usedVision) parts.push(`${j.data.inspectedFrames} frame/foto`);
       if (j.data.usedTranscript) parts.push(`audio ${j.data.analyzedVideos} video (Whisper)`);
+      const truncNote = j.data.briefTruncated
+        ? " (catatan panjang dipotong ke 4.000 karakter pertama)"
+        : "";
       setAiDraftInfo(
         parts.length > 0
-          ? `Dianalisis dari ${parts.join(" + ")} via ${j.data.provider || "AI"}. Silakan baca & edit sebelum buat video.`
-          : `Dibuat oleh AI (${j.data.provider || "AI"}). Silakan baca & edit sebelum buat video.`,
+          ? `Dianalisis dari ${parts.join(" + ")} via ${j.data.provider || "AI"}${truncNote}. Silakan baca & edit sebelum buat video.`
+          : `Dibuat oleh AI (${j.data.provider || "AI"})${truncNote}. Silakan baca & edit sebelum buat video.`,
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal generate headline & caption AI");
+      setAiError(e instanceof Error ? e.message : "Gagal generate headline & caption AI");
     } finally {
       setGeneratingDraft(false);
     }
@@ -679,6 +705,7 @@ function YoutubeImportModal({
     setHashtags("");
     setAiBrief("");
     setAiDraftInfo("");
+    setAiError("");
     setAiAnalysis(null);
     setSourceCredit("");
     setError("");
@@ -1059,7 +1086,7 @@ function YoutubeImportModal({
                     className="btn-primary flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50"
                   >
                     {generatingDraft ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-                    {generatingDraft ? "AI Menulis…" : "Generate AI"}
+                    {generatingDraft ? "Menganalisis…" : "Generate AI"}
                   </button>
                 </div>
                 <textarea
@@ -1069,6 +1096,22 @@ function YoutubeImportModal({
                   placeholder="Catatan / konteks tambahan untuk AI (opsional — AI otomatis menganalisis isi foto, frame video, dan transkrip audio)"
                   className="input w-full bg-white text-xs"
                 />
+                {generatingDraft && (
+                  <p className="text-[11px] font-medium text-primary">
+                    Sedang membaca foto, frame video &amp; audio… (±10–25 detik)
+                  </p>
+                )}
+                {aiError && (
+                  <div className="flex items-start gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] text-red-700">
+                    <AlertCircle size={13} className="mt-0.5 shrink-0" />
+                    <span>{aiError}</span>
+                  </div>
+                )}
+                {aiBrief.length > 4000 && !generatingDraft && (
+                  <p className="text-[10px] text-amber-700">
+                    Catatan {aiBrief.length.toLocaleString("id-ID")} karakter — 4.000 karakter pertama akan dipakai sebagai konteks utama AI.
+                  </p>
+                )}
                 {aiDraftInfo && (
                   <p className="text-[11px] font-medium text-emerald-700">✓ {aiDraftInfo}</p>
                 )}
@@ -1253,7 +1296,14 @@ function YoutubeImportModal({
           )}
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-stone-200/80 p-4">
+        <div className="flex flex-col gap-2 border-t border-stone-200/80 p-4">
+          {error && !jobId && (
+            <div className="flex items-start gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] text-red-700">
+              <AlertCircle size={13} className="mt-0.5 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+          <div className="flex justify-end gap-2">
           {!jobId && (
             <>
               <button onClick={close} className="btn-ghost text-sm" disabled={submitting}>
@@ -1295,6 +1345,7 @@ function YoutubeImportModal({
               Tutup (lanjut di background)
             </button>
           )}
+          </div>
         </div>
       </div>
     </div>

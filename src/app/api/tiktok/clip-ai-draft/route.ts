@@ -22,19 +22,19 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 180;
 
 const mediaItemSchema = z.object({
-  url: z.string().min(1).max(300),
+  url: z.string().min(1).max(500),
   kind: z.enum(["VIDEO", "IMAGE"]),
-  name: z.string().max(200).optional(),
+  name: z.string().max(500).nullish(),
 });
 
 const bodySchema = z.object({
-  brief: z.string().max(1500).optional(),
-  fileNames: z.array(z.string().max(200)).max(50).optional(),
-  selectedMedia: z.array(mediaItemSchema).max(50).optional(),
-  sourceUrl: z.string().max(1000).optional(),
-  localVideoUrl: z.string().max(300).optional(),
-  categoryHint: z.string().max(60).optional(),
-  sourceCredit: z.string().max(80).optional(),
+  brief: z.string().max(20000).nullish(),
+  fileNames: z.array(z.string().max(500)).max(50).nullish(),
+  selectedMedia: z.array(mediaItemSchema).max(50).nullish(),
+  sourceUrl: z.string().max(2000).nullish(),
+  localVideoUrl: z.string().max(500).nullish(),
+  categoryHint: z.string().max(120).nullish(),
+  sourceCredit: z.string().max(120).nullish(),
 });
 
 const SAFE_LOCAL_MEDIA_RE =
@@ -43,10 +43,26 @@ const SAFE_VIDEO_EXT_RE = /\.(mp4|mov|webm)$/i;
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
 
-// Cap multimodal inspection so large selections (up to 50) stay fast & under payload limits.
-const MAX_VIDEOS_TO_ANALYZE = 4;
+// Cap multimodal inspection so large selections (up to 50) stay fast & inside Nginx timeouts.
+const MAX_VIDEOS_TO_ANALYZE = 3;
 const MAX_PHOTOS_TO_ANALYZE = 6;
-const MAX_TOTAL_IMAGES = 10;
+const MAX_TOTAL_IMAGES = 8;
+const MAX_BRIEF_PROMPT_CHARS = 4000;
+
+function pickSpread<T>(items: T[], maxCount: number): T[] {
+  if (items.length <= maxCount) return items;
+  if (maxCount <= 1) return [items[0]];
+  const out: T[] = [];
+  const used = new Set<number>();
+  for (let i = 0; i < maxCount; i++) {
+    const idx = Math.round((i * (items.length - 1)) / (maxCount - 1));
+    if (!used.has(idx)) {
+      used.add(idx);
+      out.push(items[idx]);
+    }
+  }
+  return out;
+}
 
 function runCmd(bin: string, args: string[], timeoutMs = 45_000): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -184,17 +200,18 @@ async function transcribeVideoAudio(
 
   const mp3Path = path.join(workDir, `${prefix}.mp3`);
   try {
-    // Listen up to first 3 minutes (180s) at 48kbps mono MP3 (~1 MB, fast & thorough)
+    // Listen up to first 90 seconds at 48kbps mono MP3 (~500 KB, fast & catches core topic)
     await runCmd(
       FFMPEG,
       [
-        "-y", "-t", "180", "-i", fullPath,
+        "-y", "-t", "90", "-i", fullPath,
         "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "48k",
         mp3Path,
       ],
-      45_000,
+      25_000,
     );
     const bytes = await readFile(mp3Path);
+    if (bytes.length < 1024) return "";
     const form = new FormData();
     form.append("file", new Blob([bytes], { type: "audio/mpeg" }), `${prefix}.mp3`);
     form.append("model", model);
@@ -206,12 +223,16 @@ async function transcribeVideoAudio(
       method: "POST",
       headers,
       body: form,
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(30_000),
     });
-    if (!res.ok) return "";
+    if (!res.ok) {
+      console.warn(`[clip-ai-draft] STT ${model} HTTP ${res.status}`);
+      return "";
+    }
     const json = await res.json().catch(() => ({}));
-    return typeof json?.text === "string" ? json.text.trim().slice(0, 2400) : "";
-  } catch {
+    return typeof json?.text === "string" ? json.text.trim().slice(0, 2000) : "";
+  } catch (err) {
+    console.warn("[clip-ai-draft] STT failed:", err instanceof Error ? err.message : err);
     return "";
   }
 }
@@ -233,14 +254,15 @@ async function callOmniRouteVision(
   if (cfg.omniKey) headers.Authorization = `Bearer ${cfg.omniKey}`;
 
   for (const model of ["auto/vision", "auto/best-vision"]) {
+    const t0 = Date.now();
     try {
       const res = await fetch(`${cfg.omniBase}/chat/completions`, {
         method: "POST",
         headers,
-        signal: AbortSignal.timeout(65_000),
+        signal: AbortSignal.timeout(45_000),
         body: JSON.stringify({
           model,
-          max_tokens: 2200,
+          max_tokens: 3000,
           temperature: 0.4,
           messages: [
             { role: "system", content: systemPrompt },
@@ -248,15 +270,23 @@ async function callOmniRouteVision(
           ],
         }),
       });
-      if (!res.ok) continue;
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => "");
+        console.warn(`[clip-ai-draft] vision ${model} HTTP ${res.status}: ${errBody.slice(0, 180)}`);
+        continue;
+      }
       const j = await res.json().catch(() => null);
       const msg = j?.choices?.[0]?.message;
       const text = typeof msg?.content === "string" ? msg.content.trim() : "";
       if (text && text.includes("{")) {
         return { text, provider: `omniroute-${j?.model || model}` };
       }
-    } catch {
-      /* try next vision alias */
+      console.warn(`[clip-ai-draft] vision ${model} returned non-JSON (finish=${j?.choices?.[0]?.finish_reason}, len=${text.length})`);
+    } catch (err) {
+      const elapsed = Date.now() - t0;
+      console.warn(`[clip-ai-draft] vision ${model} error after ${elapsed}ms:`, err instanceof Error ? err.message : err);
+      // Avoid double-waiting on a full timeout; fall back to text AI immediately.
+      if (elapsed >= 40_000) break;
     }
   }
   return null;
@@ -309,24 +339,35 @@ export async function POST(request: NextRequest) {
       throw new ApiError("Anda tidak memiliki izin mengelola konten TikTok", 403);
     }
 
-    const body = await request.json();
-    const data = bodySchema.parse(body ?? {});
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      throw new ApiError("Format request JSON tidak valid.", 400);
+    }
+    const parsedBody = bodySchema.safeParse(body ?? {});
+    if (!parsedBody.success) {
+      console.warn(
+        "[clip-ai-draft] Invalid payload:",
+        parsedBody.error.errors.map((e) => `${e.path.join(".")}:${e.message}`).join("; "),
+      );
+      throw parsedBody.error;
+    }
+    const data = parsedBody.data;
     const cfg = await getSttAndVisionConfig();
 
     // Normalize selected media list (backward-compatible with single localVideoUrl)
-    const rawMedia: Array<{ url: string; kind: "VIDEO" | "IMAGE"; name?: string }> =
+    const rawMedia: Array<{ url: string; kind: "VIDEO" | "IMAGE"; name?: string | null }> =
       data.selectedMedia && data.selectedMedia.length > 0
         ? data.selectedMedia
         : data.localVideoUrl
           ? [{ url: data.localVideoUrl, kind: "VIDEO", name: data.fileNames?.[0] }]
           : [];
 
-    const videos = rawMedia
-      .filter((m) => m.kind === "VIDEO" || SAFE_VIDEO_EXT_RE.test(m.url))
-      .slice(0, MAX_VIDEOS_TO_ANALYZE);
-    const photos = rawMedia
-      .filter((m) => m.kind === "IMAGE" && !SAFE_VIDEO_EXT_RE.test(m.url))
-      .slice(0, MAX_PHOTOS_TO_ANALYZE);
+    const allVideos = rawMedia.filter((m) => m.kind === "VIDEO" || SAFE_VIDEO_EXT_RE.test(m.url));
+    const allPhotos = rawMedia.filter((m) => m.kind === "IMAGE" && !SAFE_VIDEO_EXT_RE.test(m.url));
+    const videos = pickSpread(allVideos, MAX_VIDEOS_TO_ANALYZE);
+    const photos = pickSpread(allPhotos, MAX_PHOTOS_TO_ANALYZE);
 
     const imageDataUrls: string[] = [];
     const imageLabels: string[] = [];
@@ -338,31 +379,34 @@ export async function POST(request: NextRequest) {
       await mkdir(workDir, { recursive: true });
     }
 
-    // 1. Inspect videos: audio transcript + visual keyframes
+    // 1. Inspect sampled videos concurrently (audio transcript + visual keyframes)
     const framesPerVideo = videos.length === 1 && photos.length === 0 ? 3 : videos.length <= 2 ? 2 : 1;
-    for (let i = 0; i < videos.length; i++) {
-      const v = videos[i];
-      const fullPath = await resolveSafeLocalMedia(v.url);
-      if (!fullPath) continue;
+    const videoResults = await Promise.all(
+      videos.map(async (v, i) => {
+        const fullPath = await resolveSafeLocalMedia(v.url);
+        if (!fullPath) return null;
+        const label = (v.name || `Video ${i + 1}`).trim();
+        const [transcript, frames] = await Promise.all([
+          transcribeVideoAudio(fullPath, workDir, `vid-${i}`, cfg),
+          extractVideoKeyframes(fullPath, workDir, `vid-${i}`, framesPerVideo),
+        ]);
+        return { label, transcript, frames };
+      }),
+    );
+    for (const r of videoResults) {
+      if (!r) continue;
       analyzedVideos++;
-      const label = v.name || `Video ${i + 1}`;
-      const [transcript, frames] = await Promise.all([
-        transcribeVideoAudio(fullPath, workDir, `vid-${i}`, cfg),
-        imageDataUrls.length < MAX_TOTAL_IMAGES
-          ? extractVideoKeyframes(fullPath, workDir, `vid-${i}`, framesPerVideo)
-          : Promise.resolve([]),
-      ]);
-      if (transcript) {
-        videoTranscripts.push({ label, text: transcript });
+      if (r.transcript) {
+        videoTranscripts.push({ label: r.label, text: r.transcript });
       }
-      for (let f = 0; f < frames.length; f++) {
+      for (let f = 0; f < r.frames.length; f++) {
         if (imageDataUrls.length >= MAX_TOTAL_IMAGES) break;
-        imageDataUrls.push(frames[f]);
-        imageLabels.push(`Frame ${f + 1} dari ${label}`);
+        imageDataUrls.push(r.frames[f]);
+        imageLabels.push(`Frame ${f + 1} dari ${r.label}`);
       }
     }
 
-    // 2. Inspect photos visually
+    // 2. Inspect sampled photos visually
     for (let i = 0; i < photos.length; i++) {
       if (imageDataUrls.length >= MAX_TOTAL_IMAGES) break;
       const p = photos[i];
@@ -372,17 +416,20 @@ export async function POST(request: NextRequest) {
       if (dataUrl) {
         analyzedPhotos++;
         imageDataUrls.push(dataUrl);
-        imageLabels.push(`Foto ${i + 1}: ${p.name || path.basename(fullPath)}`);
+        imageLabels.push(`Foto ${i + 1}: ${(p.name || path.basename(fullPath)).trim()}`);
       }
     }
 
     const fileContext = (data.fileNames || rawMedia.map((m) => m.name || ""))
-      .filter(Boolean)
+      .filter((n): n is string => Boolean(n && n.trim()))
+      .slice(0, 12)
       .map((n) => n.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim())
       .filter(Boolean)
       .join(", ");
 
-    const briefText = (data.brief || "").trim();
+    const rawBrief = (data.brief || "").trim();
+    const briefTruncated = rawBrief.length > MAX_BRIEF_PROMPT_CHARS;
+    const briefText = rawBrief.slice(0, MAX_BRIEF_PROMPT_CHARS).trim();
     if (
       !briefText &&
       videoTranscripts.length === 0 &&
@@ -521,6 +568,7 @@ export async function POST(request: NextRequest) {
       caption,
       hashtags,
       categoryLabel,
+      briefTruncated,
       usedVision,
       usedTranscript: videoTranscripts.length > 0,
       analyzedVideos,
@@ -529,6 +577,11 @@ export async function POST(request: NextRequest) {
       provider,
     });
   } catch (err) {
+    if (err instanceof ApiError) {
+      console.warn(`[clip-ai-draft] ApiError ${err.statusCode}: ${err.message}`);
+    } else if (!(err instanceof z.ZodError)) {
+      console.error("[clip-ai-draft] Unexpected error:", err);
+    }
     return errorResponse(err);
   } finally {
     await rm(workDir, { recursive: true, force: true }).catch(() => {});
