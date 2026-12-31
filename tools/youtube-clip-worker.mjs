@@ -505,172 +505,98 @@ async function selectClips({ deepgramJson, segments }, job) {
   return data.data.clips || [];
 }
 
-/** Build crisp Kartawarta 9:16 broadcast-grade transparent PNG overlay for NEWS_FRAME or FULL_VERTICAL. */
+/**
+ * Kartawarta 9:16 editorial overlay — modeled directly after `src/lib/social/reel-frame.ts`.
+ * Sleek, airy, non-rigid: top media dissolves seamlessly into deep Kartawarta navy (`#001530`),
+ * crisp red category pill, bold headline, clean open space for animated captions, subtle brand bar.
+ */
 async function buildClipOverlayPng(outPath, { headline, category, sourceCredit, frameStyle }) {
   const cat = (category || "BERITA VIDEO").toUpperCase().slice(0, 22);
-  const badgeW = Math.max(170, cat.length * 14 + 62);
-  const credit = (sourceCredit || "Kartawarta").slice(0, 42);
-  const dateLabel = new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    timeZone: "Asia/Jakarta",
-  })
-    .format(new Date())
-    .toUpperCase();
-  const dateW = Math.max(180, dateLabel.length * 12 + 44);
+  const badgeW = Math.max(132, cat.length * 14 + 40);
+  const credit = (sourceCredit || "Kartawarta").slice(0, 38);
 
   let svg;
   if (frameStyle === "FULL_VERTICAL") {
-    const shortHead = wrapText(headline || "Cuplikan Berita Terkini", 58, 1)[0] || "";
+    const shortHead = wrapText(headline || "Cuplikan Berita Terkini", 44, 2);
+    const headTspans = shortHead
+      .map((line, i) => `<tspan x="60" dy="${i === 0 ? 0 : 42}">${escapeXml(line)}</tspan>`)
+      .join("");
+    const headY = shortHead.length > 1 ? 1420 : 1455;
     svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
     <linearGradient id="topScrim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#000d21" stop-opacity="0.82" />
-      <stop offset="100%" stop-color="#000d21" stop-opacity="0" />
+      <stop offset="0%" stop-color="#001530" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#001530" stop-opacity="0" />
     </linearGradient>
     <linearGradient id="botScrim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#000d21" stop-opacity="0" />
-      <stop offset="55%" stop-color="#000d21" stop-opacity="0.72" />
-      <stop offset="100%" stop-color="#000a1a" stop-opacity="0.94" />
-    </linearGradient>
-    <linearGradient id="topBar" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#e11d48" />
-      <stop offset="65%" stop-color="#b7102a" />
-      <stop offset="100%" stop-color="#facc15" />
+      <stop offset="0%" stop-color="#001530" stop-opacity="0" />
+      <stop offset="48%" stop-color="#001530" stop-opacity="0.62" />
+      <stop offset="100%" stop-color="#001530" stop-opacity="0.96" />
     </linearGradient>
   </defs>
+  <rect x="0" y="0" width="${W}" height="240" fill="url(#topScrim)" />
+  <rect x="0" y="1140" width="${W}" height="780" fill="url(#botScrim)" />
 
-  <rect x="0" y="0" width="${W}" height="280" fill="url(#topScrim)" />
-  <rect x="0" y="1200" width="${W}" height="720" fill="url(#botScrim)" />
-  <rect x="0" y="0" width="${W}" height="10" fill="url(#topBar)" />
+  <rect x="60" y="88" rx="6" ry="6" width="${badgeW}" height="42" fill="#b7102a" />
+  <text x="${60 + badgeW / 2}" y="116" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff" letter-spacing="1.8">${escapeXml(cat)}</text>
 
-  <!-- Subtle broadcast outer viewfinder brackets -->
-  <path d="M36 106 L36 66 L76 66 M1004 66 L1044 66 L1044 106 M36 1614 L36 1654 L76 1654 M1004 1654 L1044 1654 L1044 1614" fill="none" stroke="#ffffff" stroke-opacity="0.38" stroke-width="3" />
+  <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="34" font-weight="800" fill="#ffffff">
+    <tspan x="60" y="${headY}">${headTspans}</tspan>
+  </text>
 
-  <!-- Header row: brand left + category pill right -->
-  <rect x="52" y="84" rx="10" ry="10" width="286" height="52" fill="#001530" fill-opacity="0.88" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5" />
-  <rect x="68" y="97" width="6" height="26" rx="2" fill="#e11d48" />
-  <text x="86" y="119" font-family="'Inter','DejaVu Sans',sans-serif" font-size="25" font-weight="800" fill="#ffffff" letter-spacing="1.8">KARTAWARTA</text>
-
-  <rect x="${W - 52 - badgeW}" y="86" rx="24" ry="24" width="${badgeW}" height="48" fill="#b7102a" fill-opacity="0.94" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.5" />
-  <circle cx="${W - 52 - badgeW + 22}" cy="110" r="5" fill="#facc15" />
-  <text x="${W - 52 - badgeW + 38}" y="117" font-family="'Inter','DejaVu Sans',sans-serif" font-size="18" font-weight="800" fill="#ffffff" letter-spacing="1.4">${escapeXml(cat)}</text>
-
-  <!-- Dedicated lower caption + info glass panel -->
-  <rect x="44" y="1282" rx="22" ry="22" width="${W - 88}" height="346" fill="#001530" fill-opacity="0.62" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5" />
-  <rect x="44" y="1306" width="8" height="298" rx="4" fill="#e11d48" />
-
-  <!-- Small label for moving subtitle area (captions render at y~1300..1470) -->
-  <rect x="462" y="1266" rx="14" ry="14" width="156" height="30" fill="#001530" fill-opacity="0.92" stroke="#facc15" stroke-opacity="0.65" stroke-width="1.5" />
-  <text x="540" y="1287" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="14" font-weight="800" fill="#facc15" letter-spacing="1.6">SUBTITLE</text>
-
-  <!-- Info divider & metadata strip -->
-  <line x1="72" y1="1494" x2="${W - 72}" y2="1494" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5" />
-  <text x="76" y="1534" font-family="'Inter','DejaVu Sans',sans-serif" font-size="22" font-weight="700" fill="#ffffff">${escapeXml(shortHead)}</text>
-
-  <text x="76" y="1584" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="700" fill="#facc15">SUMBER:</text>
-  <text x="174" y="1584" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="600" fill="#e2e8f0">${escapeXml(credit)}</text>
-  <text x="${W - 76}" y="1584" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff">kartawarta.com</text>
+  <rect x="0" y="1526" width="${W}" height="76" fill="#000000" fill-opacity="0.38" />
+  <rect x="60" y="1546" width="6" height="36" fill="#b7102a" />
+  <text x="82" y="1576" font-family="'Inter','DejaVu Sans',sans-serif" font-size="30" font-weight="800" fill="#ffffff" letter-spacing="1">KARTAWARTA</text>
+  <text x="${W - 60}" y="1574" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="600" fill="#e2e8f0">Sumber: ${escapeXml(credit)}</text>
 </svg>`;
   } else {
-    const headlineLines = wrapText(headline || "Cuplikan Berita Terkini", 30, 3);
-    const lineCount = Math.max(1, headlineLines.length);
-    const headFontSize = lineCount >= 3 ? 42 : 48;
-    const headLineH = lineCount >= 3 ? 52 : 58;
-    const headlineY = lineCount >= 3 ? 286 : lineCount === 2 ? 304 : 330;
+    // Editorial Reels style: full-bleed top media (y=0..960) seamlessly dissolving into #001530 navy
+    const headlineLines = wrapText(headline || "Cuplikan Berita Terkini", 26, 3);
+    const headFont = headlineLines.length >= 3 ? 44 : 50;
+    const headLh = headlineLines.length >= 3 ? 54 : 60;
+    const headY = 1044;
     const headlineTspans = headlineLines
-      .map((line, i) => `<tspan x="84" dy="${i === 0 ? 0 : headLineH}">${escapeXml(line)}</tspan>`)
+      .map((line, i) => `<tspan x="60" dy="${i === 0 ? 0 : headLh}">${escapeXml(line)}</tspan>`)
       .join("");
 
     svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
-    <linearGradient id="topPanelGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#000f24" stop-opacity="0.92" />
-      <stop offset="100%" stop-color="#001b3d" stop-opacity="0.72" />
+    <linearGradient id="imgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#001530" stop-opacity="0.18" />
+      <stop offset="46%" stop-color="#001530" stop-opacity="0.45" />
+      <stop offset="82%" stop-color="#001530" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#001530" stop-opacity="1" />
     </linearGradient>
-    <linearGradient id="botPanelGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#001b3d" stop-opacity="0.76" />
-      <stop offset="65%" stop-color="#000f24" stop-opacity="0.90" />
-      <stop offset="100%" stop-color="#000814" stop-opacity="0.97" />
+    <linearGradient id="topSoft" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#001530" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#001530" stop-opacity="0" />
     </linearGradient>
-    <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#e11d48" />
-      <stop offset="68%" stop-color="#b7102a" />
-      <stop offset="100%" stop-color="#facc15" />
-    </linearGradient>
-    <pattern id="subtleGrid" width="40" height="40" patternUnits="userSpaceOnUse">
-      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1" />
-    </pattern>
   </defs>
 
-  <!-- Structured dark-navy broadcast chrome above & below the 16:9 video window (y=520..1128) -->
-  <rect x="0" y="0" width="${W}" height="514" fill="url(#topPanelGrad)" />
-  <rect x="0" y="0" width="${W}" height="514" fill="url(#subtleGrid)" />
-  <rect x="0" y="1134" width="${W}" height="786" fill="url(#botPanelGrad)" />
-  <rect x="0" y="1134" width="${W}" height="786" fill="url(#subtleGrid)" />
+  <!-- Silky top vignette + seamless fade into solid Kartawarta navy (#001530) -->
+  <rect x="0" y="0" width="${W}" height="150" fill="url(#topSoft)" />
+  <rect x="0" y="0" width="${W}" height="960" fill="url(#imgGrad)" />
+  <rect x="0" y="960" width="${W}" height="${H - 960}" fill="#001530" />
 
-  <!-- Top crimson-to-gold accent bar -->
-  <rect x="0" y="0" width="${W}" height="10" fill="url(#accentGrad)" />
+  <!-- Subtle top-right source credit pill -->
+  <text x="${W - 60}" y="94" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="18" font-weight="600" fill="#f8fafc" fill-opacity="0.9">Sumber: ${escapeXml(credit)}</text>
 
-  <!-- ZONE 1: Brand header bar (y=56..118) -->
-  <rect x="48" y="58" rx="10" ry="10" width="292" height="54" fill="#000a1a" fill-opacity="0.88" stroke="#e11d48" stroke-opacity="0.55" stroke-width="1.5" />
-  <rect x="64" y="72" width="6" height="26" rx="2" fill="#e11d48" />
-  <text x="82" y="94" font-family="'Inter','DejaVu Sans',sans-serif" font-size="26" font-weight="800" fill="#ffffff" letter-spacing="1.8">KARTAWARTA</text>
+  <!-- Crisp red category badge right on the fade seam (matches reel-frame.ts) -->
+  <rect x="60" y="932" rx="6" ry="6" width="${badgeW}" height="44" fill="#b7102a" />
+  <text x="${60 + badgeW / 2}" y="962" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="800" fill="#ffffff" letter-spacing="1.8">${escapeXml(cat)}</text>
 
-  <rect x="${W - 48 - dateW}" y="62" rx="22" ry="22" width="${dateW}" height="46" fill="#001530" fill-opacity="0.85" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5" />
-  <text x="${W - 48 - dateW / 2}" y="91" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="17" font-weight="700" fill="#cbd5e1" letter-spacing="1.1">${escapeXml(dateLabel)}</text>
-
-  <!-- ZONE 2: Dedicated Headline Panel (y=142..490) -->
-  <rect x="48" y="142" rx="22" ry="22" width="${W - 96}" height="346" fill="#001530" fill-opacity="0.88" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5" />
-  <rect x="48" y="166" width="10" height="298" rx="5" fill="#e11d48" />
-
-  <!-- Category kicker badge -->
-  <rect x="84" y="170" rx="8" ry="8" width="${badgeW}" height="44" fill="#b7102a" />
-  <circle cx="106" cy="192" r="5" fill="#facc15" />
-  <text x="122" y="199" font-family="'Inter','DejaVu Sans',sans-serif" font-size="18" font-weight="800" fill="#ffffff" letter-spacing="1.5">${escapeXml(cat)}</text>
-
-  <!-- Bold news headline -->
-  <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="${headFontSize}" font-weight="800" fill="#ffffff" letter-spacing="-0.4">
-    <tspan x="84" y="${headlineY}">${headlineTspans}</tspan>
+  <!-- Bold left-aligned editorial headline (larger than captions, clean open canvas) -->
+  <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="${headFont}" font-weight="800" fill="#ffffff" letter-spacing="-0.4">
+    <tspan x="60" y="${headY}">${headlineTspans}</tspan>
   </text>
 
-  <!-- Subtle bottom accent inside headline card -->
-  <rect x="84" y="438" width="90" height="5" rx="2.5" fill="#facc15" />
-  <text x="190" y="447" font-family="'Inter','DejaVu Sans',sans-serif" font-size="16" font-weight="700" fill="#94a3b8" letter-spacing="1.5">SOROTAN UTAMA • KARTAWARTA.COM</text>
-
-  <!-- ZONE 3: Framed 16:9 Video Viewport (y=520..1128) -->
-  <rect x="0" y="512" width="${W}" height="8" fill="url(#accentGrad)" />
-  <rect x="0" y="1128" width="${W}" height="8" fill="url(#accentGrad)" />
-  <!-- Crisp corner viewfinder brackets inside the video frame -->
-  <path d="M26 574 L26 538 L62 538 M1018 538 L1054 538 L1054 574 M26 1074 L26 1110 L62 1110 M1018 1110 L1054 1110 L1054 1074" fill="none" stroke="#ffffff" stroke-opacity="0.72" stroke-width="4" />
-  <!-- Video live-tag badge top-right inside viewport -->
-  <rect x="${W - 166}" y="538" rx="16" ry="16" width="128" height="34" fill="#000a1a" fill-opacity="0.78" stroke="#e11d48" stroke-opacity="0.8" stroke-width="1.5" />
-  <circle cx="${W - 144}" cy="555" r="5" fill="#e11d48" />
-  <text x="${W - 130}" y="561" font-family="'Inter','DejaVu Sans',sans-serif" font-size="15" font-weight="800" fill="#f8fafc" letter-spacing="1.5">VIDEO</text>
-
-  <!-- ZONE 4: Source Credit Bar (y=1154..1212) -->
-  <rect x="48" y="1154" rx="14" ry="14" width="${W - 96}" height="58" fill="#001530" fill-opacity="0.90" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5" />
-  <rect x="48" y="1166" width="6" height="34" rx="3" fill="#facc15" />
-  <text x="72" y="1190" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#facc15" letter-spacing="0.8">SUMBER:</text>
-  <text x="172" y="1190" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="600" fill="#f1f5f9">${escapeXml(credit)}</text>
-  <text x="${W - 72}" y="1190" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="18" font-weight="700" fill="#94a3b8">kartawarta.com</text>
-
-  <!-- ZONE 5: Dedicated Animated Subtitle Stage (y=1246..1536) -->
-  <rect x="48" y="1248" rx="22" ry="22" width="${W - 96}" height="288" fill="#000f24" fill-opacity="0.72" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5" />
-  <rect x="462" y="1232" rx="14" ry="14" width="156" height="30" fill="#001530" fill-opacity="0.96" stroke="#facc15" stroke-opacity="0.7" stroke-width="1.5" />
-  <text x="540" y="1253" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="14" font-weight="800" fill="#facc15" letter-spacing="1.6">SUBTITLE</text>
-
-  <!-- ZONE 6: Broadcast Lower-Third Brand Footer (y=1568..1662, above TikTok UI) -->
-  <rect x="0" y="1568" width="${W}" height="94" fill="#000a1a" fill-opacity="0.92" />
-  <rect x="0" y="1568" width="${W}" height="4" fill="url(#accentGrad)" />
-  <rect x="48" y="1592" width="7" height="44" rx="2" fill="#e11d48" />
-  <text x="70" y="1615" font-family="'Inter','DejaVu Sans',sans-serif" font-size="28" font-weight="800" fill="#ffffff" letter-spacing="1.8">KARTAWARTA</text>
-  <text x="70" y="1638" font-family="'Inter','DejaVu Sans',sans-serif" font-size="15" font-weight="600" fill="#94a3b8" letter-spacing="1.4">MEDIA BERITA DIGITAL</text>
-  <text x="${W - 48}" y="1612" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="22" font-weight="800" fill="#facc15">kartawarta.com</text>
-  <text x="${W - 48}" y="1637" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="15" font-weight="600" fill="#cbd5e1">Follow @kartawarta</text>
+  <!-- Translucent bottom brand bar matching reel-frame.ts safe-zone -->
+  <rect x="0" y="1526" width="${W}" height="76" fill="#000000" fill-opacity="0.35" />
+  <rect x="60" y="1546" width="6" height="36" fill="#b7102a" />
+  <text x="84" y="1576" font-family="'Inter','DejaVu Sans',sans-serif" font-size="32" font-weight="800" fill="#ffffff" letter-spacing="1">KARTAWARTA</text>
+  <text x="${W - 60}" y="1573" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="600" fill="#facc15">kartawarta.com</text>
 </svg>`;
   }
 
@@ -745,21 +671,13 @@ function extractDeepgramWords(dgJson) {
 
 const ALLOWED_VO_VOICES = new Set(["kore", "iapetus", "aoede", "charon", "fenrir", "puck"]);
 
-function buildAutoIntroScript({ headline, category, sourceCredit }) {
-  const cleanHead = String(headline || "sorotan berita terbaru").replace(/\s*\(Bagian \d+\)\s*$/i, "").trim();
-  const cat = String(category || "").toLowerCase();
-  const prefix = cat.includes("promo") || cat.includes("umkm")
-    ? "Sobat Kartawarta, simak informasi menarik berikut."
-    : cat.includes("bola") || cat.includes("olahraga")
-      ? "Pemirsa Kartawarta, inilah update olahraga terbaru."
-      : "Pemirsa Kartawarta, berikut laporan selengkapnya.";
-  const creditPart = sourceCredit && !/kartawarta|upload/i.test(sourceCredit) ? ` Laporan dari ${sourceCredit}.` : "";
-  return `${prefix} ${cleanHead}.${creditPart}`.slice(0, 260);
+function buildAutoIntroScript({ headline }) {
+  const cleanHead = String(headline || "fakta mengejutkan ini").replace(/\s*\(Bagian \d+\)\s*$/i, "").trim().slice(0, 72);
+  return `Ternyata begini fakta di balik ${cleanHead}! Lihat detik-detiknya sekarang.`.slice(0, 150);
 }
 
-function buildAutoClosingScript({ sourceCredit }) {
-  const creditPart = sourceCredit && !/kartawarta|upload/i.test(sourceCredit) ? ` Terima kasih atas informasi dari ${sourceCredit}.` : "";
-  return `Demikian sorotan Kartawarta kali ini.${creditPart} Bagaimana menurut Anda? Tulis di kolom komentar dan baca berita lengkapnya di kartawarta.com.`.slice(0, 220);
+function buildAutoClosingScript() {
+  return "Menurut kamu gimana? Komen sekarang dan cek detailnya di kartawarta.com!".slice(0, 120);
 }
 
 async function synthesizeVoiceOverWav(text, outWavPath, preferredVoice = "kore") {
@@ -882,144 +800,108 @@ async function buildRoundedThumbBuffer(srcPath, tw, th, radius = 24) {
     .toBuffer();
 }
 
+/**
+ * Sleek Reels-style Opening & Closing visuals matching `src/lib/social/reel-frame.ts`.
+ * No bulky boxes or giant cards: clean full-bleed media dissolving into `#001530`,
+ * crisp red category kicker, punchy clickbait hook on Opening, minimalist Kartawarta brand on Closing.
+ */
 async function buildVoCardPng(
   outPath,
-  { variant, headline, category, sourceCredit, backdropJpgPath, thumbSourcePath = null, thumbIsPhoto = false },
+  { variant, headline, category, sourceCredit, backdropJpgPath, thumbSourcePath = null },
 ) {
   const isIntro = variant === "intro";
-  const cat = (category || "BERITA VIDEO").toUpperCase().slice(0, 24);
-  const badgeLabel = isIntro ? cat : "SIMAK SELENGKAPNYA";
-  const badgeW = Math.max(210, badgeLabel.length * 14 + 62);
-  const headlineLines = wrapText(
-    isIntro ? headline || "Sorotan Berita Terbaru" : "Baca Berita Lengkap & Terverifikasi",
-    30,
-    3,
-  );
-  const headlineTspans = headlineLines
-    .map((line, i) => `<tspan x="540" text-anchor="middle" dy="${i === 0 ? 0 : 60}">${escapeXml(line)}</tspan>`)
-    .join("");
-  const credit = (sourceCredit || "Kartawarta").slice(0, 40);
+  const cat = (category || "BERITA VIDEO").toUpperCase().slice(0, 22);
+  const credit = (sourceCredit || "Kartawarta").slice(0, 38);
+  const cx = W / 2;
+  const imgSrc = thumbSourcePath || backdropJpgPath;
 
-  const hasThumb = Boolean(thumbSourcePath);
-  const TW = 860;
-  const TH = 484;
-  const TX = Math.round((W - TW) / 2); // 110
-  const TY = 225;
-  const thumbPillLabel = thumbIsPhoto ? "FOTO" : isIntro ? "CUPLIKAN" : "RINGKASAN";
-  const thumbPillW = thumbPillLabel.length * 13 + 36;
-
-  const cardY = hasThumb ? 742 : 500;
-  const cardH = hasThumb ? 500 : 620;
-  const badgeY = hasThumb ? cardY + 38 : 560;
-  const headY = hasThumb ? (headlineLines.length <= 2 ? cardY + 178 : cardY + 148) : isIntro ? 710 : 735;
-  const dividerY = hasThumb ? cardY + 332 : 965;
-  const metaY1 = hasThumb ? cardY + 392 : isIntro ? 1025 : 1022;
-  const metaY2 = hasThumb ? cardY + 436 : 1068;
-
-  const svgBase = `<?xml version="1.0" encoding="UTF-8"?>
+  let svg;
+  if (isIntro) {
+    const hookLines = wrapText(headline || "Fakta Mengejutkan yang Baru Terungkap!", 22, 3);
+    const hookFont = hookLines.length >= 3 ? 52 : 60;
+    const hookLh = hookLines.length >= 3 ? 62 : 70;
+    const hookTspans = hookLines
+      .map((line, i) => `<tspan x="${cx}" text-anchor="middle" dy="${i === 0 ? 0 : hookLh}">${escapeXml(line)}</tspan>`)
+      .join("");
+    svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#000f24" stop-opacity="0.90" />
-      <stop offset="50%" stop-color="#071e3f" stop-opacity="0.78" />
-      <stop offset="100%" stop-color="#000814" stop-opacity="0.96" />
+    <linearGradient id="ogo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#001530" stop-opacity="0.22" />
+      <stop offset="50%" stop-color="#001530" stop-opacity="0.58" />
+      <stop offset="100%" stop-color="#001530" stop-opacity="1" />
     </linearGradient>
-    <linearGradient id="barGrad" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#e11d48" />
-      <stop offset="68%" stop-color="#b7102a" />
-      <stop offset="100%" stop-color="#facc15" />
-    </linearGradient>
-    <pattern id="voGrid" width="40" height="40" patternUnits="userSpaceOnUse">
-      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1" />
-    </pattern>
   </defs>
-  <rect width="${W}" height="${H}" fill="url(#bgGrad)" />
-  <rect width="${W}" height="${H}" fill="url(#voGrid)" />
+  <rect x="0" y="0" width="${W}" height="1060" fill="url(#ogo)" />
+  <rect x="0" y="1060" width="${W}" height="${H - 1060}" fill="#001530" />
 
-  <!-- Top broadcast accent bar -->
-  <rect x="0" y="0" width="${W}" height="10" fill="url(#barGrad)" />
+  <!-- Subtle minimal brand mark at top (no giant box) -->
+  <text x="60" y="96" font-family="'Inter','DejaVu Sans',sans-serif" font-size="26" font-weight="800" fill="#ffffff" letter-spacing="2">KARTAWARTA</text>
+  <rect x="60" y="106" width="52" height="4" fill="#b7102a" />
 
-  <!-- Header row matching NEWS_FRAME -->
-  <rect x="48" y="58" rx="10" ry="10" width="292" height="54" fill="#000a1a" fill-opacity="0.88" stroke="#e11d48" stroke-opacity="0.55" stroke-width="1.5" />
-  <rect x="64" y="72" width="6" height="26" rx="2" fill="#e11d48" />
-  <text x="82" y="94" font-family="'Inter','DejaVu Sans',sans-serif" font-size="26" font-weight="800" fill="#ffffff" letter-spacing="1.8">KARTAWARTA</text>
-
-  <rect x="${W - 238}" y="62" rx="22" ry="22" width="190" height="46" fill="${isIntro ? "#b7102a" : "#001530"}" fill-opacity="0.92" stroke="${isIntro ? "#facc15" : "#e11d48"}" stroke-opacity="0.7" stroke-width="1.5" />
-  <text x="${W - 143}" y="91" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="17" font-weight="800" fill="#ffffff" letter-spacing="1.6">${isIntro ? "PEMBUKAAN" : "PENUTUP"}</text>
-
-  ${
-    hasThumb
-      ? `<rect x="${TX - 5}" y="${TY - 5}" rx="28" ry="28" width="${TW + 10}" height="${TH + 10}" fill="#000a1a" fill-opacity="0.6" />`
-      : ""
-  }
-
-  <!-- Center framed news card with crimson left accent -->
-  <rect x="48" y="${cardY}" rx="22" ry="22" width="${W - 96}" height="${cardH}" fill="#001530" fill-opacity="0.86" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5" />
-  <rect x="48" y="${cardY + 24}" width="10" height="${cardH - 48}" rx="5" fill="#e11d48" />
-  <rect x="${Math.round((W - badgeW) / 2)}" y="${badgeY}" rx="23" ry="23" width="${badgeW}" height="46" fill="#b7102a" />
-  <text x="540" y="${badgeY + 31}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff" letter-spacing="2">${escapeXml(badgeLabel)}</text>
-
-  <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="${hasThumb ? 48 : 56}" font-weight="800" fill="#ffffff">
-    <tspan x="540" y="${headY}">${headlineTspans}</tspan>
+  <!-- Open editorial hook right over the smooth fade seam -->
+  <text x="${cx}" y="1010" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="24" font-weight="800" fill="#facc15" letter-spacing="4">${escapeXml(cat)}</text>
+  <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="${hookFont}" font-weight="800" fill="#ffffff" letter-spacing="-0.6">
+    <tspan x="${cx}" y="1095">${hookTspans}</tspan>
   </text>
-
-  <rect x="460" y="${dividerY}" width="160" height="6" rx="3" fill="#facc15" />
-
-  ${
-    isIntro
-      ? `<text x="540" y="${metaY1}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="25" font-weight="600" fill="#e2e8f0">Sumber: ${escapeXml(credit)}</text>
-         <text x="540" y="${metaY2}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="500" fill="#94a3b8">Simak cuplikan selengkapnya →</text>`
-      : `<text x="540" y="${metaY1}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="36" font-weight="800" fill="#facc15">kartawarta.com</text>
-         <text x="540" y="${metaY2}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="21" font-weight="500" fill="#cbd5e1">Follow @kartawarta • Tulis pendapat di komentar</text>`
-  }
-
-  <!-- Dedicated animated VO subtitle stage matching NEWS_FRAME -->
-  <rect x="48" y="1268" rx="22" ry="22" width="${W - 96}" height="268" fill="#000f24" fill-opacity="0.72" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5" />
-  <rect x="462" y="1252" rx="14" ry="14" width="156" height="30" fill="#001530" fill-opacity="0.96" stroke="#facc15" stroke-opacity="0.7" stroke-width="1.5" />
-  <text x="540" y="1273" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="14" font-weight="800" fill="#facc15" letter-spacing="1.6">NARASI</text>
-
-  <!-- Broadcast Lower-Third Brand Footer (matches NEWS_FRAME, above TikTok UI) -->
-  <rect x="0" y="1568" width="${W}" height="94" fill="#000a1a" fill-opacity="0.92" />
-  <rect x="0" y="1568" width="${W}" height="4" fill="url(#barGrad)" />
-  <rect x="48" y="1592" width="7" height="44" rx="2" fill="#e11d48" />
-  <text x="70" y="1615" font-family="'Inter','DejaVu Sans',sans-serif" font-size="28" font-weight="800" fill="#ffffff" letter-spacing="1.8">KARTAWARTA</text>
-  <text x="70" y="1638" font-family="'Inter','DejaVu Sans',sans-serif" font-size="15" font-weight="600" fill="#94a3b8" letter-spacing="1.4">MEDIA BERITA DIGITAL</text>
-  <text x="${W - 48}" y="1612" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="22" font-weight="800" fill="#facc15">kartawarta.com</text>
-  <text x="${W - 48}" y="1637" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="15" font-weight="600" fill="#cbd5e1">Follow @kartawarta</text>
+  <rect x="${cx - 110}" y="${1100 + hookLines.length * hookLh - 24}" width="220" height="5" fill="#b7102a" />
+  <text x="${cx}" y="${1100 + hookLines.length * hookLh + 20}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="22" font-weight="500" fill="#cbd5e1">Sumber: ${escapeXml(credit)}</text>
 </svg>`;
-
-  const composites = [{ input: Buffer.from(svgBase) }];
-  if (thumbSourcePath) {
-    try {
-      const thumbBuf = await buildRoundedThumbBuffer(thumbSourcePath, TW, TH, 24);
-      const svgThumbOverlay = `<?xml version="1.0" encoding="UTF-8"?>
+  } else {
+    svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  <rect x="${TX}" y="${TY}" rx="24" ry="24" width="${TW}" height="${TH}" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="3" />
-  <rect x="${TX}" y="${TY + TH - 5}" rx="0" ry="0" width="${TW}" height="5" fill="#e11d48" fill-opacity="0.9" />
-  <rect x="${TX + 22}" y="${TY + TH - 58}" rx="18" ry="18" width="${thumbPillW}" height="36" fill="#000a1a" fill-opacity="0.82" stroke="#facc15" stroke-opacity="0.7" stroke-width="1.5" />
-  <circle cx="${TX + 40}" cy="${TY + TH - 40}" r="5" fill="#e11d48" />
-  <text x="${TX + 54}" y="${TY + TH - 34}" font-family="'Inter','DejaVu Sans',sans-serif" font-size="16" font-weight="800" fill="#f8fafc" letter-spacing="1.4">${thumbPillLabel}</text>
+  <defs>
+    <linearGradient id="cgo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#001530" stop-opacity="0.45" />
+      <stop offset="55%" stop-color="#001530" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#001530" stop-opacity="1" />
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="${W}" height="820" fill="url(#cgo)" />
+  <rect x="0" y="820" width="${W}" height="${H - 820}" fill="#001530" />
+
+  <!-- Minimalist Kartawarta closing mark (matching reel-frame.ts buildClosingSvg) -->
+  <text x="${cx}" y="965" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="92" font-weight="800" fill="#ffffff" letter-spacing="2">KARTAWARTA</text>
+  <rect x="${cx - 160}" y="1006" width="320" height="5" fill="#b7102a" />
+  <text x="${cx}" y="1078" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="38" font-weight="700" fill="#facc15" letter-spacing="1">kartawarta.com</text>
+  <text x="${cx}" y="1142" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="26" font-weight="500" fill="#e2e8f0" fill-opacity="0.88">Ikuti @kartawarta • Tulis pendapatmu di komentar</text>
 </svg>`;
-      composites.push({ input: thumbBuf, left: TX, top: TY });
-      composites.push({ input: Buffer.from(svgThumbOverlay) });
-    } catch (e) {
-      log("VO card thumbnail composite skipped:", e instanceof Error ? e.message.slice(0, 120) : e);
-    }
   }
 
-  const bgSource = backdropJpgPath || thumbSourcePath;
-  if (bgSource) {
+  const composites = [{ input: Buffer.from(svg), top: 0, left: 0 }];
+  if (imgSrc) {
     try {
-      const bg = await sharp(bgSource)
+      const topH = isIntro ? 1060 : 820;
+      const topFill = await sharp(imgSrc)
         .rotate()
-        .resize(W, H, { fit: "cover" })
-        .blur(26)
-        .modulate({ brightness: 0.48, saturation: 0.85 })
+        .resize(W, topH, { fit: "cover", position: "centre" })
+        .blur(22)
+        .modulate({ brightness: isIntro ? 0.72 : 0.55, saturation: 0.9 })
         .toBuffer();
-      await sharp(bg).composite(composites).png().toFile(outPath);
+      const topSharp = await sharp(imgSrc)
+        .rotate()
+        .resize(W, topH, { fit: "inside" })
+        .toBuffer();
+      const topMeta = await sharp(topSharp).metadata();
+      const topMerged = await sharp(topFill)
+        .composite([
+          {
+            input: topSharp,
+            left: Math.round((W - (topMeta.width || W)) / 2),
+            top: Math.round((topH - (topMeta.height || topH)) / 2),
+          },
+        ])
+        .png()
+        .toBuffer();
+      await sharp({
+        create: { width: W, height: H, channels: 4, background: { r: 0, g: 21, b: 48, alpha: 1 } },
+      })
+        .composite([{ input: topMerged, left: 0, top: 0 }, ...composites])
+        .png()
+        .toFile(outPath);
       return;
-    } catch {
-      /* fallback solid gradient */
+    } catch (e) {
+      log("VO Reels-style image fallback:", e instanceof Error ? e.message.slice(0, 120) : e);
     }
   }
   await sharp({
@@ -1048,7 +930,9 @@ async function renderVoSlideSegment({
   const assPath = path.join(workDir, `subs-${variant}.ass`);
 
   const vo = await synthesizeVoiceOverWav(script, wavPath, voice);
-  const segDur = Math.max(2.5, Math.min(22, vo.durationSec + 0.55));
+  // Keep intro/closing snappy & energetic (clickbait hook never drags)
+  const maxVoSeg = variant === "intro" ? 9.5 : 7.0;
+  const segDur = Math.max(2.2, Math.min(maxVoSeg, vo.durationSec + 0.35));
   await buildVoCardPng(cardPngPath, {
     variant,
     headline,
@@ -1083,7 +967,7 @@ async function renderVoSlideSegment({
       "-i", wavPath,
       "-filter_complex", vf,
       "-map", "[v]", "-map", "1:a:0",
-      "-af", `apad=whole_dur=${segDur.toFixed(3)},aresample=async=1:first_pts=0`,
+      "-af", `loudnorm=I=-16:TP=-1.5:LRA=11,apad=whole_dur=${segDur.toFixed(3)},aresample=async=1:first_pts=0`,
       "-t", segDur.toFixed(3),
       "-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", "23",
       "-pix_fmt", "yuv420p", "-r", "30", "-g", "60", "-threads", "2",
@@ -1129,11 +1013,11 @@ async function buildAnimatedAssSubtitles({ words, clipStartSec, clipEndSec, outP
   }
   if (cur.length > 0) chunks.push(cur);
 
-  // Position cleanly inside each frame's dedicated subtitle panel (never covering video or TikTok UI)
-  // NEWS_FRAME: subtitle box y=1248..1536 -> MarginV=445 puts 1-2 lines centered cleanly inside box
-  // FULL_VERTICAL: glass card subtitle area y=1282..1494 -> MarginV=470 sits cleanly above divider
-  // VO_CARD: narration box y=1268..1536 -> MarginV=445 puts 1-2 lines centered cleanly inside box
-  const marginV = frameStyle === "FULL_VERTICAL" ? 470 : 445;
+  // Position cleanly inside open editorial canvas (matches reel-frame.ts safe-zone)
+  // NEWS_FRAME: headline ends ~y=1225, brand bar y=1526 -> MarginV=440 sits right in open space y=1260..1490
+  // FULL_VERTICAL: headline at y=1420..1495 -> MarginV=560 floats cleanly above headline
+  // VO_CARD: intro/closing clean open navy bottom -> MarginV=420 floats cleanly above safe zone
+  const marginV = frameStyle === "FULL_VERTICAL" ? 560 : frameStyle === "VO_CARD" ? 420 : 440;
   const header = [
     "[Script Info]",
     "ScriptType: v4.00+",
@@ -1219,13 +1103,14 @@ function escapeAssFilterPath(p) {
   return String(p || "").replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
 }
 
-async function normalizeMontageSegment({ inputPath, kind, durationSec, outputPath, frameStyle }) {
+async function normalizeMontageSegment({ inputPath, kind, durationSec, startOffsetSec = 0, outputPath, frameStyle }) {
+  // Align top media cleanly with `reel-frame.ts` (y=0..960 full-bleed dissolving into #001530)
   const vf =
     frameStyle === "FULL_VERTICAL"
       ? `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30,format=yuv420p[v]`
-      : `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=28:6,eq=brightness=-0.28:saturation=0.9,setsar=1,fps=30[bg];` +
-        `[0:v]scale=${W}:608:force_original_aspect_ratio=decrease,setsar=1,fps=30[fg];` +
-        `[bg][fg]overlay=(W-w)/2:520+(608-h)/2,format=yuv420p[v]`;
+      : `[0:v]scale=${W}:960:force_original_aspect_ratio=increase,crop=${W}:960,boxblur=24:6,eq=brightness=-0.22:saturation=0.95,setsar=1,fps=30[bg];` +
+        `[0:v]scale=${W}:960:force_original_aspect_ratio=decrease,setsar=1,fps=30[fg];` +
+        `[bg][fg]overlay=(W-w)/2:(960-h)/2,pad=${W}:${H}:0:0:color=#001530,format=yuv420p[v]`;
 
   const commonTail = [
     "-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", "23",
@@ -1236,7 +1121,7 @@ async function normalizeMontageSegment({ inputPath, kind, durationSec, outputPat
   ];
 
   if (kind === "IMAGE") {
-    const dur = Math.max(2, Math.min(10, Number(durationSec) || 4));
+    const dur = Math.max(1.8, Math.min(8, Number(durationSec) || 3.5));
     await run(FFMPEG, [
       "-y",
       "-loop", "1", "-t", dur.toFixed(2), "-i", inputPath,
@@ -1250,32 +1135,37 @@ async function normalizeMontageSegment({ inputPath, kind, durationSec, outputPat
   }
 
   const hasAudio = await probeHasAudio(inputPath);
-  const segDur = Math.max(0.5, Math.min(180, await probeDurationSec(inputPath)));
+  const fullDur = Math.max(0.5, await probeDurationSec(inputPath));
+  const targetDur = Math.max(0.5, Math.min(fullDur, Number(durationSec) || fullDur));
+  const safeStart = Math.max(0, Math.min(Math.max(0, fullDur - targetDur), Number(startOffsetSec) || 0));
   if (hasAudio) {
     await run(FFMPEG, [
       "-y",
+      "-ss", safeStart.toFixed(3),
       "-i", inputPath,
-      "-t", segDur.toFixed(3),
+      "-t", targetDur.toFixed(3),
       "-filter_complex", vf,
       "-map", "[v]", "-map", "0:a:0",
-      "-af", "aresample=async=1:first_pts=0",
+      // Auto-level audio: boost quiet clips up, attenuate overly loud clips down (-16 LUFS broadcast target)
+      "-af", "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=async=1:first_pts=0",
       ...commonTail,
     ], { timeoutMs: 6 * 60_000 });
   } else {
     await run(FFMPEG, [
       "-y",
+      "-ss", safeStart.toFixed(3),
       "-i", inputPath,
-      "-f", "lavfi", "-t", segDur.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+      "-f", "lavfi", "-t", targetDur.toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
       "-filter_complex", vf,
       "-map", "[v]", "-map", "1:a",
       "-shortest",
       ...commonTail,
     ], { timeoutMs: 6 * 60_000 });
   }
-  return segDur;
+  return targetDur;
 }
 
-function encodeClipArgs({ input, startSec, durationSec, overlayPng, output, frameStyle, alreadyFramed = false, assPath = null }) {
+function encodeClipArgs({ input, startSec, durationSec, overlayPng, output, frameStyle, alreadyFramed = false, assPath = null, hasAudio = true }) {
   const args = ["-y", "-ss", startSec.toFixed(3), "-t", durationSec.toFixed(3), "-i", input, "-i", overlayPng];
   const assChain = assPath ? `,ass='${escapeAssFilterPath(assPath)}'` : "";
 
@@ -1290,18 +1180,21 @@ function encodeClipArgs({ input, startSec, durationSec, overlayPng, output, fram
       `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30[bg];[bg][1:v]overlay=0:0:format=auto${assChain},format=yuv420p[v]`,
     );
   } else {
-    // Live blurred background + sharp centered video (no flat navy sidebars on portrait clips) + crisp PNG overlay + animated captions
+    // Editorial Reels style: full-bleed media in top y=0..960 dissolving into #001530 + crisp overlay + moving captions
     args.push(
       "-filter_complex",
-      `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=28:6,eq=brightness=-0.28:saturation=0.9,setsar=1,fps=30[bg];` +
-        `[0:v]scale=${W}:608:force_original_aspect_ratio=decrease,setsar=1,fps=30[fg];` +
-        `[bg][fg]overlay=(W-w)/2:520+(608-h)/2[mid];[mid][1:v]overlay=0:0:format=auto${assChain},format=yuv420p[v]`,
+      `[0:v]scale=${W}:960:force_original_aspect_ratio=increase,crop=${W}:960,boxblur=24:6,eq=brightness=-0.22:saturation=0.95,setsar=1,fps=30[bg];` +
+        `[0:v]scale=${W}:960:force_original_aspect_ratio=decrease,setsar=1,fps=30[fg];` +
+        `[bg][fg]overlay=(W-w)/2:(960-h)/2,pad=${W}:${H}:0:0:color=#001530[mid];[mid][1:v]overlay=0:0:format=auto${assChain},format=yuv420p[v]`,
     );
   }
 
+  args.push("-map", "[v]", "-map", "0:a?");
+  if (hasAudio && !alreadyFramed) {
+    // Auto-normalize single-clip audio so quiet sources become crisp & loud sources never clip
+    args.push("-af", "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=async=1:first_pts=0");
+  }
   args.push(
-    "-map", "[v]",
-    "-map", "0:a?",
     "-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", "23",
     "-pix_fmt", "yuv420p", "-r", "30", "-g", "60", "-threads", "2",
     "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
@@ -1309,6 +1202,25 @@ function encodeClipArgs({ input, startSec, durationSec, overlayPng, output, fram
     output,
   );
   return args;
+}
+
+const MAX_TOTAL_VIDEO_SEC = 60;
+const MAIN_CONTENT_BUDGET_SEC = 48; // Leaves ~12s for snappy Intro VO + Closing VO -> ALWAYS <= 60s total!
+const MAX_MONTAGE_HIGHLIGHTS = 12;
+
+function pickSpreadItems(items, maxCount) {
+  if (items.length <= maxCount) return items;
+  if (maxCount <= 1) return [items[0]];
+  const out = [];
+  const used = new Set();
+  for (let i = 0; i < maxCount; i++) {
+    const idx = Math.round((i * (items.length - 1)) / (maxCount - 1));
+    if (!used.has(idx)) {
+      used.add(idx);
+      out.push(items[idx]);
+    }
+  }
+  return out;
 }
 
 async function processJob(job) {
@@ -1338,13 +1250,14 @@ async function processJob(job) {
   let isMontageFramed = false;
 
   try {
-    // 1) ACQUIRE SOURCE — multi photo/video montage OR local MP4 OR yt-dlp URL
+    // 1) ACQUIRE SOURCE — multi photo/video montage (smart highlights ≤48s!) OR local MP4 OR yt-dlp URL
     if (multiItems) {
       await setStage(job.id, "CUTTING", 25);
       const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
-      const segPaths = [];
-      for (let i = 0; i < multiItems.length; i++) {
-        const item = multiItems[i];
+      // Pick up to 12 evenly spread key items when many files are uploaded so total stays punchy ≤ 60s
+      const chosenItems = pickSpreadItems(multiItems, MAX_MONTAGE_HIGHLIGHTS);
+      const resolvedItems = [];
+      for (const item of chosenItems) {
         const rel = String(item?.url || "").trim();
         const kind = item?.kind === "IMAGE" ? "IMAGE" : "VIDEO";
         const resolved = path.resolve(process.cwd(), "public", rel.replace(/^\/+/, ""));
@@ -1352,16 +1265,39 @@ async function processJob(job) {
           throw new Error("Path file montage tidak diizinkan.");
         }
         await stat(resolved);
+        const origDur = kind === "IMAGE" ? photoDurationSec : await probeDurationSec(resolved);
+        resolvedItems.push({ resolved, kind, origDur });
+      }
+
+      // Compute smart per-item highlight budget so total main montage fits inside MAIN_CONTENT_BUDGET_SEC (48s)
+      const totalOrigDur = resolvedItems.reduce((sum, x) => sum + Math.max(0.5, x.origDur), 0);
+      const needTrim = totalOrigDur > MAIN_CONTENT_BUDGET_SEC;
+      const evenSlice = Math.max(2.2, MAIN_CONTENT_BUDGET_SEC / Math.max(1, resolvedItems.length));
+
+      const segPaths = [];
+      for (let i = 0; i < resolvedItems.length; i++) {
+        const it = resolvedItems[i];
+        const segDur = needTrim
+          ? it.kind === "IMAGE"
+            ? Math.min(evenSlice, 4.0)
+            : Math.min(it.origDur, evenSlice)
+          : it.origDur;
+        // Take the active middle portion of long videos rather than slow dead air at 0:00
+        const startOffsetSec =
+          it.kind === "VIDEO" && it.origDur > segDur + 1.5
+            ? Math.min(Math.max(0, it.origDur - segDur), it.origDur * 0.2)
+            : 0;
         const segPath = path.join(workDir, `seg-${String(i).padStart(2, "0")}.mp4`);
         await normalizeMontageSegment({
-          inputPath: resolved,
-          kind,
-          durationSec: photoDurationSec,
+          inputPath: it.resolved,
+          kind: it.kind,
+          durationSec: segDur,
+          startOffsetSec,
           outputPath: segPath,
           frameStyle,
         });
         segPaths.push(segPath);
-        await setStage(job.id, "CUTTING", Math.min(68, 25 + Math.round(((i + 1) / multiItems.length) * 40)));
+        await setStage(job.id, "CUTTING", Math.min(68, 25 + Math.round(((i + 1) / resolvedItems.length) * 40)));
       }
       if (segPaths.length === 1) {
         await copyFile(segPaths[0], sourcePath);
@@ -1377,7 +1313,7 @@ async function processJob(job) {
         ], { timeoutMs: 5 * 60_000 });
       }
       isMontageFramed = true;
-      log(`job ${job.id}: assembled montage from ${segPaths.length} media item(s)`);
+      log(`job ${job.id}: assembled highlight montage (${segPaths.length}/${multiItems.length} media, budget ${MAIN_CONTENT_BUDGET_SEC}s)`);
     } else if (localFileRel) {
       await setStage(job.id, "DOWNLOADING", 15);
       const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
@@ -1418,21 +1354,21 @@ async function processJob(job) {
     let transcriptSource = "direct";
     let captionWords = [];
     if (isMontageFramed) {
-      const montageDur = Math.max(2, Math.min(180, totalDurSec));
+      const montageDur = Math.max(2, Math.min(MAIN_CONTENT_BUDGET_SEC, totalDurSec));
       windows = [
         {
           startMs: 0,
           durationMs: Math.round(montageDur * 1000),
           hookCaption: baseTitle,
           summary: "",
-          reason: `Montage ${multiItems.length} media`,
+          reason: `Highlight Montage (${Math.min(multiItems.length, MAX_MONTAGE_HIGHLIGHTS)}/${multiItems.length} media, ≤60s)`,
           score: null,
         },
       ];
       transcriptSource = "montage";
       await setStage(job.id, "CUTTING", 75);
     } else if (engine === "DIRECT") {
-      const chunkLen = Math.max(5, Math.min(90, Number(job.targetLengthSec) || 60));
+      const chunkLen = Math.max(5, Math.min(MAIN_CONTENT_BUDGET_SEC, Number(job.targetLengthSec) || MAIN_CONTENT_BUDGET_SEC));
       if (opts.autoSplit) {
         const maxClips = Math.max(1, Math.min(20, Number(job.requestedClips) || 10));
         let cursor = 0;
@@ -1541,7 +1477,7 @@ async function processJob(job) {
       const c = windows[i];
       // Slight natural breath padding so first/last syllables aren't clipped
       const rawStartSec = Math.max(0, (c.startMs || 0) / 1000 - (engine === "INHOUSE" ? 0.2 : 0));
-      const maxWindowDur = isMontageFramed ? 160 : 90;
+      const maxWindowDur = MAIN_CONTENT_BUDGET_SEC;
       const rawEndSec = Math.min(
         totalDurSec,
         (c.startMs || 0) / 1000 + Math.max(2, Math.min(maxWindowDur, (c.durationMs || 30000) / 1000)) + (engine === "INHOUSE" ? 0.35 : 0),
@@ -1580,8 +1516,8 @@ async function processJob(job) {
         }
       }
 
-      // Extract clean video screenshot(s) for backdrop / thumbnail (crop center window if already NEWS_FRAME montage)
-      const snapVf = isMontageFramed && frameStyle !== "FULL_VERTICAL" ? ["-vf", "crop=1080:608:0:520"] : [];
+      // Extract clean video screenshot(s) for backdrop / thumbnail (crop top 1080x960 if already Reels-framed montage)
+      const snapVf = isMontageFramed && frameStyle !== "FULL_VERTICAL" ? ["-vf", "crop=1080:960:0:0"] : [];
       const introSnapTs = startSec + Math.min(1.5, Math.max(0.2, durationSec * 0.25));
       await run(
         FFMPEG,
@@ -1628,6 +1564,7 @@ async function processJob(job) {
         }
       }
 
+      const mainHasAudio = await probeHasAudio(sourcePath);
       await run(
         FFMPEG,
         encodeClipArgs({
@@ -1639,17 +1576,18 @@ async function processJob(job) {
           frameStyle,
           alreadyFramed: isMontageFramed,
           assPath,
+          hasAudio: mainHasAudio,
         }),
         { timeoutMs: 10 * 60_000 },
       );
 
-      // MANDATORY Template: Intro VO card -> Main Content -> Closing VO card
+      // MANDATORY Template: Clickbait Intro VO (4-6s) -> Main Content -> Short Closing VO (3-5s), HARD TOTAL <= 60s
       const introScript =
         (typeof opts.introScript === "string" && opts.introScript.trim()) ||
-        buildAutoIntroScript({ headline, category: categoryLabel, sourceCredit });
+        buildAutoIntroScript({ headline });
       const closingScript =
         (typeof opts.closingScript === "string" && opts.closingScript.trim()) ||
-        buildAutoClosingScript({ sourceCredit });
+        buildAutoClosingScript();
       const introMp4 = path.join(workDir, `intro-${i}.mp4`);
       const closingMp4 = path.join(workDir, `closing-${i}.mp4`);
 
@@ -1682,10 +1620,30 @@ async function processJob(job) {
         }),
       ]);
 
+      // Enforce hard MAX 60.0s total duration (trim main cleanly if intro + main + closing > 60s)
+      const mainActualDur = await probeDurationSec(mainPath);
+      const allowedMainDur = Math.max(8, MAX_TOTAL_VIDEO_SEC - introRes.durationSec - closingRes.durationSec - 1.0);
+      let finalMainPath = mainPath;
+      if (mainActualDur > allowedMainDur + 0.15) {
+        finalMainPath = path.join(workDir, `main-capped-${i}.mp4`);
+        await run(
+          FFMPEG,
+          [
+            "-y", "-i", mainPath, "-t", allowedMainDur.toFixed(3),
+            "-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", "23",
+            "-pix_fmt", "yuv420p", "-r", "30", "-g", "60", "-threads", "2",
+            "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+            "-movflags", "+faststart", finalMainPath,
+          ],
+          { timeoutMs: 3 * 60_000 },
+        );
+        log(`job ${job.id}: capped main segment ${mainActualDur.toFixed(1)}s -> ${allowedMainDur.toFixed(1)}s to keep total <= 60s`);
+      }
+
       const finalConcatList = path.join(workDir, `final-concat-${i}.txt`);
       await writeFile(
         finalConcatList,
-        [introMp4, mainPath, closingMp4].map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n"),
+        [introMp4, finalMainPath, closingMp4].map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n"),
         "utf8",
       );
       await run(

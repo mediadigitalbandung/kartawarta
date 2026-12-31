@@ -481,9 +481,9 @@ export async function POST(request: NextRequest) {
       "- targetAudience: siapa penonton paling cocok untuk konten ini (singkat, 1 kalimat).",
       "- recommendedTone: nada/gaya penyampaian yang paling pas (mis. Informatif & Tegas / Edukatif & Ramah / Breaking News).",
       "- keyPoints: array 3–5 poin fakta/pesan utama yang ditemukan dari foto/video.",
-      "- headline: judul punchy untuk dipasang di atas frame video 9:16 (maks 75 karakter, akurat sesuai isi, tanpa tanda kutip).",
-      "- introScript: naskah voice-over PEMBUKAAN (1–2 kalimat tajam & natural Bahasa Indonesia, ±15–28 kata, maks 220 karakter) yang menyapa pemirsa dan memperkenalkan topik foto/video ini sebelum cuplikan dimulai (contoh gaya reporter Kartawarta).",
-      "- closingScript: naskah voice-over PENUTUP (1–2 kalimat natural Bahasa Indonesia, ±12–24 kata, maks 190 karakter) yang merangkum singkat/menutup dengan ajakan komentar & baca selengkapnya di kartawarta.com.",
+      "- headline: judul CLICKBAIT elegan & bikin penasaran untuk layar utama 9:16 (maks 68 karakter, berbasis fakta yang benar-benar ada, tanpa tanda kutip — contoh: 'Ternyata Ini Fakta di Balik...', 'Detik-Detik Mengejutkan...').",
+      "- introScript: naskah voice-over PEMBUKAAN CLICKBAIT yang tajam & bikin orang STOP scroll di 5 detik pertama! Maks 14–18 kata (≤ 135 karakter, durasi baca ±4–6 detik). JANGAN pakai pembuka kaku seperti 'Pemirsa Kartawarta, berikut laporan selengkapnya' — langsung lempar fakta/pertanyaan paling mengejutkan sesuai isi foto/video!",
+      "- closingScript: naskah voice-over PENUTUP super singkat (maks 10–14 kata, ≤ 105 karakter, durasi baca ±3.5–4.5 detik) — ajak komentar cepat & cek detailnya di kartawarta.com.",
       `- caption: 2–3 paragraf pendek Bahasa Indonesia siap tayang di TikTok/Reels (hook kuat di kalimat pertama + inti cerita + ajakan interaksi/baca selengkapnya di kartawarta.com). Sertakan 'Sumber: ${sourceCredit}'.`,
       "- hashtags: array 5–7 hashtag relevan huruf kecil tanpa # (selalu sertakan 'kartawarta').",
       "- categoryLabel: 2 kata huruf kapital singkat (mis. 'BERITA BANDUNG', 'BISNIS EKONOMI', 'HUKUM KRIMINAL', 'SEPAK BOLA', 'OTOMOTIF', 'PROMO UMKM', 'BERITA VIDEO').",
@@ -552,11 +552,11 @@ export async function POST(request: NextRequest) {
       (cleanAIShortText(parsed.headline) || "").replace(/^["']|["']$/g, "").slice(0, 120) ||
       (briefText || fileContext || "Sorotan Berita Terbaru").slice(0, 75);
     const introScript =
-      (cleanAILongText(parsed.introScript) || "").replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim().slice(0, 260) ||
-      `Pemirsa Kartawarta, berikut sorotan terkait ${headline}. Simak selengkapnya.`;
+      (cleanAILongText(parsed.introScript) || "").replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim().slice(0, 150) ||
+      `Ternyata begini fakta di balik ${headline}! Lihat detik-detiknya sekarang.`;
     const closingScript =
-      (cleanAILongText(parsed.closingScript) || "").replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim().slice(0, 220) ||
-      `Demikian laporan dari ${sourceCredit}. Tulis pendapat Anda di komentar dan baca berita lengkapnya di kartawarta.com.`;
+      (cleanAILongText(parsed.closingScript) || "").replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim().slice(0, 120) ||
+      `Menurut kamu gimana? Komen dan cek lengkapnya di kartawarta.com!`;
     const caption =
       (cleanAILongText(parsed.caption) || "").slice(0, 2000) ||
       `${headline}\n\nSumber: ${sourceCredit}\nSelengkapnya di kartawarta.com`;

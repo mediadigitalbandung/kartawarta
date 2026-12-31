@@ -368,7 +368,7 @@ function YoutubeImportModal({
   const [burnCaptions, setBurnCaptions] = useState(true);
   const [frameStyle, setFrameStyle] = useState<"NEWS_FRAME" | "FULL_VERTICAL">("NEWS_FRAME");
   const [startSec, setStartSec] = useState(0);
-  const [targetLength, setTargetLength] = useState(60);
+  const [targetLength, setTargetLength] = useState(48);
   const [clips, setClips] = useState(5);
   const [headline, setHeadline] = useState("");
   const [introScript, setIntroScript] = useState("");
@@ -917,9 +917,9 @@ function YoutubeImportModal({
               {/* Mode selector (hidden when assembling a multi-file montage) */}
               {isMontageUpload ? (
                 <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-900">
-                  <p className="font-bold">Mode Montage 9:16 ({selectedFiles.length} file dipilih)</p>
+                  <p className="font-bold">Mode Montage 9:16 ({selectedFiles.length} file dipilih • maks. 60 detik)</p>
                   <p className="mt-0.5 text-[11px] text-blue-800">
-                    Semua foto &amp; video digabung berurutan (bisa diatur naik/turun ↑↓) menjadi 1 video 9:16 siap preview sebelum publish.
+                    Otomatis memilih cuplikan penting, menormalkan volume suara, gaya frame editorial Reels, dan menjaga total durasi ≤ 1 menit (termasuk VO hook pembuka &amp; penutup).
                   </p>
                   {hasPhotoUpload && (
                     <div className="mt-2.5 flex items-center gap-2">
@@ -1058,13 +1058,13 @@ function YoutubeImportModal({
                       </div>
                     )}
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-txt-secondary">Durasi klip (detik)</label>
+                      <label className="mb-1 block text-xs font-medium text-txt-secondary">Durasi inti (detik, total ≤60s)</label>
                       <input
                         type="number"
                         min={5}
-                        max={90}
+                        max={48}
                         value={targetLength}
-                        onChange={(e) => setTargetLength(Math.max(5, Math.min(90, parseInt(e.target.value) || 60)))}
+                        onChange={(e) => setTargetLength(Math.max(5, Math.min(48, parseInt(e.target.value) || 48)))}
                         className="input w-full text-sm tabular-nums"
                       />
                     </div>
@@ -1084,13 +1084,13 @@ function YoutubeImportModal({
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-txt-secondary">Target/klip (detik)</label>
+                    <label className="mb-1 block text-xs font-medium text-txt-secondary">Target inti (dtk, total ≤60s)</label>
                     <input
                       type="number"
                       min={5}
-                      max={90}
+                      max={48}
                       value={targetLength}
-                      onChange={(e) => setTargetLength(Math.max(5, Math.min(90, parseInt(e.target.value) || 60)))}
+                      onChange={(e) => setTargetLength(Math.max(5, Math.min(48, parseInt(e.target.value) || 48)))}
                       className="input w-full text-sm tabular-nums"
                     />
                   </div>
@@ -1232,30 +1232,30 @@ function YoutubeImportModal({
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-txt-secondary">
-                      VO Pembukaan / Intro (wajib — otomatis diisi jika kosong)
+                      VO Hook Pembuka / Clickbait (4–6 detik — otomatis diisi jika kosong)
                     </label>
                     <textarea
                       rows={2}
                       value={introScript}
                       onChange={(e) => setIntroScript(e.target.value)}
-                      placeholder="Contoh: Pemirsa Kartawarta, inilah perkembangan terbaru terkait..."
+                      placeholder="Contoh: Ternyata ini fakta yang baru terungkap! Lihat detik-detiknya sekarang."
                       className="input w-full bg-white text-xs leading-relaxed"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-txt-secondary">
-                      VO Penutup / Closing (wajib — otomatis diisi jika kosong)
+                      VO Penutup Singkat / Closing (3–5 detik — otomatis diisi jika kosong)
                     </label>
                     <textarea
                       rows={2}
                       value={closingScript}
                       onChange={(e) => setClosingScript(e.target.value)}
-                      placeholder="Contoh: Bagaimana pendapat Anda? Tulis di komentar dan baca selengkapnya di kartawarta.com."
+                      placeholder="Contoh: Menurut kamu gimana? Komen dan cek lengkapnya di kartawarta.com!"
                       className="input w-full bg-white text-xs leading-relaxed"
                     />
                   </div>
                   <p className="text-[10px] text-txt-muted">
-                    Setiap video otomatis diawali kartu Pembukaan + Voice-Over Intro, masuk ke konten utama bersuara &amp; caption bergerak, lalu ditutup kartu Closing + Voice-Over.
+                    Gaya frame editorial Reels (tanpa kotak kaku), audio otomatis dinormalisasi (kecil diperbesar / besar diperkecil), total durasi wajib <strong>≤ 60 detik</strong>.
                   </p>
                 </div>
                 <div className="col-span-2">
