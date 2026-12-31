@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 /**
  * GET /api/tiktok/youtube/status
  * Reports clipper readiness so the UI honestly surfaces whether AI auto-clip
- * (Deepgram or Groq Whisper) is configured vs direct/auto-split ~60s mode.
+ * (Deepgram, Groq Whisper, or OmniRoute Whisper) is configured.
  */
 export async function GET() {
   try {
@@ -16,21 +16,38 @@ export async function GET() {
 
     const dbKeys = await prisma.systemSetting
       .findMany({
-        where: { key: { in: ["deepgram_api_key", "groq_api_key"] } },
+        where: {
+          key: {
+            in: [
+              "deepgram_api_key",
+              "groq_api_key",
+              "omniroute_enabled",
+              "omniroute_base_url",
+            ],
+          },
+        },
         select: { key: true, value: true },
       })
       .catch(() => []);
 
-    const hasDb = (k: string) =>
-      Boolean(dbKeys.find((r) => r.key === k && r.value && r.value.trim()));
+    const getDb = (k: string) =>
+      (dbKeys.find((r) => r.key === k)?.value || "").trim();
 
     const deepgramConfigured = Boolean(
-      hasDb("deepgram_api_key") ||
+      getDb("deepgram_api_key") ||
         (process.env.DEEPGRAM_API_KEY && process.env.DEEPGRAM_API_KEY.trim()),
     );
     const groqConfigured = Boolean(
-      hasDb("groq_api_key") ||
+      getDb("groq_api_key") ||
         (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY.trim()),
+    );
+    const omniEnabledVal = (getDb("omniroute_enabled") || process.env.OMNIROUTE_ENABLED || "").toLowerCase();
+    const omniDisabled =
+      omniEnabledVal === "false" || omniEnabledVal === "0" || omniEnabledVal === "no" || omniEnabledVal === "off";
+    const omnirouteConfigured = Boolean(
+      !omniDisabled &&
+        (getDb("omniroute_base_url") ||
+          (process.env.OMNIROUTE_BASE_URL && process.env.OMNIROUTE_BASE_URL.trim())),
     );
     const cookiesConfigured = Boolean(
       process.env.YTDLP_COOKIES && process.env.YTDLP_COOKIES.trim(),
@@ -39,7 +56,8 @@ export async function GET() {
     return successResponse({
       deepgramConfigured,
       groqConfigured,
-      sttReady: deepgramConfigured || groqConfigured,
+      omnirouteConfigured,
+      sttReady: deepgramConfigured || groqConfigured || omnirouteConfigured,
       cookiesConfigured,
       directModeReady: true,
       uploadModeReady: true,

@@ -240,32 +240,54 @@ async function getGroqKey() {
   return env && env.trim() ? env.trim() : null;
 }
 
-async function groqTranscribeSegments(wavPath, key) {
-  const bytes = await readFile(wavPath);
-  // Groq Whisper accepts multipart/form-data audio up to 25MB
+async function getOmniRouteSttConfig() {
+  try {
+    const rows = await prisma.systemSetting.findMany({
+      where: { key: { in: ["omniroute_enabled", "omniroute_base_url", "omniroute_api_key"] } },
+      select: { key: true, value: true },
+    });
+    const map = new Map(rows.map((r) => [r.key, r.value]));
+    const enabledVal = (map.get("omniroute_enabled") || process.env.OMNIROUTE_ENABLED || "").trim().toLowerCase();
+    const disabled = enabledVal === "false" || enabledVal === "0" || enabledVal === "no" || enabledVal === "off";
+    if (disabled) return null;
+    const baseUrl = (map.get("omniroute_base_url") || process.env.OMNIROUTE_BASE_URL || "").trim().replace(/\/+$/, "");
+    if (!baseUrl) return null;
+    const rawKey = (map.get("omniroute_api_key") || process.env.OMNIROUTE_API_KEY || "").trim();
+    const apiKey = rawKey ? (decryptSecret(rawKey) || rawKey) : "";
+    return { baseUrl, apiKey };
+  } catch {
+    return null;
+  }
+}
+
+async function whisperTranscribeSegments(audioFilePath, { endpointUrl, apiKey, model, filename = "audio.mp3", mimeType = "audio/mpeg", label = "Whisper" }) {
+  const bytes = await readFile(audioFilePath);
   const form = new FormData();
-  form.append("file", new Blob([bytes], { type: "audio/wav" }), "audio.wav");
-  form.append("model", "whisper-large-v3-turbo");
+  form.append("file", new Blob([bytes], { type: mimeType }), filename);
+  form.append("model", model);
   form.append("language", "id");
   form.append("response_format", "verbose_json");
   form.append("temperature", "0");
 
+  const headers = {};
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
   const controller = new AbortController();
   const t = setTimeout(() => controller.abort(), 5 * 60_000);
   try {
-    const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+    const res = await fetch(endpointUrl, {
       method: "POST",
       signal: controller.signal,
-      headers: { Authorization: `Bearer ${key}` },
+      headers,
       body: form,
     });
     if (!res.ok) {
       const b = await res.text().catch(() => "");
-      throw new Error(`Groq Whisper HTTP ${res.status}: ${b.slice(0, 300)}`);
+      throw new Error(`${label} (${model}) HTTP ${res.status}: ${b.slice(0, 300)}`);
     }
     const data = await res.json();
     const rawSegs = Array.isArray(data?.segments) ? data.segments : [];
-    return rawSegs
+    const mapped = rawSegs
       .map((s, idx) => ({
         idx,
         start: Number(s.start) || 0,
@@ -273,9 +295,42 @@ async function groqTranscribeSegments(wavPath, key) {
         text: String(s.text || "").replace(/\s+/g, " ").trim(),
       }))
       .filter((s) => s.text.length >= 2);
+    if (mapped.length === 0 && typeof data?.text === "string" && data.text.trim()) {
+      return [{ idx: 0, start: 0, end: 60, text: data.text.trim() }];
+    }
+    return mapped;
   } finally {
     clearTimeout(t);
   }
+}
+
+async function groqTranscribeSegments(audioFilePath, key) {
+  return whisperTranscribeSegments(audioFilePath, {
+    endpointUrl: "https://api.groq.com/openai/v1/audio/transcriptions",
+    apiKey: key,
+    model: "whisper-large-v3-turbo",
+    label: "Groq Whisper",
+  });
+}
+
+async function omniRouteTranscribeSegments(audioFilePath, cfg) {
+  const endpointUrl = `${cfg.baseUrl}/audio/transcriptions`;
+  const models = ["groq/whisper-large-v3-turbo", "groq/whisper-large-v3"];
+  let lastErr = null;
+  for (const model of models) {
+    try {
+      return await whisperTranscribeSegments(audioFilePath, {
+        endpointUrl,
+        apiKey: cfg.apiKey,
+        model,
+        label: "OmniRoute",
+      });
+    } catch (e) {
+      lastErr = e;
+      log(`OmniRoute STT ${model} failed, trying fallback:`, e instanceof Error ? e.message.slice(0, 180) : e);
+    }
+  }
+  throw lastErr || new Error("OmniRoute audio transcription failed");
 }
 
 async function deepgramTranscribe(wavPath, key) {
@@ -664,21 +719,31 @@ async function processJob(job) {
       } else {
         const dgKey = await getDeepgramKey();
         const groqKey = await getGroqKey();
-        if (!dgKey && !groqKey) {
+        const omniCfg = await getOmniRouteSttConfig();
+        if (!dgKey && !groqKey && !omniCfg) {
           throw new Error(
-            "AI Auto-Clip butuh DEEPGRAM_API_KEY atau GROQ_API_KEY (Whisper) di .env / Pengaturan. Untuk langsung jalan tanpa API key, pilih mode 'Auto-Bagi ~60 Detik'.",
+            "AI Auto-Clip butuh DEEPGRAM_API_KEY, GROQ_API_KEY, atau OmniRoute aktif. Untuk langsung jalan tanpa API key, pilih mode 'Auto-Bagi ~60 Detik'.",
           );
         }
-        // Extract compressed mono 16kHz audio for speech-to-text (small & fast)
-        await run(FFMPEG, ["-y", "-i", sourcePath, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", audioPath]);
         if (dgKey) {
+          // Deepgram uses mono 16kHz WAV
+          await run(FFMPEG, ["-y", "-i", sourcePath, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", audioPath]);
           transcriptSource = "deepgram";
           deepgramJson = await deepgramTranscribe(audioPath, dgKey);
           log(`job ${job.id}: transcribed with Deepgram Nova-2`);
         } else {
-          transcriptSource = "groq-whisper";
-          sttSegments = await groqTranscribeSegments(audioPath, groqKey);
-          log(`job ${job.id}: transcribed ${sttSegments.length} segments with Groq Whisper`);
+          // Whisper endpoints (Groq / OmniRoute) cap uploads ~25MB — compact 48kbps mono MP3 fits ~1h easily!
+          const mp3Path = path.join(workDir, "audio.mp3");
+          await run(FFMPEG, ["-y", "-i", sourcePath, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "48k", mp3Path]);
+          if (groqKey) {
+            transcriptSource = "groq-whisper";
+            sttSegments = await groqTranscribeSegments(mp3Path, groqKey);
+            log(`job ${job.id}: transcribed ${sttSegments.length} segments with Groq Whisper`);
+          } else {
+            transcriptSource = "omniroute-whisper";
+            sttSegments = await omniRouteTranscribeSegments(mp3Path, omniCfg);
+            log(`job ${job.id}: transcribed ${sttSegments.length} segments with OmniRoute (Groq Whisper)`);
+          }
         }
       }
 

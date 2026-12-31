@@ -373,6 +373,7 @@ function YoutubeImportModal({
   const [rightsBasis, setRightsBasis] = useState("");
   const [deepgramReady, setDeepgramReady] = useState<boolean | null>(null);
   const [groqReady, setGroqReady] = useState<boolean | null>(null);
+  const [omniReady, setOmniReady] = useState<boolean | null>(null);
   const [sttReady, setSttReady] = useState<boolean | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -387,9 +388,11 @@ function YoutubeImportModal({
         if (j?.success) {
           const dg = Boolean(j.data?.deepgramConfigured);
           const gq = Boolean(j.data?.groqConfigured);
-          const ready = Boolean(j.data?.sttReady ?? (dg || gq));
+          const om = Boolean(j.data?.omnirouteConfigured);
+          const ready = Boolean(j.data?.sttReady ?? (dg || gq || om));
           setDeepgramReady(dg);
           setGroqReady(gq);
+          setOmniReady(om);
           setSttReady(ready);
           if (ready) setMode("INHOUSE");
         }
@@ -671,7 +674,9 @@ function YoutubeImportModal({
                       ? "Deepgram (ID) • pilih momen terbaik"
                       : groqReady
                         ? "Groq Whisper (ID) • pilih momen terbaik"
-                        : "Set DEEPGRAM_API_KEY atau GROQ_API_KEY"}
+                        : omniReady
+                          ? "OmniRoute • Groq Whisper (ID)"
+                          : "Set DEEPGRAM_API_KEY / GROQ_API_KEY / OmniRoute"}
                   </p>
                 </button>
                 <button
