@@ -23,6 +23,8 @@ import {
   ArrowUp,
   ArrowDown,
   CheckCircle2,
+  Copy,
+  Check,
 } from "lucide-react";
 
 interface SlotPreview {
@@ -104,6 +106,7 @@ export default function TiktokListPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletingIds, setDeletingIds] = useState<string[]>([]);
   const [publishingId, setPublishingId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [publishNotice, setPublishNotice] = useState<string | null>(null);
   const [connectedAccount, setConnectedAccount] = useState<{
     id: string;
@@ -167,7 +170,10 @@ export default function TiktokListPage() {
       if (!res.ok || !j.success) {
         throw new Error(j.error || "Gagal publish ke TikTok.");
       }
-      const modeLabel = j.data?.mode === "DIRECT_POST" ? "tayang langsung" : "terkirim ke Inbox Draft TikTok";
+      const modeLabel =
+        j.data?.mode === "DIRECT_POST"
+          ? "tayang langsung beserta caption & hashtag"
+          : "terkirim ke Inbox Draft TikTok — klik 'Salin Caption' lalu tempel di aplikasi TikTok";
       setPublishNotice(`"${item.title}" berhasil ${modeLabel}!`);
       await fetchContents();
     } catch (err) {
@@ -175,6 +181,33 @@ export default function TiktokListPage() {
     } finally {
       setPublishingId(null);
     }
+  };
+
+  const handleCopyCaption = async (e: React.MouseEvent, item: TiktokContent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const tags = (item.hashtags || "")
+      .split(",")
+      .map((t) => t.trim().replace(/^#+/, ""))
+      .filter(Boolean)
+      .map((t) => `#${t}`)
+      .join(" ");
+    const base = (item.caption || item.title || "").trim();
+    const fullText = tags ? `${base}\n\n${tags}`.trim() : base;
+    try {
+      await navigator.clipboard.writeText(fullText);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = fullText;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    setCopiedId(item.id);
+    setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 2000);
   };
 
   const toggleSelectContent = (id: string) => {
@@ -511,33 +544,43 @@ export default function TiktokListPage() {
                       </span>
                     )}
                   </div>
-                  <div className="mt-auto flex items-center justify-between gap-2 pt-3 text-[10px] text-txt-muted">
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 pt-3 text-[10px] text-txt-muted">
                     <span>{formatRelative(c.updatedAt)}</span>
-                    {c.outputUrl && (c.status === "READY" || c.status === "PUBLISH_FAILED") ? (
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={(e) => handleQuickPublish(e, c)}
-                        disabled={publishingId === c.id}
-                        className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[10px] font-bold text-white shadow-sm transition hover:bg-primary-dark disabled:opacity-50"
-                        title="Otomatis publish video ke TikTok"
+                        onClick={(e) => handleCopyCaption(e, c)}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-semibold transition ${
+                          copiedId === c.id
+                            ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                            : "border-border bg-white text-txt-secondary hover:bg-surface-container-low hover:text-txt-primary"
+                        }`}
+                        title="Salin Caption + Hashtag untuk ditempel di TikTok"
                       >
-                        {publishingId === c.id ? (
-                          <Loader2 size={10} className="animate-spin" />
-                        ) : (
-                          <Send size={10} />
-                        )}
-                        {c.status === "PUBLISH_FAILED" ? "Coba Publish" : "Publish"}
+                        {copiedId === c.id ? <Check size={10} /> : <Copy size={10} />}
+                        {copiedId === c.id ? "Tersalin!" : "Salin Caption"}
                       </button>
-                    ) : c.outputUrl ? (
-                      <span className="flex items-center gap-1 text-primary">
-                        <Send size={10} /> {c.status === "PUBLISHED" ? "sudah tayang" : "render siap"}
-                      </span>
-                    ) : c.hashtags ? (
-                      <span className="flex items-center gap-1">
-                        <Music2 size={10} className="text-txt-muted" />
-                        {c.hashtags.split(",").length} tag
-                      </span>
-                    ) : null}
+                      {c.outputUrl && (c.status === "READY" || c.status === "PUBLISH_FAILED") ? (
+                        <button
+                          type="button"
+                          onClick={(e) => handleQuickPublish(e, c)}
+                          disabled={publishingId === c.id}
+                          className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[10px] font-bold text-white shadow-sm transition hover:bg-primary-dark disabled:opacity-50"
+                          title="Otomatis publish video ke TikTok"
+                        >
+                          {publishingId === c.id ? (
+                            <Loader2 size={10} className="animate-spin" />
+                          ) : (
+                            <Send size={10} />
+                          )}
+                          {c.status === "PUBLISH_FAILED" ? "Coba Publish" : "Publish"}
+                        </button>
+                      ) : c.outputUrl ? (
+                        <span className="flex items-center gap-1 text-primary font-medium">
+                          <Send size={10} /> {c.status === "PUBLISHED" ? "sudah tayang" : "render siap"}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               </Link>

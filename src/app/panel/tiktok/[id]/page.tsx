@@ -29,6 +29,7 @@ import {
   Pause,
   X,
   Check,
+  Copy,
 } from "lucide-react";
 
 interface Slot {
@@ -130,6 +131,7 @@ export default function TiktokEditorPage() {
   const [scheduledAt, setScheduledAt] = useState("");
   const [status, setStatus] = useState("DRAFT");
   const [showSafeZone, setShowSafeZone] = useState(true);
+  const [captionCopied, setCaptionCopied] = useState(false);
   const [bgmTracks, setBgmTracks] = useState<Array<{ url: string; name: string }>>([]);
   const [hookText, setHookText] = useState("");
   const [slideTexts, setSlideTexts] = useState<string[]>([]);
@@ -805,6 +807,35 @@ export default function TiktokEditorPage() {
                     Otomatis Publish ke TikTok
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const text = captionFinal.trim() || title.trim();
+                    try {
+                      await navigator.clipboard.writeText(text);
+                    } catch {
+                      const ta = document.createElement("textarea");
+                      ta.value = text;
+                      ta.style.position = "fixed";
+                      ta.style.opacity = "0";
+                      document.body.appendChild(ta);
+                      ta.select();
+                      document.execCommand("copy");
+                      document.body.removeChild(ta);
+                    }
+                    setCaptionCopied(true);
+                    flashToast("Caption + Hashtag tersalin! Tinggal tempel di TikTok.");
+                    setTimeout(() => setCaptionCopied(false), 2000);
+                  }}
+                  className={`flex w-full items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold transition ${
+                    captionCopied
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                      : "border-border bg-white text-txt-primary hover:bg-surface-container-low"
+                  }`}
+                >
+                  {captionCopied ? <Check size={13} /> : <Copy size={13} />}
+                  {captionCopied ? "Caption + Hashtag Tersalin!" : "Salin Caption + Hashtag"}
+                </button>
                 <div className="flex justify-center gap-2">
                   <a
                     href={content.outputUrl}
