@@ -14,7 +14,6 @@ import { pingIndexNow } from "./seo/indexnow";
 import { isQuotaError } from "./seo/retry-indexing";
 import { generateSorotanIfMissing } from "./seo/sorotan-generator";
 import { publishArticleToSocial, autoRenderReelIfEnabled } from "./social/orchestrator";
-import { autoDraftTiktokIfEnabled } from "./tiktok/video-generator";
 import { purgeCache } from "./cloudflare/purge";
 import { invalidateCachePrefix } from "./cache";
 import { invalidateInternalStatsCache } from "./stats/internal";
@@ -312,7 +311,6 @@ export async function onArticlePublished(
   if (resolvedId) {
     void generateSorotanIfMissing(resolvedId);
     void autoRenderReelIfEnabled(resolvedId);
-    void autoDraftTiktokIfEnabled(resolvedId);
   }
 
   const summary: PublishChainSummary = {

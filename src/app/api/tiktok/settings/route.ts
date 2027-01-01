@@ -73,7 +73,7 @@ export async function PUT(req: NextRequest) {
     const body = await req.json();
     const parsed = updateSchema.parse(body);
 
-    const patch: Record<string, unknown> = { ...parsed };
+    const patch: Record<string, unknown> = { ...parsed, autoDraftOnArticlePublish: false };
     // Preserve existing secret when field is blank or masked
     if (
       parsed.clientSecret === undefined ||

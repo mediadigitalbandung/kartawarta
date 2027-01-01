@@ -171,7 +171,7 @@ function TiktokAccountsContent() {
         clientKey: settings.clientKey,
         publishMode: settings.publishMode,
         privacyLevel: settings.privacyLevel,
-        autoDraftOnArticlePublish: settings.autoDraftOnArticlePublish,
+        autoDraftOnArticlePublish: false,
         defaultBgmUrl: settings.defaultBgmUrl || null,
         enableTts: settings.enableTts,
         antiBanEnabled: settings.antiBanEnabled,
@@ -482,27 +482,11 @@ function TiktokAccountsContent() {
                 ))}
               </select>
             </div>
-            <div className="flex flex-col justify-center gap-2 rounded-lg border border-stone-200/80 bg-[#faf9f6] p-3 text-xs">
-              <label className="flex items-center gap-2 cursor-pointer font-medium text-txt-primary">
-                <input
-                  type="checkbox"
-                  checked={settings.autoDraftOnArticlePublish}
-                  onChange={(e) =>
-                    setSettings({ ...settings, autoDraftOnArticlePublish: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-border"
-                />
-                Otomatis buat Draft + Preview Video saat artikel terbit
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer font-medium text-txt-primary">
-                <input
-                  type="checkbox"
-                  checked={settings.enableTts}
-                  onChange={(e) => setSettings({ ...settings, enableTts: e.target.checked })}
-                  className="h-4 w-4 rounded border-border"
-                />
-                Aktifkan narasi TTS Indonesia (jika key aktif)
-              </label>
+            <div className="flex flex-col justify-center gap-1 rounded-lg border border-stone-200/80 bg-[#faf9f6] p-3 text-xs text-txt-secondary">
+              <p className="font-semibold text-txt-primary">Auto-draft otomatis saat artikel terbit: Dinonaktifkan</p>
+              <p className="text-[11px] text-txt-muted">
+                Konten TikTok hanya dibuat manual melalui tombol <strong>Clipper Video</strong> atau <strong>Dari Artikel</strong> di halaman TikTok Konten.
+              </p>
             </div>
           </div>
 
