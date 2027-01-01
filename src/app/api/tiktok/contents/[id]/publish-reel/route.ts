@@ -8,6 +8,7 @@ import {
   successResponse,
 } from "@/lib/api-utils";
 import { canManageTiktok, composeFinalCaption, ownsTiktok } from "@/lib/tiktok/specs";
+import { decryptSecret } from "@/lib/crypto-secrets";
 import { InstagramPublisher } from "@/lib/social/instagram";
 
 export const dynamic = "force-dynamic";
@@ -84,8 +85,16 @@ export async function POST(
       .join(",");
     const caption = composeFinalCaption(content.caption || content.title, limitedTags);
 
+    const plainToken = decryptSecret(ig.accessToken);
+    if (!plainToken) {
+      throw new ApiError(
+        "Token Instagram gagal didekripsi. Silakan simpan ulang token di /panel/sosial-media.",
+        400,
+      );
+    }
+
     const publisher = new InstagramPublisher({
-      accessToken: ig.accessToken,
+      accessToken: plainToken,
       igUserId: ig.igUserId,
     });
 
