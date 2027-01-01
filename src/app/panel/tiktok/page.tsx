@@ -465,13 +465,14 @@ function YoutubeImportModal({
   const [uploadingFile, setUploadingFile] = useState(false);
   const [mode, setMode] = useState<"DIRECT" | "INHOUSE">("DIRECT");
   const [autoSplit, setAutoSplit] = useState(true);
-  const [burnCaptions, setBurnCaptions] = useState(true);
+  const [burnCaptions, setBurnCaptions] = useState(false);
   const [frameStyle, setFrameStyle] = useState<"NEWS_FRAME" | "FULL_VERTICAL">("NEWS_FRAME");
   const [startSec, setStartSec] = useState(0);
   const [targetLength, setTargetLength] = useState(48);
   const [clips, setClips] = useState(5);
   const [headline, setHeadline] = useState("");
   const [introScript, setIntroScript] = useState("");
+  const [mainScript, setMainScript] = useState("");
   const [closingScript, setClosingScript] = useState("");
   const [voVoice, setVoVoice] = useState<"kore" | "iapetus" | "aoede" | "charon" | "fenrir" | "puck">("kore");
   const [bgmUrl, setBgmUrl] = useState<string | null>(null);
@@ -705,6 +706,7 @@ function YoutubeImportModal({
       }
       if (j.data.headline) setHeadline(j.data.headline);
       if (j.data.introScript) setIntroScript(j.data.introScript);
+      if (j.data.mainScript) setMainScript(j.data.mainScript);
       if (j.data.closingScript) setClosingScript(j.data.closingScript);
       if (j.data.caption) setCaption(j.data.caption);
       if (j.data.hashtags) setHashtags(j.data.hashtags);
@@ -759,6 +761,8 @@ function YoutubeImportModal({
         sourceCredit: sourceCredit.trim() || null,
         videoTitle: headline.trim() || null,
         introScript: introScript.trim() || null,
+        mainScript: mainScript.trim() || null,
+        contentNotes: aiBrief.trim() ? aiBrief.trim().slice(0, 1500) : null,
         closingScript: closingScript.trim() || null,
         voVoice,
         bgmUrl: bgmUrl || null,
@@ -808,6 +812,7 @@ function YoutubeImportModal({
     setUploadedFiles([]);
     setHeadline("");
     setIntroScript("");
+    setMainScript("");
     setClosingScript("");
     setVoVoice("kore");
     setBgmUrl(null);
@@ -1071,9 +1076,11 @@ function YoutubeImportModal({
                     className="mt-0.5 rounded border-stone-300"
                   />
                   <span>
-                    <strong>Render Voice-to-Text (caption bergerak Whisper)</strong>
+                    <strong>Render Voice-to-Text dari Video Upload (Whisper)</strong>
                     <span className="block text-[10px] text-txt-muted">
-                      Opsional — matikan bila ingin video bersih (video + foto + overlay text + backsong + Voice Over saja, render lebih cepat).
+                      {burnCaptions
+                        ? "Aktif: suara asli video dipertahankan + subtitle Whisper dari ucapan video (VO tengah dilewati agar tidak tabrakan)."
+                        : "Nonaktif: video yang diupload otomatis di-mute, diganti VO + teks isi konten (tengah) agar tidak tabrakan dengan musik & Voice Over."}
                     </span>
                   </span>
                 </label>
@@ -1354,6 +1361,23 @@ function YoutubeImportModal({
                       onChange={(e) => setIntroScript(e.target.value)}
                       placeholder="Contoh: Ternyata ini fakta yang baru terungkap! Lihat detik-detiknya sekarang."
                       className="input w-full bg-white text-xs leading-relaxed"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-txt-secondary">
+                      VO &amp; Teks Isi Konten — Tengah{" "}
+                      <span className={burnCaptions ? "text-amber-700 font-normal" : "text-emerald-700 font-normal"}>
+                        {burnCaptions
+                          ? "(dilewati karena mode Voice-to-Text suara asli video aktif)"
+                          : "(aktif — video asli di-mute, teks & VO diambil dari catatan/konteks)"}
+                      </span>
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={mainScript}
+                      onChange={(e) => setMainScript(e.target.value)}
+                      placeholder="Otomatis diringkas dari Catatan / Konteks di atas saat klik Generate AI (atau ketik manual narasi untuk bagian tengah video/foto)"
+                      className={`input w-full text-xs leading-relaxed ${burnCaptions ? "bg-stone-100 opacity-70" : "bg-white"}`}
                     />
                   </div>
                   <div>

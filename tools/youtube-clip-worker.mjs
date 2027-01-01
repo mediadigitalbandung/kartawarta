@@ -676,6 +676,15 @@ function buildAutoIntroScript({ headline }) {
   return `Ternyata begini fakta di balik ${cleanHead}! Lihat detik-detiknya sekarang.`.slice(0, 150);
 }
 
+function buildAutoMainScript({ headline, contentNotes, customCaption }) {
+  const notes = String(contentNotes || "").replace(/\s+/g, " ").trim();
+  if (notes.length >= 20) return notes.slice(0, 480);
+  const cap = String(customCaption || "").replace(/Sumber:[^\n]*/gi, "").replace(/\s+/g, " ").trim();
+  if (cap.length >= 20) return cap.slice(0, 480);
+  const cleanHead = String(headline || "kejadian terbaru ini").replace(/\s*\(Bagian \d+\)\s*$/i, "").trim();
+  return `Simak rangkaian foto dan cuplikan terkait ${cleanHead}. Selengkapnya dapat dibaca di kartawarta.com.`.slice(0, 480);
+}
+
 function buildAutoClosingScript() {
   return "Menurut kamu gimana? Komen sekarang dan cek detailnya di kartawarta.com!".slice(0, 120);
 }
@@ -944,21 +953,15 @@ async function renderVoSlideSegment({
     thumbIsPhoto,
   });
 
-  // Only transcribe & burn moving captions when Voice-to-Text option is enabled
-  let hasAss = false;
-  if (burnCaptions) {
-    let voWords = await transcribeWindowWords(wavPath, 0, segDur, workDir, `vow-${variant}`);
-    if (!voWords.length) {
-      voWords = segmentsToApproxWords([{ start: 0.12, end: Math.max(0.8, vo.durationSec), text: script }]);
-    }
-    hasAss = await buildAnimatedAssSubtitles({
-      words: voWords,
-      clipStartSec: 0,
-      clipEndSec: segDur,
-      outPath: assPath,
-      frameStyle: "VO_CARD",
-    });
-  }
+  // Always render clean text captions synced to the Opening/Closing VO script (no Whisper needed on studio TTS audio)
+  const voWords = segmentsToApproxWords([{ start: 0.12, end: Math.max(0.8, vo.durationSec), text: script }]);
+  const hasAss = await buildAnimatedAssSubtitles({
+    words: voWords,
+    clipStartSec: 0,
+    clipEndSec: segDur,
+    outPath: assPath,
+    frameStyle: "VO_CARD",
+  });
 
   const assChain = hasAss ? `,ass='${escapeAssFilterPath(assPath)}'` : "";
   // Gentle Ken Burns slow push-in so intro/closing cards feel dynamic & broadcast-ready
@@ -1107,7 +1110,7 @@ function escapeAssFilterPath(p) {
   return String(p || "").replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
 }
 
-async function normalizeMontageSegment({ inputPath, kind, durationSec, startOffsetSec = 0, outputPath, frameStyle }) {
+async function normalizeMontageSegment({ inputPath, kind, durationSec, startOffsetSec = 0, outputPath, frameStyle, muteAudio = false }) {
   // Align top media cleanly with `reel-frame.ts` (y=0..960 full-bleed dissolving into #001530)
   const vf =
     frameStyle === "FULL_VERTICAL"
@@ -1138,7 +1141,7 @@ async function normalizeMontageSegment({ inputPath, kind, durationSec, startOffs
     return dur;
   }
 
-  const hasAudio = await probeHasAudio(inputPath);
+  const hasAudio = muteAudio ? false : await probeHasAudio(inputPath);
   const fullDur = Math.max(0.5, await probeDurationSec(inputPath));
   const targetDur = Math.max(0.5, Math.min(fullDur, Number(durationSec) || fullDur));
   const safeStart = Math.max(0, Math.min(Math.max(0, fullDur - targetDur), Number(startOffsetSec) || 0));
@@ -1169,19 +1172,41 @@ async function normalizeMontageSegment({ inputPath, kind, durationSec, startOffs
   return targetDur;
 }
 
-function encodeClipArgs({ input, startSec, durationSec, overlayPng, output, frameStyle, alreadyFramed = false, assPath = null, hasAudio = true }) {
+function encodeClipArgs({
+  input,
+  startSec,
+  durationSec,
+  overlayPng,
+  output,
+  frameStyle,
+  alreadyFramed = false,
+  assPath = null,
+  hasAudio = true,
+  muteOriginalAudio = false,
+  voiceOverWavPath = null,
+  extendPadSec = 0,
+}) {
   const args = ["-y", "-ss", startSec.toFixed(3), "-t", durationSec.toFixed(3), "-i", input, "-i", overlayPng];
+  const hasVo = Boolean(voiceOverWavPath);
+  const needsNullAudio = !hasVo && muteOriginalAudio;
+  if (hasVo) {
+    args.push("-i", voiceOverWavPath);
+  } else if (needsNullAudio) {
+    args.push("-f", "lavfi", "-t", (durationSec + extendPadSec).toFixed(3), "-i", "anullsrc=channel_layout=stereo:sample_rate=44100");
+  }
   const assChain = assPath ? `,ass='${escapeAssFilterPath(assPath)}'` : "";
+  const padChain = extendPadSec > 0.15 ? `,tpad=stop_mode=clone:stop_duration=${extendPadSec.toFixed(3)}` : "";
+  const outDur = durationSec + Math.max(0, extendPadSec);
 
   if (alreadyFramed) {
     args.push(
       "-filter_complex",
-      `[0:v][1:v]overlay=0:0:format=auto${assChain},format=yuv420p[v]`,
+      `[0:v][1:v]overlay=0:0:format=auto${padChain}${assChain},format=yuv420p[v]`,
     );
   } else if (frameStyle === "FULL_VERTICAL") {
     args.push(
       "-filter_complex",
-      `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30[bg];[bg][1:v]overlay=0:0:format=auto${assChain},format=yuv420p[v]`,
+      `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30[bg];[bg][1:v]overlay=0:0:format=auto${padChain}${assChain},format=yuv420p[v]`,
     );
   } else {
     // Editorial Reels style: full-bleed media in top y=0..960 dissolving into #001530 + crisp overlay + moving captions
@@ -1189,14 +1214,26 @@ function encodeClipArgs({ input, startSec, durationSec, overlayPng, output, fram
       "-filter_complex",
       `[0:v]scale=${W}:960:force_original_aspect_ratio=increase,crop=${W}:960,boxblur=24:6,eq=brightness=-0.22:saturation=0.95,setsar=1,fps=30[bg];` +
         `[0:v]scale=${W}:960:force_original_aspect_ratio=decrease,setsar=1,fps=30[fg];` +
-        `[bg][fg]overlay=(W-w)/2:(960-h)/2,pad=${W}:${H}:0:0:color=#001530[mid];[mid][1:v]overlay=0:0:format=auto${assChain},format=yuv420p[v]`,
+        `[bg][fg]overlay=(W-w)/2:(960-h)/2,pad=${W}:${H}:0:0:color=#001530[mid];[mid][1:v]overlay=0:0:format=auto${padChain}${assChain},format=yuv420p[v]`,
     );
   }
 
-  args.push("-map", "[v]", "-map", "0:a?");
-  if (hasAudio && !alreadyFramed) {
-    // Auto-normalize single-clip audio so quiet sources become crisp & loud sources never clip
-    args.push("-af", "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=async=1:first_pts=0");
+  args.push("-map", "[v]");
+  if (hasVo) {
+    // Uploaded video audio is completely muted; middle VO narrates cleanly at -16 LUFS
+    args.push(
+      "-map", "2:a:0",
+      "-af", `loudnorm=I=-16:TP=-1.5:LRA=11,apad=whole_dur=${outDur.toFixed(3)},aresample=async=1:first_pts=0`,
+      "-t", outDur.toFixed(3),
+    );
+  } else if (needsNullAudio) {
+    args.push("-map", "2:a:0", "-shortest");
+  } else {
+    args.push("-map", "0:a?");
+    if (hasAudio && !alreadyFramed) {
+      // Auto-normalize single-clip audio so quiet sources become crisp & loud sources never clip
+      args.push("-af", "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=async=1:first_pts=0");
+    }
   }
   args.push(
     "-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", "23",
@@ -1233,6 +1270,7 @@ async function processJob(job) {
   const categoryLabel = opts.categoryLabel || "BERITA VIDEO";
   const sourceCredit = opts.sourceCredit || opts.platformLabel || "Sumber Video";
   const engine = job.engine === "DIRECT" ? "DIRECT" : "INHOUSE";
+  const wantBurnCaptions = opts.burnCaptions !== undefined ? Boolean(opts.burnCaptions) : Boolean(job.burnCaptions);
 
   log(`job ${job.id} start [${engine}/${frameStyle}]: ${job.sourceUrl}`);
   const workDir = path.join(os.tmpdir(), "kartawarta-yt", job.id);
@@ -1299,6 +1337,7 @@ async function processJob(job) {
           startOffsetSec,
           outputPath: segPath,
           frameStyle,
+          muteAudio: !wantBurnCaptions,
         });
         segPaths.push(segPath);
         await setStage(job.id, "CUTTING", Math.min(68, 25 + Math.round(((i + 1) / resolvedItems.length) * 40)));
@@ -1352,8 +1391,7 @@ async function processJob(job) {
       }
     }
 
-    // 2) DETERMINE WINDOWS (MONTAGE / DIRECT trim / auto-split ~60s OR INHOUSE AI Auto-Clip)
-    const wantBurnCaptions = opts.burnCaptions !== undefined ? Boolean(opts.burnCaptions) : Boolean(job.burnCaptions);
+    // 2) DETERMINE WINDOWS (MONTAGE / DIRECT trim / auto-split ~48s OR INHOUSE AI Auto-Clip)
     let windows = [];
     let transcriptSource = "direct";
     let captionWords = [];
@@ -1545,8 +1583,14 @@ async function processJob(job) {
       const closingThumbPath = preferredPhotoPath || (hasClosingSnap ? closingSnapPath : introThumbPath);
       const thumbIsPhoto = Boolean(preferredPhotoPath);
 
-      // Build animated word-by-word ASS captions when enabled
+      // Build middle content audio & captions based on mode:
+      //  - wantBurnCaptions === true  -> Keep uploaded video's speech (loudnorm) + Whisper captions from uploaded video
+      //  - wantBurnCaptions === false -> Automatically MUTE uploaded video + add middle VO + moving text from catatan/konteks!
       let assPath = null;
+      let mainVoWavPath = null;
+      let mainScriptUsed = null;
+      let extendPadSec = 0;
+
       if (wantBurnCaptions) {
         let clipWords = captionWords;
         if (!clipWords.length) {
@@ -1563,12 +1607,43 @@ async function processJob(job) {
           });
           if (wrote) {
             assPath = candidateAss;
-            log(`job ${job.id}: burning animated captions on clip ${i + 1} (${clipWords.length} words)`);
+            log(`job ${job.id}: burning Whisper captions from uploaded video on clip ${i + 1} (${clipWords.length} words)`);
           }
+        }
+      } else {
+        mainScriptUsed =
+          (typeof opts.mainScript === "string" && opts.mainScript.trim()) ||
+          buildAutoMainScript({
+            headline,
+            contentNotes: opts.contentNotes,
+            customCaption: opts.customCaption,
+          });
+        const candidateMainWav = path.join(workDir, `vo-main-${i}.wav`);
+        const mainVo = await synthesizeVoiceOverWav(mainScriptUsed, candidateMainWav, voVoice);
+        mainVoWavPath = candidateMainWav;
+        const desiredMainDur = Math.min(MAIN_CONTENT_BUDGET_SEC, mainVo.durationSec + 0.5);
+        if (desiredMainDur > durationSec + 0.15) {
+          extendPadSec = Math.min(MAIN_CONTENT_BUDGET_SEC - durationSec, desiredMainDur - durationSec);
+        }
+        const totalMainVisualDur = durationSec + Math.max(0, extendPadSec);
+        const mainWords = segmentsToApproxWords([
+          { start: 0.12, end: Math.max(0.8, Math.min(totalMainVisualDur - 0.1, mainVo.durationSec)), text: mainScriptUsed },
+        ]);
+        const candidateAss = path.join(workDir, `subs-main-${i}.ass`);
+        const wrote = await buildAnimatedAssSubtitles({
+          words: mainWords,
+          clipStartSec: 0,
+          clipEndSec: totalMainVisualDur,
+          outPath: candidateAss,
+          frameStyle,
+        });
+        if (wrote) {
+          assPath = candidateAss;
+          log(`job ${job.id}: narrated middle VO (${mainVo.durationSec.toFixed(1)}s) + text overlay on clip ${i + 1} (uploaded video MUTED)`);
         }
       }
 
-      const mainHasAudio = await probeHasAudio(sourcePath);
+      const mainHasAudio = wantBurnCaptions ? await probeHasAudio(sourcePath) : false;
       await run(
         FFMPEG,
         encodeClipArgs({
@@ -1581,6 +1656,9 @@ async function processJob(job) {
           alreadyFramed: isMontageFramed,
           assPath,
           hasAudio: mainHasAudio,
+          muteOriginalAudio: !wantBurnCaptions,
+          voiceOverWavPath: mainVoWavPath,
+          extendPadSec,
         }),
         { timeoutMs: 10 * 60_000 },
       );
@@ -1718,6 +1796,7 @@ async function processJob(job) {
         size: st.size,
         headline,
         introScript,
+        mainScript: mainScriptUsed,
         closingScript,
         voVoice,
         voProvider: introRes.provider,
@@ -1786,7 +1865,9 @@ async function processJob(job) {
             hasBgm: Boolean(opts.bgmUrl),
             bgmVolume: opts.bgmUrl ? Number(opts.bgmVolume) || 0.22 : undefined,
             introScript: c.introScript,
+            mainScript: c.mainScript || undefined,
             closingScript: c.closingScript,
+            uploadedAudioMuted: !wantBurnCaptions,
             voVoice: c.voVoice,
             voProvider: c.voProvider,
             introDurSec: c.introDurSec,
