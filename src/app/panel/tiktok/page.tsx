@@ -2652,7 +2652,11 @@ function TiktokDefaultsModal({ open, onClose }: { open: boolean; onClose: () => 
   const handleDeleteBgm = async (url: string) => {
     if (!confirm("Hapus lagu backsong ini dari library server?")) return;
     try {
-      const res = await fetch(`/api/tiktok/bgm?url=${encodeURIComponent(url)}`, { method: "DELETE" });
+      const res = await fetch("/api/tiktok/bgm", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
       if (!res.ok) throw new Error("Gagal menghapus backsong");
       setBgmTracks((prev) => prev.filter((t) => t.url !== url));
       if (form.defaultBgmUrl === url) {
