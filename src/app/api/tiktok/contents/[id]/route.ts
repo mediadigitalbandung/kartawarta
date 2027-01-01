@@ -1,4 +1,6 @@
 import { NextRequest } from "next/server";
+import path from "node:path";
+import { unlink } from "node:fs/promises";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import {
@@ -158,13 +160,53 @@ export async function DELETE(_req: NextRequest, { params: paramsPromise }: { par
     const session = await requireAuth();
     if (!canManageTiktok(session.user.role)) throw new ApiError("Forbidden", 403);
 
-    const existing = await prisma.tiktokContent.findUnique({ where: { id: params.id } });
+    const existing = await prisma.tiktokContent.findUnique({
+      where: { id: params.id },
+      include: { slots: { select: { url: true } } },
+    });
     if (!existing) throw new ApiError("Konten tidak ditemukan", 404);
     if (!ownsTiktok(session.user.role, existing.createdById, session.user.id)) {
       throw new ApiError("Konten tidak ditemukan", 404);
     }
 
     await prisma.tiktokContent.delete({ where: { id: params.id } });
+
+    // Best-effort cleanup of orphaned rendered MP4/JPG files on disk (safe prefixes only)
+    const candidateUrls = new Set<string>();
+    if (existing.outputUrl) candidateUrls.add(existing.outputUrl.trim());
+    if (existing.thumbnailUrl) candidateUrls.add(existing.thumbnailUrl.trim());
+    for (const s of existing.slots) {
+      if (s.url) candidateUrls.add(s.url.trim());
+    }
+    const bgmCandidate = existing.bgmUrl?.trim() || "";
+
+    const removeIfOrphaned = async (relUrl: string, allowedFolder: "tiktok-videos" | "tiktok-bgm") => {
+      const prefix = `/uploads/${allowedFolder}/`;
+      if (!relUrl.startsWith(prefix) || relUrl.includes("..")) return;
+      const inUseContent = await prisma.tiktokContent.count({
+        where: {
+          OR: [{ outputUrl: relUrl }, { thumbnailUrl: relUrl }, { bgmUrl: relUrl }],
+        },
+      });
+      if (inUseContent > 0) return;
+      const inUseSlot = await prisma.tiktokMediaSlot.count({ where: { url: relUrl } });
+      if (inUseSlot > 0) return;
+
+      const root = path.resolve(process.cwd(), "public", "uploads", allowedFolder);
+      const fullPath = path.resolve(process.cwd(), "public", relUrl.replace(/^\/+/, ""));
+      if (!fullPath.startsWith(root + path.sep)) return;
+      await unlink(fullPath).catch(() => {});
+    };
+
+    for (const u of Array.from(candidateUrls)) {
+      if (u.startsWith("/uploads/tiktok-videos/")) {
+        await removeIfOrphaned(u, "tiktok-videos");
+      }
+    }
+    if (bgmCandidate.startsWith("/uploads/tiktok-bgm/")) {
+      await removeIfOrphaned(bgmCandidate, "tiktok-bgm");
+    }
+
     await logAudit(
       session.user.id,
       "DELETE",

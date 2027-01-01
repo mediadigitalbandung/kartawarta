@@ -19,6 +19,7 @@ import {
   Scissors,
   ExternalLink,
   Upload,
+  Trash2,
 } from "lucide-react";
 
 interface SlotPreview {
@@ -96,6 +97,8 @@ export default function TiktokListPage() {
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [search, setSearch] = useState("");
   const [ytOpen, setYtOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [deletingIds, setDeletingIds] = useState<string[]>([]);
 
   const fetchContents = useCallback(async () => {
     try {
@@ -121,6 +124,56 @@ export default function TiktokListPage() {
   useEffect(() => {
     fetchContents();
   }, [fetchContents]);
+
+  const toggleSelectContent = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const handleDeleteOne = async (e: React.MouseEvent, item: TiktokContent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!confirm(`Hapus permanen "${item.title}" beserta file videonya?`)) return;
+    setError(null);
+    setDeletingIds((prev) => [...prev, item.id]);
+    try {
+      const res = await fetch(`/api/tiktok/contents/${item.id}`, { method: "DELETE" });
+      const j = await res.json().catch(() => null);
+      if (!res.ok || !j?.success) throw new Error(j?.error || "Gagal menghapus konten");
+      setContents((prev) => prev.filter((c) => c.id !== item.id));
+      setSelectedIds((prev) => prev.filter((x) => x !== item.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menghapus konten");
+    } finally {
+      setDeletingIds((prev) => prev.filter((x) => x !== item.id));
+    }
+  };
+
+  const handleDeleteSelected = async () => {
+    if (selectedIds.length === 0) return;
+    if (!confirm(`Hapus permanen ${selectedIds.length} konten terpilih beserta file videonya?`)) return;
+    setError(null);
+    const targets = [...selectedIds];
+    setDeletingIds(targets);
+    const failed: string[] = [];
+    try {
+      await Promise.all(
+        targets.map(async (id) => {
+          const res = await fetch(`/api/tiktok/contents/${id}`, { method: "DELETE" });
+          if (!res.ok) failed.push(id);
+        }),
+      );
+      const removed = new Set(targets.filter((id) => !failed.includes(id)));
+      setContents((prev) => prev.filter((c) => !removed.has(c.id)));
+      setSelectedIds(failed);
+      if (failed.length > 0) {
+        setError(`${failed.length} konten gagal dihapus. Coba ulangi.`);
+      }
+    } finally {
+      setDeletingIds([]);
+    }
+  };
 
   const userRole = session?.user?.role || "";
   const canManage = ["SUPER_ADMIN", "EDITOR"].includes(userRole);
@@ -192,6 +245,30 @@ export default function TiktokListPage() {
             </option>
           ))}
         </select>
+        {contents.length > 0 && (
+          <div className="ml-auto flex flex-wrap items-center gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() =>
+                setSelectedIds(selectedIds.length === contents.length ? [] : contents.map((c) => c.id))
+              }
+              className="btn-ghost px-2.5 py-1.5 text-xs"
+            >
+              {selectedIds.length === contents.length ? "Batal pilih semua" : "Pilih semua"}
+            </button>
+            {selectedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={handleDeleteSelected}
+                disabled={deletingIds.length > 0}
+                className="inline-flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
+              >
+                {deletingIds.length > 0 ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                Hapus Terpilih ({selectedIds.length})
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Phase warning banner */}
@@ -243,11 +320,15 @@ export default function TiktokListPage() {
             const cover = c.thumbnailUrl || c.slots[0]?.url || null;
             const slotImg = c.slots.filter((s) => s.kind === "IMAGE").length;
             const slotVid = c.slots.filter((s) => s.kind === "VIDEO").length;
+            const isSelected = selectedIds.includes(c.id);
+            const isDeleting = deletingIds.includes(c.id);
             return (
               <Link
                 key={c.id}
                 href={`/panel/tiktok/${c.id}`}
-                className="group flex flex-col overflow-hidden rounded-lg border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] transition-all hover:shadow-lg"
+                className={`group flex flex-col overflow-hidden rounded-lg border bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] transition-all hover:shadow-lg ${
+                  isSelected ? "border-red-400 ring-2 ring-red-200" : "border-stone-200/80"
+                } ${isDeleting ? "opacity-50 pointer-events-none" : ""}`}
               >
                 <div className="relative aspect-[9/16] max-h-72 bg-surface-secondary">
                   {cover ? (
@@ -262,6 +343,35 @@ export default function TiktokListPage() {
                       <Video size={36} className="text-border" />
                     </div>
                   )}
+                  <div className="absolute left-2 top-2 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        toggleSelectContent(c.id);
+                      }}
+                      role="checkbox"
+                      aria-checked={isSelected}
+                      title="Pilih untuk hapus massal"
+                      className={`flex h-6 w-6 items-center justify-center rounded border text-[11px] font-bold backdrop-blur-sm transition ${
+                        isSelected
+                          ? "border-red-500 bg-red-600 text-white"
+                          : "border-white/80 bg-black/50 text-transparent hover:bg-black/75"
+                      }`}
+                    >
+                      ✓
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => handleDeleteOne(e, c)}
+                      disabled={isDeleting}
+                      title="Hapus konten & file video"
+                      className="flex h-6 w-6 items-center justify-center rounded bg-red-600/90 text-white shadow-sm backdrop-blur-sm transition hover:bg-red-700 disabled:opacity-50"
+                    >
+                      {isDeleting ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                    </button>
+                  </div>
                   <span
                     className={`absolute right-2 top-2 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${STATUS_COLOR[c.status] || STATUS_COLOR.DRAFT}`}
                   >
