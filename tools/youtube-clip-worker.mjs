@@ -606,10 +606,17 @@ function segmentsToApproxWords(segments) {
     if (!tokens.length) continue;
     const start = Math.max(0, Number(seg.start) || 0);
     const end = Math.max(start + 0.3, Number(seg.end) || start + tokens.length * 0.35);
-    const totalChars = tokens.reduce((sum, t) => sum + Math.max(1, t.length), 0);
+    // Account for natural TTS breath pauses after punctuation so moving text tracks speech tightly
+    const weight = (tok) => {
+      const base = Math.max(1, tok.replace(/[.,!?;:"'()—–-]/g, "").length);
+      if (/[.!?]$/.test(tok)) return base + 6;
+      if (/[,;:]$/.test(tok)) return base + 3;
+      return base;
+    };
+    const totalWeight = tokens.reduce((sum, t) => sum + weight(t), 0);
     let cursor = start;
     for (const tok of tokens) {
-      const share = (Math.max(1, tok.length) / totalChars) * (end - start);
+      const share = (weight(tok) / totalWeight) * (end - start);
       const wEnd = Math.min(end, cursor + Math.max(0.08, share));
       out.push({ word: tok, start: cursor, end: wEnd });
       cursor = wEnd;
@@ -639,19 +646,43 @@ function buildAutoIntroScript({ headline }) {
 
 function buildAutoMainScript({ headline, contentNotes, customCaption }) {
   const notes = String(contentNotes || "").replace(/\s+/g, " ").trim();
-  if (notes.length >= 20) return notes.slice(0, 480);
+  if (notes.length >= 20) return notes.slice(0, 750);
   const cap = String(customCaption || "").replace(/Sumber:[^\n]*/gi, "").replace(/\s+/g, " ").trim();
-  if (cap.length >= 20) return cap.slice(0, 480);
+  if (cap.length >= 20) return cap.slice(0, 750);
   const cleanHead = String(headline || "kejadian terbaru ini").replace(/\s*\(Bagian \d+\)\s*$/i, "").trim();
-  return `Simak rangkaian foto dan cuplikan terkait ${cleanHead}. Selengkapnya dapat dibaca di kartawarta.com.`.slice(0, 480);
+  return `Simak rangkaian foto dan cuplikan terkait ${cleanHead}. Selengkapnya dapat dibaca di kartawarta.com.`.slice(0, 750);
 }
 
 function buildAutoClosingScript() {
-  return "Menurut kamu gimana? Komen sekarang dan cek detailnya di kartawarta.com!".slice(0, 120);
+  return "Menurut kamu gimana? Komen sekarang dan cek detailnya di kartawarta.com!".slice(0, 140);
 }
 
-async function synthesizeVoiceOverWav(text, outWavPath, preferredVoice = "kore") {
-  const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 320);
+async function normalizeWavLoudness(rawWavPath, normWavPath, speedFactor = 1) {
+  const safeSpeed = Math.max(1, Math.min(1.25, Number(speedFactor) || 1));
+  const filters = ["loudnorm=I=-16:TP=-1.5:LRA=11"];
+  if (safeSpeed > 1.01) {
+    filters.push(`atempo=${safeSpeed.toFixed(3)}`);
+  }
+  await run(
+    FFMPEG,
+    [
+      "-y",
+      "-i", rawWavPath,
+      "-af", filters.join(","),
+      "-ar", "44100",
+      "-ac", "2",
+      "-c:a", "pcm_s16le",
+      normWavPath,
+    ],
+    { timeoutMs: 60_000 },
+  );
+  const dur = await probeDurationSec(normWavPath);
+  return { path: normWavPath, durationSec: dur, speedFactor: safeSpeed };
+}
+
+async function synthesizeVoiceOverWav(text, outWavPath, preferredVoice = "kore", maxChars = 800) {
+  // Never silently chop middle narration at 320 chars! Respect full script up to maxChars.
+  const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, maxChars);
   if (!clean) throw new Error("Naskah voice-over kosong.");
   const voice = ALLOWED_VO_VOICES.has(String(preferredVoice || "").toLowerCase())
     ? String(preferredVoice).toLowerCase()
@@ -682,8 +713,8 @@ async function synthesizeVoiceOverWav(text, outWavPath, preferredVoice = "kore")
         await writeFile(outWavPath, buf);
         const dur = await probeDurationSec(outWavPath);
         if (dur >= 0.8) {
-          log(`VO synthesized via ${model} (${voice}) in ${Date.now() - t0}ms -> ${dur.toFixed(2)}s`);
-          return { durationSec: dur, provider: `omniroute-${model}` };
+          log(`VO synthesized via ${model} (${voice}, ${clean.length} chars) in ${Date.now() - t0}ms -> ${dur.toFixed(2)}s`);
+          return { durationSec: dur, provider: `omniroute-${model}`, path: outWavPath };
         }
       } catch (e) {
         log(`VO OmniRoute ${model} error:`, e instanceof Error ? e.message.slice(0, 160) : e);
@@ -883,17 +914,31 @@ async function renderVoSlideSegment({
   thumbSourcePath = null,
   thumbIsPhoto = false,
   burnCaptions = true,
+  prebakedVo = null,
   workDir,
   outputPath,
 }) {
-  const wavPath = path.join(workDir, `vo-${variant}.wav`);
+  const wavPath = prebakedVo?.rawPath || path.join(workDir, `vo-${variant}.wav`);
+  const normWavPath = prebakedVo?.normPath || path.join(workDir, `vo-${variant}-norm.wav`);
   const cardPngPath = path.join(workDir, `card-${variant}.png`);
   const assPath = path.join(workDir, `subs-${variant}.ass`);
 
-  const vo = await synthesizeVoiceOverWav(script, wavPath, voice);
-  // Keep intro/closing snappy & energetic (clickbait hook never drags)
-  const maxVoSeg = variant === "intro" ? 9.5 : 7.0;
-  const segDur = Math.max(2.2, Math.min(maxVoSeg, vo.durationSec + 0.35));
+  let voDurationSec;
+  let voProvider;
+  if (prebakedVo?.normPath && prebakedVo?.durationSec > 0) {
+    voDurationSec = prebakedVo.durationSec;
+    voProvider = prebakedVo.provider || "omniroute";
+  } else {
+    const vo = await synthesizeVoiceOverWav(script, wavPath, voice, 400);
+    const norm = await normalizeWavLoudness(wavPath, normWavPath);
+    voDurationSec = norm.durationSec;
+    voProvider = vo.provider;
+  }
+
+  // NEVER cut off spoken words in Intro/Closing! Add generous breathing tail after the final syllable.
+  const tailPadSec = variant === "closing" ? 1.0 : 0.65;
+  const minDurSec = variant === "closing" ? 2.5 : 2.2;
+  const segDur = Math.max(minDurSec, voDurationSec + tailPadSec);
   await buildVoCardPng(cardPngPath, {
     variant,
     headline,
@@ -904,8 +949,8 @@ async function renderVoSlideSegment({
     thumbIsPhoto,
   });
 
-  // Always render clean text captions synced to the Opening/Closing VO script (no Whisper needed on studio TTS audio)
-  const voWords = segmentsToApproxWords([{ start: 0.12, end: Math.max(0.8, vo.durationSec), text: script }]);
+  // Always render clean text captions synced to the actual normalized Opening/Closing VO audio
+  const voWords = segmentsToApproxWords([{ start: 0.1, end: Math.max(0.8, voDurationSec), text: script }]);
   const hasAss = await buildAnimatedAssSubtitles({
     words: voWords,
     clipStartSec: 0,
@@ -922,10 +967,11 @@ async function renderVoSlideSegment({
     [
       "-y",
       "-loop", "1", "-t", segDur.toFixed(3), "-i", cardPngPath,
-      "-i", wavPath,
+      "-i", normWavPath,
       "-filter_complex", vf,
       "-map", "[v]", "-map", "1:a:0",
-      "-af", `loudnorm=I=-16:TP=-1.5:LRA=11,apad=whole_dur=${segDur.toFixed(3)},aresample=async=1:first_pts=0`,
+      // Audio is ALREADY loudnorm'd; pad trailing silence up to segDur so final syllable is NEVER clipped!
+      "-af", `apad=whole_dur=${segDur.toFixed(3)},aresample=async=1:first_pts=0`,
       "-t", segDur.toFixed(3),
       "-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", "23",
       "-pix_fmt", "yuv420p", "-r", "30", "-g", "60", "-threads", "2",
@@ -935,7 +981,7 @@ async function renderVoSlideSegment({
     ],
     { timeoutMs: 3 * 60_000 },
   );
-  return { durationSec: segDur, provider: vo.provider };
+  return { durationSec: segDur, voDurationSec, provider: voProvider };
 }
 
 /**
@@ -1158,10 +1204,10 @@ function encodeClipArgs({
 
   args.push("-map", "[v]");
   if (hasVo) {
-    // Uploaded video audio is completely muted; middle VO narrates cleanly at -16 LUFS
+    // Uploaded video audio is completely muted; pre-normalized middle VO plays completely with silence padding
     args.push(
       "-map", "2:a:0",
-      "-af", `loudnorm=I=-16:TP=-1.5:LRA=11,apad=whole_dur=${outDur.toFixed(3)},aresample=async=1:first_pts=0`,
+      "-af", `apad=whole_dur=${outDur.toFixed(3)},aresample=async=1:first_pts=0`,
       "-t", outDur.toFixed(3),
     );
   } else if (needsNullAudio) {
@@ -1205,10 +1251,15 @@ function pickSpreadItems(items, maxCount) {
 async function processJob(job) {
   const opts = await loadJobOpts(job.id);
   const frameStyle = "FULL_VERTICAL"; // Always strictly full-bleed Portrait 9:16
+  const voVoice = opts.voVoice || "kore";
   const categoryLabel = opts.categoryLabel || "BERITA VIDEO";
   const sourceCredit = opts.sourceCredit || opts.platformLabel || "Sumber Video";
   const engine = job.engine === "DIRECT" ? "DIRECT" : "INHOUSE";
   const wantBurnCaptions = opts.burnCaptions !== undefined ? Boolean(opts.burnCaptions) : Boolean(job.burnCaptions);
+  let prebakedIntro = null;
+  let prebakedClosing = null;
+  let prebakedMain = null;
+  let prebakedMainScript = null;
 
   log(`job ${job.id} start [${engine}/${frameStyle}]: ${job.sourceUrl}`);
   const workDir = path.join(os.tmpdir(), "kartawarta-yt", job.id);
@@ -1228,11 +1279,22 @@ async function processJob(job) {
       : null;
   const photoDurationSec = Math.max(2, Math.min(10, Number(opts.photoDurationSec) || 4));
   let isMontageFramed = false;
+  let baseTitle = (job.videoTitle || "").trim();
+  if (!baseTitle && (localFileRel || multiItems)) {
+    baseTitle = `Berita Video — ${sourceCredit}`;
+  }
+
+  const resolvedIntroScript =
+    (typeof opts.introScript === "string" && opts.introScript.trim()) ||
+    buildAutoIntroScript({ headline: baseTitle || `Berita Video — ${sourceCredit}` });
+  const resolvedClosingScript =
+    (typeof opts.closingScript === "string" && opts.closingScript.trim()) ||
+    buildAutoClosingScript();
 
   try {
-    // 1) ACQUIRE SOURCE — multi photo/video montage (smart highlights ≤48s!) OR local MP4 OR yt-dlp URL
+    // 1) ACQUIRE SOURCE — multi photo/video montage (smart highlights synced to middle VO!) OR local MP4 OR yt-dlp URL
     if (multiItems) {
-      await setStage(job.id, "CUTTING", 25);
+      await setStage(job.id, "CUTTING", 20);
       const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
       // Pick up to 12 evenly spread key items when many files are uploaded so total stays punchy ≤ 60s
       const chosenItems = pickSpreadItems(multiItems, MAX_MONTAGE_HIGHLIGHTS);
@@ -1249,17 +1311,68 @@ async function processJob(job) {
         resolvedItems.push({ resolved, kind, origDur });
       }
 
-      // Compute smart per-item highlight budget so total main montage fits inside MAIN_CONTENT_BUDGET_SEC (48s)
+      // In Narrated VO mode (!wantBurnCaptions), synthesize Intro + Main + Closing VO FIRST so:
+      //  (a) ALL uploaded photos/videos are paced evenly across the EXACT middle VO duration (no dead silent tail!)
+      //  (b) Neither middle VO nor closing VO is EVER cut off!
+      let montageBudgetSec = MAIN_CONTENT_BUDGET_SEC;
+      if (!wantBurnCaptions) {
+        prebakedMainScript =
+          (typeof opts.mainScript === "string" && opts.mainScript.trim()) ||
+          buildAutoMainScript({
+            headline: baseTitle,
+            contentNotes: opts.contentNotes,
+            customCaption: opts.customCaption,
+          });
+        const introRaw = path.join(workDir, "vo-intro.wav");
+        const introNormPath = path.join(workDir, "vo-intro-norm.wav");
+        const closingRaw = path.join(workDir, "vo-closing.wav");
+        const closingNormPath = path.join(workDir, "vo-closing-norm.wav");
+        const mainRaw = path.join(workDir, "vo-main-0.wav");
+        const mainNormPath = path.join(workDir, "vo-main-0-norm.wav");
+
+        const [introSynth, closingSynth, mainSynth] = await Promise.all([
+          synthesizeVoiceOverWav(resolvedIntroScript, introRaw, voVoice, 400),
+          synthesizeVoiceOverWav(resolvedClosingScript, closingRaw, voVoice, 400),
+          synthesizeVoiceOverWav(prebakedMainScript, mainRaw, voVoice, 800),
+        ]);
+        const [introNorm, closingNorm, mainNormInitial] = await Promise.all([
+          normalizeWavLoudness(introRaw, introNormPath),
+          normalizeWavLoudness(closingRaw, closingNormPath),
+          normalizeWavLoudness(mainRaw, mainNormPath),
+        ]);
+
+        const introSegDurPre = Math.max(2.2, introNorm.durationSec + 0.65);
+        const closingSegDurPre = Math.max(2.5, closingNorm.durationSec + 1.0);
+        const availableMainBudget = Math.max(8, MAX_TOTAL_VIDEO_SEC - introSegDurPre - closingSegDurPre - 0.5);
+        let mainNorm = mainNormInitial;
+        if (mainNormInitial.durationSec + 0.7 > availableMainBudget) {
+          const neededSpeed = Math.min(1.25, (mainNormInitial.durationSec + 0.7) / availableMainBudget);
+          if (neededSpeed > 1.02) {
+            const fitPath = path.join(workDir, "vo-main-0-fit.wav");
+            mainNorm = await normalizeWavLoudness(mainRaw, fitPath, neededSpeed);
+            log(`job ${job.id}: gently sped up middle VO ${neededSpeed.toFixed(2)}x (${mainNormInitial.durationSec.toFixed(1)}s -> ${mainNorm.durationSec.toFixed(1)}s) to fit <=60s`);
+          }
+        }
+
+        prebakedIntro = { rawPath: introRaw, normPath: introNorm.path, durationSec: introNorm.durationSec, provider: introSynth.provider };
+        prebakedClosing = { rawPath: closingRaw, normPath: closingNorm.path, durationSec: closingNorm.durationSec, provider: closingSynth.provider };
+        prebakedMain = { rawPath: mainRaw, normPath: mainNorm.path, durationSec: mainNorm.durationSec, provider: mainSynth.provider };
+        // Match montage pacing directly to middle VO duration (never chop middle VO even if >48s!)
+        montageBudgetSec = Math.max(4, Math.min(75, mainNorm.durationSec + 0.7));
+        log(`job ${job.id}: pre-synced montage budget to middle VO -> ${montageBudgetSec.toFixed(1)}s (intro=${introNorm.durationSec.toFixed(1)}s, main=${mainNorm.durationSec.toFixed(1)}s, closing=${closingNorm.durationSec.toFixed(1)}s)`);
+      }
+
+      // Compute smart per-item highlight budget so total main montage matches montageBudgetSec
       const totalOrigDur = resolvedItems.reduce((sum, x) => sum + Math.max(0.5, x.origDur), 0);
-      const needTrim = totalOrigDur > MAIN_CONTENT_BUDGET_SEC;
-      const evenSlice = Math.max(2.2, MAIN_CONTENT_BUDGET_SEC / Math.max(1, resolvedItems.length));
+      const needTrim = totalOrigDur > montageBudgetSec;
+      const evenSlice = Math.max(1.8, montageBudgetSec / Math.max(1, resolvedItems.length));
 
       const segPaths = [];
       for (let i = 0; i < resolvedItems.length; i++) {
         const it = resolvedItems[i];
         const segDur = needTrim
           ? it.kind === "IMAGE"
-            ? Math.min(evenSlice, 4.0)
+            ? Math.min(evenSlice, 8.0)
             : Math.min(it.origDur, evenSlice)
           : it.origDur;
         // Take the active middle portion of long videos rather than slow dead air at 0:00
@@ -1294,7 +1407,7 @@ async function processJob(job) {
         ], { timeoutMs: 5 * 60_000 });
       }
       isMontageFramed = true;
-      log(`job ${job.id}: assembled highlight montage (${segPaths.length}/${multiItems.length} media, budget ${MAIN_CONTENT_BUDGET_SEC}s)`);
+      log(`job ${job.id}: assembled highlight montage (${segPaths.length}/${multiItems.length} media, budget ${montageBudgetSec.toFixed(1)}s)`);
     } else if (localFileRel) {
       await setStage(job.id, "DOWNLOADING", 15);
       const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
@@ -1320,7 +1433,6 @@ async function processJob(job) {
     }
 
     const totalDurSec = await probeDurationSec(sourcePath);
-    let baseTitle = (job.videoTitle || "").trim();
     if (!baseTitle) {
       if (localFileRel || multiItems) {
         baseTitle = `Berita Video — ${sourceCredit}`;
@@ -1334,14 +1446,14 @@ async function processJob(job) {
     let transcriptSource = "direct";
     let captionWords = [];
     if (isMontageFramed) {
-      const montageDur = Math.max(2, Math.min(MAIN_CONTENT_BUDGET_SEC, totalDurSec));
+      const montageDur = Math.max(2, Math.min(prebakedMain ? 75 : MAIN_CONTENT_BUDGET_SEC, totalDurSec));
       windows = [
         {
           startMs: 0,
           durationMs: Math.round(montageDur * 1000),
           hookCaption: baseTitle,
           summary: "",
-          reason: `Highlight Montage (${Math.min(multiItems.length, MAX_MONTAGE_HIGHLIGHTS)}/${multiItems.length} media, ≤60s)`,
+          reason: `Highlight Montage (${Math.min(multiItems.length, MAX_MONTAGE_HIGHLIGHTS)}/${multiItems.length} media, synced VO)`,
           score: null,
         },
       ];
@@ -1451,13 +1563,12 @@ async function processJob(job) {
     }
 
     // 3) CUT + FRAME each clip + MANDATORY Intro VO & Closing VO cards
-    const voVoice = opts.voVoice || "kore";
     const cut = [];
     for (let i = 0; i < windows.length; i++) {
       const c = windows[i];
       // Slight natural breath padding so first/last syllables aren't clipped
       const rawStartSec = Math.max(0, (c.startMs || 0) / 1000 - (engine === "INHOUSE" ? 0.2 : 0));
-      const maxWindowDur = MAIN_CONTENT_BUDGET_SEC;
+      const maxWindowDur = prebakedMain ? 75 : MAIN_CONTENT_BUDGET_SEC;
       const rawEndSec = Math.min(
         totalDurSec,
         (c.startMs || 0) / 1000 + Math.max(2, Math.min(maxWindowDur, (c.durationMs || 30000) / 1000)) + (engine === "INHOUSE" ? 0.35 : 0),
@@ -1524,84 +1635,7 @@ async function processJob(job) {
       // Build middle content audio & captions based on mode:
       //  - wantBurnCaptions === true  -> Keep uploaded video's speech (loudnorm) + Whisper captions from uploaded video
       //  - wantBurnCaptions === false -> Automatically MUTE uploaded video + add middle VO + moving text from catatan/konteks!
-      let assPath = null;
-      let mainVoWavPath = null;
-      let mainScriptUsed = null;
-      let extendPadSec = 0;
-
-      if (wantBurnCaptions) {
-        let clipWords = captionWords;
-        if (!clipWords.length) {
-          clipWords = await transcribeWindowWords(sourcePath, startSec, durationSec, workDir, `cap-${i}`);
-        }
-        if (clipWords.length > 0) {
-          const candidateAss = path.join(workDir, `subs-${i}.ass`);
-          const wrote = await buildAnimatedAssSubtitles({
-            words: clipWords,
-            clipStartSec: startSec,
-            clipEndSec: startSec + durationSec,
-            outPath: candidateAss,
-            frameStyle,
-          });
-          if (wrote) {
-            assPath = candidateAss;
-            log(`job ${job.id}: burning Whisper captions from uploaded video on clip ${i + 1} (${clipWords.length} words)`);
-          }
-        }
-      } else {
-        mainScriptUsed =
-          (typeof opts.mainScript === "string" && opts.mainScript.trim()) ||
-          buildAutoMainScript({
-            headline,
-            contentNotes: opts.contentNotes,
-            customCaption: opts.customCaption,
-          });
-        const candidateMainWav = path.join(workDir, `vo-main-${i}.wav`);
-        const mainVo = await synthesizeVoiceOverWav(mainScriptUsed, candidateMainWav, voVoice);
-        mainVoWavPath = candidateMainWav;
-        const desiredMainDur = Math.min(MAIN_CONTENT_BUDGET_SEC, mainVo.durationSec + 0.5);
-        if (desiredMainDur > durationSec + 0.15) {
-          extendPadSec = Math.min(MAIN_CONTENT_BUDGET_SEC - durationSec, desiredMainDur - durationSec);
-        }
-        const totalMainVisualDur = durationSec + Math.max(0, extendPadSec);
-        const mainWords = segmentsToApproxWords([
-          { start: 0.12, end: Math.max(0.8, Math.min(totalMainVisualDur - 0.1, mainVo.durationSec)), text: mainScriptUsed },
-        ]);
-        const candidateAss = path.join(workDir, `subs-main-${i}.ass`);
-        const wrote = await buildAnimatedAssSubtitles({
-          words: mainWords,
-          clipStartSec: 0,
-          clipEndSec: totalMainVisualDur,
-          outPath: candidateAss,
-          frameStyle,
-        });
-        if (wrote) {
-          assPath = candidateAss;
-          log(`job ${job.id}: narrated middle VO (${mainVo.durationSec.toFixed(1)}s) + text overlay on clip ${i + 1} (uploaded video MUTED)`);
-        }
-      }
-
-      const mainHasAudio = wantBurnCaptions ? await probeHasAudio(sourcePath) : false;
-      await run(
-        FFMPEG,
-        encodeClipArgs({
-          input: sourcePath,
-          startSec,
-          durationSec,
-          overlayPng: ovPngPath,
-          output: mainPath,
-          frameStyle,
-          alreadyFramed: isMontageFramed,
-          assPath,
-          hasAudio: mainHasAudio,
-          muteOriginalAudio: !wantBurnCaptions,
-          voiceOverWavPath: mainVoWavPath,
-          extendPadSec,
-        }),
-        { timeoutMs: 10 * 60_000 },
-      );
-
-      // MANDATORY Template: Clickbait Intro VO (4-6s) -> Main Content -> Short Closing VO (3-5s), HARD TOTAL <= 60s
+      //                                  Middle video length is STRICTLY synced to middle VO duration (no dead blank tail, no cutoff!)
       const introScript =
         (typeof opts.introScript === "string" && opts.introScript.trim()) ||
         buildAutoIntroScript({ headline });
@@ -1611,6 +1645,7 @@ async function processJob(job) {
       const introMp4 = path.join(workDir, `intro-${i}.mp4`);
       const closingMp4 = path.join(workDir, `closing-${i}.mp4`);
 
+      // Render Intro & Closing cards FIRST so we know exact unclipped durations
       const [introRes, closingRes] = await Promise.all([
         renderVoSlideSegment({
           variant: "intro",
@@ -1623,6 +1658,7 @@ async function processJob(job) {
           thumbSourcePath: introThumbPath,
           thumbIsPhoto,
           burnCaptions: wantBurnCaptions,
+          prebakedVo: i === 0 ? prebakedIntro : null,
           workDir,
           outputPath: introMp4,
         }),
@@ -1637,30 +1673,122 @@ async function processJob(job) {
           thumbSourcePath: closingThumbPath,
           thumbIsPhoto,
           burnCaptions: wantBurnCaptions,
+          prebakedVo: i === 0 ? prebakedClosing : null,
           workDir,
           outputPath: closingMp4,
         }),
       ]);
 
-      // Enforce hard MAX 60.0s total duration (trim main cleanly if intro + main + closing > 60s)
-      const mainActualDur = await probeDurationSec(mainPath);
-      const allowedMainDur = Math.max(8, MAX_TOTAL_VIDEO_SEC - introRes.durationSec - closingRes.durationSec - 1.0);
-      let finalMainPath = mainPath;
-      if (mainActualDur > allowedMainDur + 0.15) {
-        finalMainPath = path.join(workDir, `main-capped-${i}.mp4`);
-        await run(
-          FFMPEG,
-          [
-            "-y", "-i", mainPath, "-t", allowedMainDur.toFixed(3),
-            "-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", "23",
-            "-pix_fmt", "yuv420p", "-r", "30", "-g", "60", "-threads", "2",
-            "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
-            "-movflags", "+faststart", finalMainPath,
-          ],
-          { timeoutMs: 3 * 60_000 },
-        );
-        log(`job ${job.id}: capped main segment ${mainActualDur.toFixed(1)}s -> ${allowedMainDur.toFixed(1)}s to keep total <= 60s`);
+      const allowedMainDur = Math.max(8, MAX_TOTAL_VIDEO_SEC - introRes.durationSec - closingRes.durationSec - 0.5);
+      let assPath = null;
+      let mainVoWavPath = null;
+      let mainScriptUsed = null;
+      let effectiveMainDur = durationSec;
+      let extendPadSec = 0;
+
+      if (wantBurnCaptions) {
+        effectiveMainDur = Math.min(durationSec, allowedMainDur);
+        let clipWords = captionWords;
+        if (!clipWords.length) {
+          clipWords = await transcribeWindowWords(sourcePath, startSec, effectiveMainDur, workDir, `cap-${i}`);
+        }
+        if (clipWords.length > 0) {
+          const candidateAss = path.join(workDir, `subs-${i}.ass`);
+          const wrote = await buildAnimatedAssSubtitles({
+            words: clipWords,
+            clipStartSec: startSec,
+            clipEndSec: startSec + effectiveMainDur,
+            outPath: candidateAss,
+            frameStyle,
+          });
+          if (wrote) {
+            assPath = candidateAss;
+            log(`job ${job.id}: burning Whisper captions from uploaded video on clip ${i + 1} (${clipWords.length} words)`);
+          }
+        }
+      } else {
+        mainScriptUsed =
+          (i === 0 && prebakedMainScript) ||
+          (typeof opts.mainScript === "string" && opts.mainScript.trim()) ||
+          buildAutoMainScript({
+            headline,
+            contentNotes: opts.contentNotes,
+            customCaption: opts.customCaption,
+          });
+
+        let mainNorm;
+        if (i === 0 && prebakedMain) {
+          mainNorm = { path: prebakedMain.normPath, durationSec: prebakedMain.durationSec };
+        } else {
+          const rawWav = path.join(workDir, `vo-main-${i}.wav`);
+          const normWav = path.join(workDir, `vo-main-${i}-norm.wav`);
+          await synthesizeVoiceOverWav(mainScriptUsed, rawWav, voVoice, 800);
+          mainNorm = await normalizeWavLoudness(rawWav, normWav);
+          if (mainNorm.durationSec + 0.7 > allowedMainDur) {
+            const neededSpeed = Math.min(1.25, (mainNorm.durationSec + 0.7) / allowedMainDur);
+            if (neededSpeed > 1.02) {
+              const fitWav = path.join(workDir, `vo-main-${i}-fit.wav`);
+              const prevDur = mainNorm.durationSec;
+              mainNorm = await normalizeWavLoudness(rawWav, fitWav, neededSpeed);
+              log(`job ${job.id}: gently sped up middle VO ${neededSpeed.toFixed(2)}x (${prevDur.toFixed(1)}s -> ${mainNorm.durationSec.toFixed(1)}s) to fit <=60s`);
+            }
+          }
+        }
+        mainVoWavPath = mainNorm.path;
+
+        // STRICT SYNC: main video length matches middle VO + 0.7s breathing tail!
+        //  - If video is LONGER than VO -> trim excess silent half so text/VO fills 100% of middle segment!
+        //  - If video is SHORTER than VO -> hold last frame smoothly with tpad so VO/text NEVER gets cut off!
+        const desiredMainDur = Math.max(2.5, mainNorm.durationSec + 0.7);
+        if (durationSec > desiredMainDur + 0.15) {
+          effectiveMainDur = desiredMainDur;
+          extendPadSec = 0;
+        } else if (durationSec < desiredMainDur - 0.15) {
+          effectiveMainDur = durationSec;
+          extendPadSec = desiredMainDur - durationSec;
+        } else {
+          effectiveMainDur = durationSec;
+          extendPadSec = 0;
+        }
+        const totalMainVisualDur = effectiveMainDur + extendPadSec;
+        const mainWords = segmentsToApproxWords([
+          { start: 0.1, end: Math.max(0.8, mainNorm.durationSec), text: mainScriptUsed },
+        ]);
+        const candidateAss = path.join(workDir, `subs-main-${i}.ass`);
+        const wrote = await buildAnimatedAssSubtitles({
+          words: mainWords,
+          clipStartSec: 0,
+          clipEndSec: totalMainVisualDur,
+          outPath: candidateAss,
+          frameStyle,
+        });
+        if (wrote) {
+          assPath = candidateAss;
+          log(`job ${job.id}: synced middle VO (${mainNorm.durationSec.toFixed(1)}s) + text overlay to exact ${totalMainVisualDur.toFixed(1)}s middle segment on clip ${i + 1} (uploaded video MUTED)`);
+        }
       }
+
+      const mainHasAudio = wantBurnCaptions ? await probeHasAudio(sourcePath) : false;
+      await run(
+        FFMPEG,
+        encodeClipArgs({
+          input: sourcePath,
+          startSec,
+          durationSec: effectiveMainDur,
+          overlayPng: ovPngPath,
+          output: mainPath,
+          frameStyle,
+          alreadyFramed: isMontageFramed,
+          assPath,
+          hasAudio: mainHasAudio,
+          muteOriginalAudio: !wantBurnCaptions,
+          voiceOverWavPath: mainVoWavPath,
+          extendPadSec,
+        }),
+        { timeoutMs: 10 * 60_000 },
+      );
+
+      const finalMainPath = mainPath;
 
       const finalConcatList = path.join(workDir, `final-concat-${i}.txt`);
       await writeFile(
@@ -1691,7 +1819,7 @@ async function processJob(job) {
       if (bgmDiskPath) {
         const preDur = Math.max(2, await probeDurationSec(concatOutPath));
         const bgmVol = Math.max(0.05, Math.min(0.8, Number(opts.bgmVolume) || 0.22));
-        const fadeOutStart = Math.max(0.5, preDur - 1.5);
+        const fadeOutStart = Math.max(0.5, preDur - 1.0);
         await run(
           FFMPEG,
           [
@@ -1700,7 +1828,7 @@ async function processJob(job) {
             "-stream_loop", "-1", "-i", bgmDiskPath,
             "-filter_complex",
             `[0:a]aresample=async=1:first_pts=0[main];` +
-              `[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=${bgmVol.toFixed(3)},afade=t=in:st=0:d=0.8,afade=t=out:st=${fadeOutStart.toFixed(2)}:d=1.5[bgm];` +
+              `[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=${bgmVol.toFixed(3)},afade=t=in:st=0:d=0.8,afade=t=out:st=${fadeOutStart.toFixed(2)}:d=1.0[bgm];` +
               `[main][bgm]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[aout]`,
             "-map", "0:v:0",
             "-map", "[aout]",
@@ -1823,7 +1951,7 @@ async function processJob(job) {
               url: c.url,
               filename: c.filename,
               mimeType: "video/mp4",
-              durationMs: Math.min(30000, Math.max(500, c.durationMs)),
+              durationMs: Math.max(500, c.durationMs),
               trimStartMs: 0,
               trimEndMs: null,
               caption: c.headline,

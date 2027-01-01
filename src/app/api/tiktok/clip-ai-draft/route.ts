@@ -493,8 +493,8 @@ export async function POST(request: NextRequest) {
       "- keyPoints: array 3–5 poin fakta/pesan utama yang ditemukan dari foto/video.",
       "- headline: judul CLICKBAIT elegan & bikin penasaran untuk layar utama 9:16 (maks 68 karakter, berbasis fakta yang benar-benar ada, tanpa tanda kutip — contoh: 'Ternyata Ini Fakta di Balik...', 'Detik-Detik Mengejutkan...').",
       "- introScript: naskah voice-over PEMBUKAAN CLICKBAIT yang tajam & bikin orang STOP scroll di 5 detik pertama! Maks 14–18 kata (≤ 135 karakter, durasi baca ±4–6 detik). JANGAN pakai pembuka kaku seperti 'Pemirsa Kartawarta, berikut laporan selengkapnya' — langsung lempar fakta/pertanyaan paling mengejutkan sesuai isi foto/video!",
-      "- mainScript: naskah voice-over & teks berjalan AKURAT untuk BAGIAN TENGAH (setelah opening, sebelum closing, saat foto/video diputar)! Rangkum isi catatan/konteks konten + fakta visual/audio secara padat, tajam, dan natural Bahasa Indonesia. 2–4 kalimat (±45–75 kata, maks 460 karakter, durasi baca ±20–32 detik).",
-      "- closingScript: naskah voice-over PENUTUP super singkat (maks 10–14 kata, ≤ 105 karakter, durasi baca ±3.5–4.5 detik) — ajak komentar cepat & cek detailnya di kartawarta.com.",
+      "- mainScript: naskah voice-over & teks berjalan AKURAT untuk BAGIAN TENGAH (setelah opening, sebelum closing, saat foto/video diputar)! Rangkum isi catatan/konteks konten + fakta visual/audio secara padat, tajam, dan natural Bahasa Indonesia. 3–5 kalimat (±60–85 kata, maks 560 karakter, durasi baca ±28–40 detik — cukup penuh & jelas sampai inti berita tuntas).",
+      "- closingScript: naskah voice-over PENUTUP super singkat (maks 8–12 kata, ≤ 95 karakter, durasi baca ±3.5–5 detik) — ajak komentar cepat & cek detailnya di kartawarta.com.",
       `- caption: 2–3 paragraf pendek Bahasa Indonesia siap tayang di TikTok/Reels (hook kuat di kalimat pertama + inti cerita + ajakan interaksi/baca selengkapnya di kartawarta.com). Sertakan 'Sumber: ${sourceCredit}'.`,
       "- hashtags: array 5–7 hashtag relevan huruf kecil tanpa # (selalu sertakan 'kartawarta').",
       categoriesRule,
@@ -567,9 +567,9 @@ export async function POST(request: NextRequest) {
       (cleanAILongText(parsed.introScript) || "").replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim().slice(0, 150) ||
       `Ternyata begini fakta di balik ${headline}! Lihat detik-detiknya sekarang.`;
     const mainScript =
-      (cleanAILongText(parsed.mainScript) || "").replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim().slice(0, 520) ||
-      [summary, keyPoints.slice(0, 2).join(". ")].filter(Boolean).join(" ").replace(/\s+/g, " ").trim().slice(0, 520) ||
-      briefText.replace(/\s+/g, " ").trim().slice(0, 420) ||
+      (cleanAILongText(parsed.mainScript) || "").replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim().slice(0, 650) ||
+      [summary, keyPoints.slice(0, 2).join(". ")].filter(Boolean).join(" ").replace(/\s+/g, " ").trim().slice(0, 650) ||
+      briefText.replace(/\s+/g, " ").trim().slice(0, 560) ||
       headline;
     const closingScript =
       (cleanAILongText(parsed.closingScript) || "").replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim().slice(0, 120) ||
