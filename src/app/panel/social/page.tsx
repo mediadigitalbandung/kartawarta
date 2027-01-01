@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { SocialSubNav } from "@/components/panel/SocialSubNav";
 import { PLATFORM_DIMENSIONS, type TextLayer } from "@/lib/social/types";
 
 type Platform = "INSTAGRAM" | "FACEBOOK" | "TWITTER" | "THREADS";
@@ -3730,31 +3731,42 @@ export default function SocialPage() {
 
   return (
     <div>
-      <div className="mb-6">
-        <div className="flex items-center gap-2">
-          <Share2 size={24} className="text-primary" />
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface tracking-tight">
-            Sosial Media
-          </h1>
+      <SocialSubNav />
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Share2 size={18} />
+            </div>
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-on-surface tracking-tight">
+              Sosial Media
+            </h1>
+          </div>
+          <p className="mt-1.5 text-sm text-txt-secondary">
+            Kelola postingan otomatis, template desain, dan koneksi Instagram, Facebook &amp; Threads.
+          </p>
         </div>
-        <p className="mt-1 text-sm text-txt-secondary">
-          Manajemen post, template, dan konfigurasi akun Instagram & Facebook.
-        </p>
       </div>
 
       {/* Tabs */}
-      <div className="mb-6 flex gap-1 border-b border-border">
-        {(["posts", "templates", "settings"] as const).map((k) => (
+      <div className="mb-6 flex gap-1 border-b border-stone-200/80">
+        {(
+          [
+            { key: "posts", label: "Postingan" },
+            { key: "templates", label: "Template" },
+            { key: "settings", label: "Pengaturan" },
+          ] as const
+        ).map((t) => (
           <button
-            key={k}
-            onClick={() => setTab(k)}
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
-              tab === k
+            key={t.key}
+            onClick={() => setTab(t.key)}
+            className={`-mb-px px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+              tab === t.key
                 ? "border-primary text-primary"
                 : "border-transparent text-txt-secondary hover:text-txt-primary"
             }`}
           >
-            {k === "posts" ? "Posts" : k === "templates" ? "Templates" : "Settings"}
+            {t.label}
           </button>
         ))}
       </div>

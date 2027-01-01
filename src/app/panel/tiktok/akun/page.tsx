@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   AlertTriangle,
 } from "lucide-react";
+import { SocialSubNav } from "@/components/panel/SocialSubNav";
 
 interface Account {
   id: string;
@@ -206,22 +207,27 @@ function TiktokAccountsContent() {
   return (
     <div className="space-y-6">
       <div>
+        <SocialSubNav />
         <Link
           href="/panel/tiktok"
           className="mb-3 inline-flex items-center gap-1.5 text-sm text-txt-secondary hover:text-primary"
         >
           <ArrowLeft size={14} />
-          Kembali
+          Kembali ke Video TikTok &amp; Reels
         </Link>
 
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="flex items-center gap-2 text-xl sm:text-3xl font-bold text-txt-primary">
-              <AtSign size={24} className="text-primary" />
-              Akun &amp; API TikTok
-            </h1>
-            <p className="text-sm text-txt-secondary">
-              Kelola koneksi OAuth TikTok, mode publikasi otomatis, dan proteksi anti-ban.
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <AtSign size={18} />
+              </div>
+              <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-txt-primary">
+                Akun &amp; API TikTok
+              </h1>
+            </div>
+            <p className="mt-1.5 text-sm text-txt-secondary">
+              Kelola koneksi OAuth TikTok, mode publikasi, dan proteksi anti-ban.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">

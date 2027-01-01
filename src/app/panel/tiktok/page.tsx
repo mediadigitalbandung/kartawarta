@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
+import { SocialSubNav } from "@/components/panel/SocialSubNav";
 import {
   Search,
   Music2,
@@ -312,28 +313,22 @@ export default function TiktokListPage() {
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+      <SocialSubNav />
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl sm:text-3xl font-bold text-txt-primary">
-            <Video size={24} className="text-primary" />
-            TikTok Konten
-          </h1>
-          <p className="text-sm text-txt-secondary">
-            Kelola konten TikTok &amp; Reels 9:16 langsung lewat Clipper Video (upload foto/video hingga 50 file).
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Video size={18} />
+            </div>
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-txt-primary">
+              Video TikTok &amp; Reels
+            </h1>
+          </div>
+          <p className="mt-1.5 text-sm text-txt-secondary">
+            Buat video vertikal 9:16 lengkap dengan voice-over, lalu distribusikan ke TikTok &amp; Instagram Reels.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/panel/tiktok/akun" className="btn-secondary text-sm">
-            Kelola Akun
-          </Link>
-          <button
-            type="button"
-            onClick={() => setDefaultsOpen(true)}
-            className="btn-secondary flex items-center gap-1.5 text-sm"
-          >
-            <SlidersHorizontal size={15} />
-            Pengaturan Umum
-          </button>
           <button
             type="button"
             onClick={() => setArticleOpen(true)}
@@ -353,38 +348,40 @@ export default function TiktokListPage() {
         </div>
       </div>
 
-      {/* TikTok OAuth connection strip */}
-      <div
-        className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
-          connectedAccount
-            ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
-            : "border-amber-200 bg-amber-50/70 text-amber-900"
-        }`}
-      >
+      {/* Compact section toolbar: quick links + OAuth connection badge */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200/80 bg-white px-3.5 py-2.5 text-xs shadow-[0_1px_2px_rgba(20,22,24,0.03)]">
         <div className="flex items-center gap-2">
           <span
-            className={`inline-block h-2 w-2 rounded-full ${
+            className={`inline-block h-2 w-2 shrink-0 rounded-full ${
               connectedAccount ? "bg-emerald-500" : "bg-amber-500"
             }`}
           />
           {connectedAccount ? (
-            <span>
-              TikTok terhubung: <strong>@{connectedAccount.username}</strong> — klik{" "}
-              <strong>Publish</strong> pada konten berstatus <em>Siap</em> untuk otomatis publish.
+            <span className="text-txt-secondary">
+              TikTok <strong className="text-txt-primary">@{connectedAccount.username}</strong> terhubung · IG Reels aktif
             </span>
           ) : (
-            <span>
-              <strong>TikTok belum terhubung OAuth.</strong> Sambungkan akun agar tombol{" "}
-              <em>Otomatis Publish</em> dapat langsung mengirim video ke TikTok.
+            <span className="text-amber-800">
+              <strong>TikTok belum terhubung OAuth</strong> · IG Reels siap dipakai
             </span>
           )}
         </div>
-        <Link
-          href="/panel/tiktok/akun"
-          className="shrink-0 font-semibold underline hover:opacity-80"
-        >
-          {connectedAccount ? "Pengaturan Akun & Anti-Ban" : "Hubungkan Akun TikTok →"}
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setDefaultsOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-[#faf9f6] px-2.5 py-1.5 text-xs font-semibold text-txt-primary transition hover:bg-stone-100"
+          >
+            <SlidersHorizontal size={13} className="text-primary" />
+            Pengaturan Umum
+          </button>
+          <Link
+            href="/panel/tiktok/akun"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-[#faf9f6] px-2.5 py-1.5 text-xs font-semibold text-txt-primary transition hover:bg-stone-100"
+          >
+            {connectedAccount ? "Akun & Anti-Ban" : "Hubungkan TikTok"}
+          </Link>
+        </div>
       </div>
 
       {publishNotice && (
@@ -505,7 +502,7 @@ export default function TiktokListPage() {
               <Link
                 key={c.id}
                 href={`/panel/tiktok/${c.id}`}
-                className={`group flex flex-col overflow-hidden rounded-lg border bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] transition-all hover:shadow-lg ${
+                className={`group flex flex-col overflow-hidden rounded-xl border bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] transition-all hover:shadow-md ${
                   isSelected ? "border-red-400 ring-2 ring-red-200" : "border-stone-200/80"
                 } ${isDeleting ? "opacity-50 pointer-events-none" : ""}`}
               >
@@ -591,69 +588,76 @@ export default function TiktokListPage() {
                       </span>
                     )}
                   </div>
-                  <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 pt-3 text-[10px] text-txt-muted">
-                    <span>{formatRelative(c.updatedAt)}</span>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={(e) => handleCopyCaption(e, c)}
-                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-semibold transition ${
-                          copiedId === c.id
-                            ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                            : "border-border bg-white text-txt-secondary hover:bg-surface-container-low hover:text-txt-primary"
-                        }`}
-                        title="Salin Caption + Hashtag untuk ditempel di TikTok"
-                      >
-                        {copiedId === c.id ? <Check size={10} /> : <Copy size={10} />}
-                        {copiedId === c.id ? "Tersalin!" : "Salin Caption"}
-                      </button>
-                      {c.outputUrl && (
+                  <div className="mt-auto space-y-2 border-t border-stone-100 pt-3">
+                    <div className="flex items-center justify-between text-[10px] text-txt-muted">
+                      <span>{formatRelative(c.updatedAt)}</span>
+                      {Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).igReelPublished) && (
+                        <span className="rounded-full bg-pink-50 px-2 py-0.5 font-semibold text-pink-700">
+                          IG Reels ✓
+                        </span>
+                      )}
+                    </div>
+                    {c.outputUrl && (
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {c.status === "READY" || c.status === "PUBLISH_FAILED" ? (
+                          <button
+                            type="button"
+                            onClick={(e) => handleQuickPublish(e, c)}
+                            disabled={publishingId === c.id}
+                            className="inline-flex items-center justify-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-[11px] font-bold text-white shadow-sm transition hover:bg-primary-dark disabled:opacity-50"
+                            title="Publish video ke TikTok"
+                          >
+                            {publishingId === c.id ? (
+                              <Loader2 size={11} className="animate-spin" />
+                            ) : (
+                              <Send size={11} />
+                            )}
+                            {c.status === "PUBLISH_FAILED" ? "Coba TikTok" : "TikTok"}
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700">
+                            <Check size={11} /> {c.status === "PUBLISHED" ? "TikTok ✓" : "Siap"}
+                          </span>
+                        )}
                         <button
                           type="button"
                           onClick={(e) => handlePublishIgReel(e, c)}
                           disabled={publishingReelId === c.id}
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold transition disabled:opacity-50 ${
+                          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
                             Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).igReelPublished)
-                              ? "border-pink-300 bg-pink-50 text-pink-700 hover:bg-pink-100"
-                              : "border-transparent bg-gradient-to-r from-fuchsia-600 via-pink-600 to-orange-500 text-white shadow-sm hover:opacity-90"
+                              ? "border border-pink-300 bg-pink-50 text-pink-700 hover:bg-pink-100"
+                              : "bg-gradient-to-r from-fuchsia-600 via-pink-600 to-orange-500 text-white shadow-sm hover:opacity-90"
                           }`}
                           title="Publish video + caption + hashtag langsung ke Instagram Reels"
                         >
                           {publishingReelId === c.id ? (
-                            <Loader2 size={10} className="animate-spin" />
+                            <Loader2 size={11} className="animate-spin" />
                           ) : Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).igReelPublished) ? (
-                            <Check size={10} />
+                            <Check size={11} />
                           ) : (
-                            <Send size={10} />
+                            <Send size={11} />
                           )}
                           {publishingReelId === c.id
                             ? "Uploading..."
                             : Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).igReelPublished)
-                              ? "IG Reels ✓"
+                              ? "Reels ✓"
                               : "IG Reels"}
                         </button>
-                      )}
-                      {c.outputUrl && (c.status === "READY" || c.status === "PUBLISH_FAILED") ? (
-                        <button
-                          type="button"
-                          onClick={(e) => handleQuickPublish(e, c)}
-                          disabled={publishingId === c.id}
-                          className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[10px] font-bold text-white shadow-sm transition hover:bg-primary-dark disabled:opacity-50"
-                          title="Otomatis publish video ke TikTok"
-                        >
-                          {publishingId === c.id ? (
-                            <Loader2 size={10} className="animate-spin" />
-                          ) : (
-                            <Send size={10} />
-                          )}
-                          {c.status === "PUBLISH_FAILED" ? "Coba Publish" : "Publish"}
-                        </button>
-                      ) : c.outputUrl ? (
-                        <span className="flex items-center gap-1 text-primary font-medium">
-                          <Send size={10} /> {c.status === "PUBLISHED" ? "sudah tayang" : "render siap"}
-                        </span>
-                      ) : null}
-                    </div>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => handleCopyCaption(e, c)}
+                      className={`flex w-full items-center justify-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                        copiedId === c.id
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                          : "border-stone-200 bg-[#faf9f6] text-txt-secondary hover:bg-stone-100 hover:text-txt-primary"
+                      }`}
+                      title="Salin Caption + Hashtag"
+                    >
+                      {copiedId === c.id ? <Check size={11} /> : <Copy size={11} />}
+                      {copiedId === c.id ? "Caption Tersalin!" : "Salin Caption & Hashtag"}
+                    </button>
                   </div>
                 </div>
               </Link>

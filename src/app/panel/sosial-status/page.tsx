@@ -34,6 +34,7 @@ import { useSession } from "next-auth/react";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/utils";
 import { EDITOR_ROLES } from "@/lib/roles";
+import { SocialSubNav } from "@/components/panel/SocialSubNav";
 
 interface PostCategory {
   id: string;
@@ -240,86 +241,96 @@ export default function SosialStatusPage() {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-xl sm:text-3xl font-bold text-txt-primary">Status Sosial Media</h1>
-        <p className="text-base text-txt-secondary">
-          Pantau status postingan sosial media otomatis dan bagikan yang sudah terbit. Tampilan ini
-          hanya untuk melihat &amp; membagikan — tanpa edit, publikasi, atau takedown.
+      <SocialSubNav />
+      <div className="mb-5">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Share2 size={18} />
+          </div>
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold tracking-tight text-txt-primary">
+            Status Sosmed
+          </h1>
+        </div>
+        <p className="mt-1.5 text-sm text-txt-secondary">
+          Pantau riwayat postingan otomatis lintas platform dan bagikan konten yang sudah terbit.
         </p>
       </div>
 
-      {/* Platform tabs */}
-      <div className="mb-4 flex flex-wrap gap-1 border-b border-border">
-        {[{ value: "ALL", label: "Semua", icon: Share2 }, ...PLATFORMS].map((tab) => {
-          const TIcon = tab.icon;
-          const active = filterPlatform === tab.value;
-          return (
-            <button
-              key={tab.value}
-              onClick={() => {
-                setFilterPlatform(tab.value);
-                setPage(1);
-              }}
-              className={cn(
-                "-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors",
-                active
-                  ? "border-primary text-primary"
-                  : "border-transparent text-txt-secondary hover:text-txt-primary"
-              )}
-            >
-              <TIcon size={15} /> {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* Platform tabs + filter toolbar */}
+      <div className="mb-5 rounded-xl border border-stone-200/80 bg-white p-3.5 shadow-[0_1px_2px_rgba(20,22,24,0.03)] space-y-3">
+        <div className="flex flex-wrap gap-1 border-b border-stone-200/80 pb-2">
+          {[{ value: "ALL", label: "Semua", icon: Share2 }, ...PLATFORMS].map((tab) => {
+            const TIcon = tab.icon;
+            const active = filterPlatform === tab.value;
+            return (
+              <button
+                key={tab.value}
+                onClick={() => {
+                  setFilterPlatform(tab.value);
+                  setPage(1);
+                }}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                  active
+                    ? "bg-primary/10 text-primary"
+                    : "text-txt-secondary hover:bg-stone-100 hover:text-txt-primary"
+                )}
+              >
+                <TIcon size={14} /> {tab.label}
+              </button>
+            );
+          })}
+        </div>
 
-      {/* Secondary filters */}
-      <div className="mb-5 flex flex-wrap items-center gap-2">
-        <select
-          value={filterStatus}
-          onChange={(e) => {
-            setFilterStatus(e.target.value);
-            setPage(1);
-          }}
-          className="input h-10 w-auto"
-          aria-label="Filter status"
-        >
-          <option value="ALL">Semua Status</option>
-          {STATUS_OPTIONS.map((s) => (
-            <option key={s} value={s}>{STATUS_META[s]?.label || s}</option>
-          ))}
-        </select>
-        <select
-          value={filterCategory}
-          onChange={(e) => {
-            setFilterCategory(e.target.value);
-            setPage(1);
-          }}
-          className="input h-10 w-auto"
-          aria-label="Filter kategori"
-        >
-          <option value="ALL">Semua Kategori</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </select>
-        {isEditor && (
+        <div className="flex flex-wrap items-center gap-2">
           <select
-            value={filterAuthor}
+            value={filterStatus}
             onChange={(e) => {
-              setFilterAuthor(e.target.value);
+              setFilterStatus(e.target.value);
               setPage(1);
             }}
-            className="input h-10 w-auto"
-            aria-label="Filter penulis"
+            className="input h-9 w-auto text-xs"
+            aria-label="Filter status"
           >
-            <option value="ALL">Semua Penulis</option>
-            {authors.map((a) => (
-              <option key={a.id} value={a.id}>{a.name}</option>
+            <option value="ALL">Semua Status</option>
+            {STATUS_OPTIONS.map((s) => (
+              <option key={s} value={s}>{STATUS_META[s]?.label || s}</option>
             ))}
           </select>
-        )}
-        <span className="ml-auto text-sm text-txt-muted">{total} postingan</span>
+          <select
+            value={filterCategory}
+            onChange={(e) => {
+              setFilterCategory(e.target.value);
+              setPage(1);
+            }}
+            className="input h-9 w-auto text-xs"
+            aria-label="Filter kategori"
+          >
+            <option value="ALL">Semua Kategori</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+          {isEditor && (
+            <select
+              value={filterAuthor}
+              onChange={(e) => {
+                setFilterAuthor(e.target.value);
+                setPage(1);
+              }}
+              className="input h-9 w-auto text-xs"
+              aria-label="Filter penulis"
+            >
+              <option value="ALL">Semua Penulis</option>
+              {authors.map((a) => (
+                <option key={a.id} value={a.id}>{a.name}</option>
+              ))}
+            </select>
+          )}
+          <span className="ml-auto rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-semibold text-txt-secondary tabular-nums">
+            {total} postingan
+          </span>
+        </div>
       </div>
 
       {/* Content */}
@@ -343,7 +354,7 @@ export default function SosialStatusPage() {
             return (
               <div
                 key={p.id}
-                className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-card"
+                className="flex flex-col overflow-hidden rounded-xl border border-stone-200/80 bg-white shadow-[0_1px_2px_rgba(20,22,24,0.03)] transition-all hover:shadow-md"
               >
                 {/* Thumbnail */}
                 <div className="relative aspect-[4/3] bg-surface-secondary">
