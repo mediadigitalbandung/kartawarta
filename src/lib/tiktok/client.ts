@@ -382,8 +382,14 @@ export async function publishTiktokContent(
   const mp4Path = resolveOutputMp4Path(content.outputUrl);
   const fileBuf = await fs.readFile(mp4Path);
   const videoSize = fileBuf.byteLength;
-  const chunkCount = Math.max(1, Math.ceil(videoSize / CHUNK_SIZE));
-  const chunkSize = chunkCount === 1 ? videoSize : CHUNK_SIZE;
+  // TikTok Content Posting API v2 Media Transfer Guide:
+  // - Single chunk allowed up to 64 MB (chunk_size = video_size, total_chunk_count = 1)
+  // - For multi-chunk (>64 MB): total_chunk_count MUST be Math.floor(video_size / chunk_size),
+  //   and the final chunk absorbs the trailing remainder bytes.
+  const SINGLE_CHUNK_MAX = 64 * 1024 * 1024;
+  const useSingleChunk = videoSize <= SINGLE_CHUNK_MAX;
+  const chunkSize = useSingleChunk ? videoSize : CHUNK_SIZE;
+  const chunkCount = useSingleChunk ? 1 : Math.max(1, Math.floor(videoSize / chunkSize));
 
   const accessToken = await getValidAccountAccessToken(content.accountId);
   const caption = composeFinalCaption(content.caption, content.hashtags);
