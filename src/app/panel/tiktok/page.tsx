@@ -46,6 +46,7 @@ interface TiktokContent {
   publishedAt: string | null;
   outputUrl: string | null;
   thumbnailUrl: string | null;
+  overlayJson?: Record<string, unknown> | null;
   account: {
     id: string;
     username: string;
@@ -108,6 +109,7 @@ export default function TiktokListPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletingIds, setDeletingIds] = useState<string[]>([]);
   const [publishingId, setPublishingId] = useState<string | null>(null);
+  const [publishingReelId, setPublishingReelId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [publishNotice, setPublishNotice] = useState<string | null>(null);
   const [connectedAccount, setConnectedAccount] = useState<{
@@ -210,6 +212,41 @@ export default function TiktokListPage() {
     }
     setCopiedId(item.id);
     setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 2000);
+  };
+
+  const handlePublishIgReel = async (e: React.MouseEvent, item: TiktokContent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!item.outputUrl) {
+      setError("Video belum selesai dirender.");
+      return;
+    }
+    const already = Boolean(item.overlayJson && (item.overlayJson as Record<string, unknown>).igReelPublished);
+    if (
+      !confirm(
+        already
+          ? `"${item.title}" sudah pernah diposting ke Instagram Reels. Posting ulang sekarang?`
+          : `Publish "${item.title}" ke Instagram Reels (beserta caption & hashtag lengkap)?`,
+      )
+    ) {
+      return;
+    }
+    setPublishingReelId(item.id);
+    setError(null);
+    setPublishNotice(null);
+    try {
+      const res = await fetch(`/api/tiktok/contents/${item.id}/publish-reel`, { method: "POST" });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.success) {
+        throw new Error(j.error || "Gagal publish ke Instagram Reels.");
+      }
+      setPublishNotice(`"${item.title}" berhasil tayang di Instagram Reels beserta caption & hashtag!`);
+      await fetchContents();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal publish ke Instagram Reels.");
+    } finally {
+      setPublishingReelId(null);
+    }
   };
 
   const toggleSelectContent = (id: string) => {
@@ -556,7 +593,7 @@ export default function TiktokListPage() {
                   </div>
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 pt-3 text-[10px] text-txt-muted">
                     <span>{formatRelative(c.updatedAt)}</span>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         onClick={(e) => handleCopyCaption(e, c)}
@@ -570,6 +607,32 @@ export default function TiktokListPage() {
                         {copiedId === c.id ? <Check size={10} /> : <Copy size={10} />}
                         {copiedId === c.id ? "Tersalin!" : "Salin Caption"}
                       </button>
+                      {c.outputUrl && (
+                        <button
+                          type="button"
+                          onClick={(e) => handlePublishIgReel(e, c)}
+                          disabled={publishingReelId === c.id}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold transition disabled:opacity-50 ${
+                            Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).igReelPublished)
+                              ? "border-pink-300 bg-pink-50 text-pink-700 hover:bg-pink-100"
+                              : "border-transparent bg-gradient-to-r from-fuchsia-600 via-pink-600 to-orange-500 text-white shadow-sm hover:opacity-90"
+                          }`}
+                          title="Publish video + caption + hashtag langsung ke Instagram Reels"
+                        >
+                          {publishingReelId === c.id ? (
+                            <Loader2 size={10} className="animate-spin" />
+                          ) : Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).igReelPublished) ? (
+                            <Check size={10} />
+                          ) : (
+                            <Send size={10} />
+                          )}
+                          {publishingReelId === c.id
+                            ? "Uploading..."
+                            : Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).igReelPublished)
+                              ? "IG Reels ✓"
+                              : "IG Reels"}
+                        </button>
+                      )}
                       {c.outputUrl && (c.status === "READY" || c.status === "PUBLISH_FAILED") ? (
                         <button
                           type="button"

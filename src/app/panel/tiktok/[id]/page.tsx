@@ -132,6 +132,7 @@ export default function TiktokEditorPage() {
   const [status, setStatus] = useState("DRAFT");
   const [showSafeZone, setShowSafeZone] = useState(true);
   const [captionCopied, setCaptionCopied] = useState(false);
+  const [publishingReel, setPublishingReel] = useState(false);
   const [bgmTracks, setBgmTracks] = useState<Array<{ url: string; name: string }>>([]);
   const [hookText, setHookText] = useState("");
   const [slideTexts, setSlideTexts] = useState<string[]>([]);
@@ -807,6 +808,53 @@ export default function TiktokEditorPage() {
                     Otomatis Publish ke TikTok
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const already = Boolean(
+                      content.overlayJson && (content.overlayJson as Record<string, unknown>).igReelPublished,
+                    );
+                    if (
+                      !confirm(
+                        already
+                          ? "Video ini sudah pernah diposting ke Instagram Reels. Posting ulang sekarang?"
+                          : "Publish video ini beserta caption & hashtag lengkap ke Instagram Reels?",
+                      )
+                    ) {
+                      return;
+                    }
+                    setPublishingReel(true);
+                    setError("");
+                    try {
+                      const res = await fetch(`/api/tiktok/contents/${id}/publish-reel`, { method: "POST" });
+                      const j = await res.json().catch(() => ({}));
+                      if (!res.ok || !j.success) {
+                        throw new Error(j.error || "Gagal publish ke Instagram Reels.");
+                      }
+                      flashToast("Berhasil tayang di Instagram Reels beserta caption & hashtag!");
+                      await fetchContent();
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : "Gagal publish ke Instagram Reels.");
+                    } finally {
+                      setPublishingReel(false);
+                    }
+                  }}
+                  disabled={publishingReel || saving}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-md bg-gradient-to-r from-fuchsia-600 via-pink-600 to-orange-500 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+                >
+                  {publishingReel ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : Boolean(content.overlayJson && (content.overlayJson as Record<string, unknown>).igReelPublished) ? (
+                    <Check size={13} />
+                  ) : (
+                    <Send size={13} />
+                  )}
+                  {publishingReel
+                    ? "Mengunggah ke Instagram Reels..."
+                    : Boolean(content.overlayJson && (content.overlayJson as Record<string, unknown>).igReelPublished)
+                      ? "Sudah Tayang di IG Reels (Posting Ulang)"
+                      : "Publish ke Instagram Reels"}
+                </button>
                 <button
                   type="button"
                   onClick={async () => {
