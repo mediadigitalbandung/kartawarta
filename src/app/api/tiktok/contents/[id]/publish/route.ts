@@ -66,7 +66,19 @@ export async function POST(
       });
     }
 
-    const result = await publishTiktokContent(params.id);
+    let result;
+    try {
+      result = await publishTiktokContent(params.id);
+    } catch (pubErr) {
+      const msg = pubErr instanceof Error ? pubErr.message : String(pubErr);
+      if (/anti-ban|batas|jeda minimum|jam tenang/i.test(msg)) {
+        throw new ApiError(msg, 429);
+      }
+      if (/belum dikonfigurasi|belum dirender|belum terhubung|kedaluwarsa|tidak ditemukan/i.test(msg)) {
+        throw new ApiError(msg, 400);
+      }
+      throw new ApiError(`Gagal publish ke TikTok: ${msg}`, 502);
+    }
 
     await logAudit(
       session.user.id,
