@@ -44,7 +44,7 @@ const bodySchema = z.object({
   startSec: z.number().min(0).max(36000).optional(),
   endSec: z.number().min(1).max(36000).optional(),
   reframe: z.boolean().optional(),
-  frameStyle: z.enum(["NEWS_FRAME", "FULL_VERTICAL"]).default("NEWS_FRAME"),
+  frameStyle: z.enum(["NEWS_FRAME", "FULL_VERTICAL"]).default("FULL_VERTICAL"),
   categoryLabel: z.string().max(40).optional().nullable(),
   sourceCredit: z.string().max(80).optional().nullable(),
   burnCaptions: z.boolean().optional(),

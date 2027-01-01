@@ -506,99 +506,60 @@ async function selectClips({ deepgramJson, segments }, job) {
 }
 
 /**
- * Kartawarta 9:16 editorial overlay — modeled directly after `src/lib/social/reel-frame.ts`.
- * Sleek, airy, non-rigid: top media dissolves seamlessly into deep Kartawarta navy (`#001530`),
- * crisp red category pill, bold headline, clean open space for animated captions, subtle brand bar.
+ * Kartawarta 9:16 FULL-BLEED PORTRAIT overlay (no landscape, no side blur bars).
+ * - Top-left: `KARTAWARTA` wordmark with crimson accent bar (moved UP from bottom).
+ * - Top-right (aligned horizontally with KARTAWARTA): crimson Rubrik/Kategori pill.
+ * - Lower area: Hook/Judul video positioned ABOVE the moving VO/Whisper text overlay.
+ * - Bottom: clean subtle `Sumber: ... • kartawarta.com` credit line.
  */
-async function buildClipOverlayPng(outPath, { headline, category, sourceCredit, frameStyle }) {
-  const cat = (category || "BERITA VIDEO").toUpperCase().slice(0, 22);
-  const badgeW = Math.max(132, cat.length * 14 + 40);
+async function buildClipOverlayPng(outPath, { headline, category, sourceCredit }) {
+  const cat = (category || "BERITA VIDEO").toUpperCase().slice(0, 24);
+  const badgeW = Math.max(136, cat.length * 14 + 42);
   const credit = (sourceCredit || "Kartawarta").slice(0, 38);
+  const headLines = wrapText(headline || "Cuplikan Berita Terkini", 30, 3);
+  const headFont = headLines.length >= 3 ? 38 : 42;
+  const headLh = headLines.length >= 3 ? 46 : 52;
+  const headBottomY = 1320;
+  const headStartY = headBottomY - (headLines.length - 1) * headLh;
+  const headTspans = headLines
+    .map((line, i) => `<tspan x="60" dy="${i === 0 ? 0 : headLh}">${escapeXml(line)}</tspan>`)
+    .join("");
 
-  let svg;
-  if (frameStyle === "FULL_VERTICAL") {
-    const shortHead = wrapText(headline || "Cuplikan Berita Terkini", 44, 2);
-    const headTspans = shortHead
-      .map((line, i) => `<tspan x="60" dy="${i === 0 ? 0 : 42}">${escapeXml(line)}</tspan>`)
-      .join("");
-    const headY = shortHead.length > 1 ? 1420 : 1455;
-    svg = `<?xml version="1.0" encoding="UTF-8"?>
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
     <linearGradient id="topScrim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#001530" stop-opacity="0.72" />
+      <stop offset="0%" stop-color="#001530" stop-opacity="0.78" />
       <stop offset="100%" stop-color="#001530" stop-opacity="0" />
     </linearGradient>
     <linearGradient id="botScrim" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#001530" stop-opacity="0" />
-      <stop offset="48%" stop-color="#001530" stop-opacity="0.62" />
+      <stop offset="40%" stop-color="#001530" stop-opacity="0.58" />
+      <stop offset="82%" stop-color="#001530" stop-opacity="0.88" />
       <stop offset="100%" stop-color="#001530" stop-opacity="0.96" />
     </linearGradient>
   </defs>
+
   <rect x="0" y="0" width="${W}" height="240" fill="url(#topScrim)" />
-  <rect x="0" y="1140" width="${W}" height="780" fill="url(#botScrim)" />
+  <rect x="0" y="960" width="${W}" height="960" fill="url(#botScrim)" />
 
-  <rect x="60" y="88" rx="6" ry="6" width="${badgeW}" height="42" fill="#b7102a" />
-  <text x="${60 + badgeW / 2}" y="116" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff" letter-spacing="1.8">${escapeXml(cat)}</text>
+  <!-- Top header row: KARTAWARTA left + Rubrik pill right (horizontally aligned) -->
+  <rect x="56" y="84" width="6" height="36" rx="2" fill="#e11d48" />
+  <text x="76" y="114" font-family="'Inter','DejaVu Sans',sans-serif" font-size="31" font-weight="800" fill="#ffffff" letter-spacing="1.6">KARTAWARTA</text>
 
-  <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="34" font-weight="800" fill="#ffffff">
-    <tspan x="60" y="${headY}">${headTspans}</tspan>
+  <rect x="${W - 56 - badgeW}" y="80" rx="8" ry="8" width="${badgeW}" height="44" fill="#b7102a" />
+  <text x="${W - 56 - badgeW / 2}" y="110" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff" letter-spacing="1.6">${escapeXml(cat)}</text>
+
+  <!-- Hook / Judul Video placed cleanly ABOVE the moving VO/Whisper text overlay -->
+  <rect x="60" y="${headStartY - headFont - 18}" width="84" height="5" rx="2.5" fill="#facc15" />
+  <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="${headFont}" font-weight="800" fill="#ffffff" letter-spacing="-0.3">
+    <tspan x="60" y="${headStartY}">${headTspans}</tspan>
   </text>
 
-  <rect x="0" y="1526" width="${W}" height="76" fill="#000000" fill-opacity="0.38" />
-  <rect x="60" y="1546" width="6" height="36" fill="#b7102a" />
-  <text x="82" y="1576" font-family="'Inter','DejaVu Sans',sans-serif" font-size="30" font-weight="800" fill="#ffffff" letter-spacing="1">KARTAWARTA</text>
-  <text x="${W - 60}" y="1574" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="600" fill="#e2e8f0">Sumber: ${escapeXml(credit)}</text>
+  <!-- Subtle bottom credit line (moving VO/Whisper captions sit cleanly at y~1375..1525 above this) -->
+  <text x="60" y="1592" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="600" fill="#e2e8f0" fill-opacity="0.92">Sumber: ${escapeXml(credit)}</text>
+  <text x="${W - 60}" y="1592" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="700" fill="#facc15">kartawarta.com</text>
 </svg>`;
-  } else {
-    // Editorial Reels style: full-bleed top media (y=0..960) seamlessly dissolving into #001530 navy
-    const headlineLines = wrapText(headline || "Cuplikan Berita Terkini", 26, 3);
-    const headFont = headlineLines.length >= 3 ? 44 : 50;
-    const headLh = headlineLines.length >= 3 ? 54 : 60;
-    const headY = 1044;
-    const headlineTspans = headlineLines
-      .map((line, i) => `<tspan x="60" dy="${i === 0 ? 0 : headLh}">${escapeXml(line)}</tspan>`)
-      .join("");
-
-    svg = `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-  <defs>
-    <linearGradient id="imgGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#001530" stop-opacity="0.18" />
-      <stop offset="46%" stop-color="#001530" stop-opacity="0.45" />
-      <stop offset="82%" stop-color="#001530" stop-opacity="0.92" />
-      <stop offset="100%" stop-color="#001530" stop-opacity="1" />
-    </linearGradient>
-    <linearGradient id="topSoft" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#001530" stop-opacity="0.55" />
-      <stop offset="100%" stop-color="#001530" stop-opacity="0" />
-    </linearGradient>
-  </defs>
-
-  <!-- Silky top vignette + seamless fade into solid Kartawarta navy (#001530) -->
-  <rect x="0" y="0" width="${W}" height="150" fill="url(#topSoft)" />
-  <rect x="0" y="0" width="${W}" height="960" fill="url(#imgGrad)" />
-  <rect x="0" y="960" width="${W}" height="${H - 960}" fill="#001530" />
-
-  <!-- Subtle top-right source credit pill -->
-  <text x="${W - 60}" y="94" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="18" font-weight="600" fill="#f8fafc" fill-opacity="0.9">Sumber: ${escapeXml(credit)}</text>
-
-  <!-- Crisp red category badge right on the fade seam (matches reel-frame.ts) -->
-  <rect x="60" y="932" rx="6" ry="6" width="${badgeW}" height="44" fill="#b7102a" />
-  <text x="${60 + badgeW / 2}" y="962" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="800" fill="#ffffff" letter-spacing="1.8">${escapeXml(cat)}</text>
-
-  <!-- Bold left-aligned editorial headline (larger than captions, clean open canvas) -->
-  <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="${headFont}" font-weight="800" fill="#ffffff" letter-spacing="-0.4">
-    <tspan x="60" y="${headY}">${headlineTspans}</tspan>
-  </text>
-
-  <!-- Translucent bottom brand bar matching reel-frame.ts safe-zone -->
-  <rect x="0" y="1526" width="${W}" height="76" fill="#000000" fill-opacity="0.35" />
-  <rect x="60" y="1546" width="6" height="36" fill="#b7102a" />
-  <text x="84" y="1576" font-family="'Inter','DejaVu Sans',sans-serif" font-size="32" font-weight="800" fill="#ffffff" letter-spacing="1">KARTAWARTA</text>
-  <text x="${W - 60}" y="1573" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="600" fill="#facc15">kartawarta.com</text>
-</svg>`;
-  }
 
   await sharp(Buffer.from(svg)).png().toFile(outPath);
 }
@@ -810,107 +771,97 @@ async function buildRoundedThumbBuffer(srcPath, tw, th, radius = 24) {
 }
 
 /**
- * Sleek Reels-style Opening & Closing visuals matching `src/lib/social/reel-frame.ts`.
- * No bulky boxes or giant cards: clean full-bleed media dissolving into `#001530`,
- * crisp red category kicker, punchy clickbait hook on Opening, minimalist Kartawarta brand on Closing.
+ * FULL-SCREEN PORTRAIT Opening & Closing visuals (edge-to-edge `fit: "cover"`, ZERO side blur!).
+ * Consistent header: `KARTAWARTA` top-left + Category pill top-right.
  */
 async function buildVoCardPng(
   outPath,
   { variant, headline, category, sourceCredit, backdropJpgPath, thumbSourcePath = null },
 ) {
   const isIntro = variant === "intro";
-  const cat = (category || "BERITA VIDEO").toUpperCase().slice(0, 22);
+  const cat = (category || "BERITA VIDEO").toUpperCase().slice(0, 24);
+  const badgeW = Math.max(136, cat.length * 14 + 42);
   const credit = (sourceCredit || "Kartawarta").slice(0, 38);
   const cx = W / 2;
   const imgSrc = thumbSourcePath || backdropJpgPath;
 
   let svg;
   if (isIntro) {
-    const hookLines = wrapText(headline || "Fakta Mengejutkan yang Baru Terungkap!", 22, 3);
-    const hookFont = hookLines.length >= 3 ? 52 : 60;
-    const hookLh = hookLines.length >= 3 ? 62 : 70;
+    const hookLines = wrapText(headline || "Fakta Mengejutkan yang Baru Terungkap!", 24, 3);
+    const hookFont = hookLines.length >= 3 ? 52 : 58;
+    const hookLh = hookLines.length >= 3 ? 62 : 68;
     const hookTspans = hookLines
       .map((line, i) => `<tspan x="${cx}" text-anchor="middle" dy="${i === 0 ? 0 : hookLh}">${escapeXml(line)}</tspan>`)
       .join("");
     svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
+    <linearGradient id="topScrim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#001530" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#001530" stop-opacity="0" />
+    </linearGradient>
     <linearGradient id="ogo" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#001530" stop-opacity="0.22" />
-      <stop offset="50%" stop-color="#001530" stop-opacity="0.58" />
-      <stop offset="100%" stop-color="#001530" stop-opacity="1" />
+      <stop offset="0%" stop-color="#001530" stop-opacity="0" />
+      <stop offset="38%" stop-color="#001530" stop-opacity="0.52" />
+      <stop offset="78%" stop-color="#001530" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#001530" stop-opacity="0.96" />
     </linearGradient>
   </defs>
-  <rect x="0" y="0" width="${W}" height="1060" fill="url(#ogo)" />
-  <rect x="0" y="1060" width="${W}" height="${H - 1060}" fill="#001530" />
+  <rect x="0" y="0" width="${W}" height="240" fill="url(#topScrim)" />
+  <rect x="0" y="760" width="${W}" height="1160" fill="url(#ogo)" />
 
-  <!-- Subtle minimal brand mark at top (no giant box) -->
-  <text x="60" y="96" font-family="'Inter','DejaVu Sans',sans-serif" font-size="26" font-weight="800" fill="#ffffff" letter-spacing="2">KARTAWARTA</text>
-  <rect x="60" y="106" width="52" height="4" fill="#b7102a" />
+  <!-- Top header row: KARTAWARTA left + Rubrik pill right -->
+  <rect x="56" y="84" width="6" height="36" rx="2" fill="#e11d48" />
+  <text x="76" y="114" font-family="'Inter','DejaVu Sans',sans-serif" font-size="31" font-weight="800" fill="#ffffff" letter-spacing="1.6">KARTAWARTA</text>
+  <rect x="${W - 56 - badgeW}" y="80" rx="8" ry="8" width="${badgeW}" height="44" fill="#b7102a" />
+  <text x="${W - 56 - badgeW / 2}" y="110" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff" letter-spacing="1.6">${escapeXml(cat)}</text>
 
-  <!-- Open editorial hook right over the smooth fade seam -->
-  <text x="${cx}" y="1010" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="24" font-weight="800" fill="#facc15" letter-spacing="4">${escapeXml(cat)}</text>
+  <!-- Punchy clickbait hook right over lower half of full-bleed photo/video -->
   <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="${hookFont}" font-weight="800" fill="#ffffff" letter-spacing="-0.6">
-    <tspan x="${cx}" y="1095">${hookTspans}</tspan>
+    <tspan x="${cx}" y="1125">${hookTspans}</tspan>
   </text>
-  <rect x="${cx - 110}" y="${1100 + hookLines.length * hookLh - 24}" width="220" height="5" fill="#b7102a" />
-  <text x="${cx}" y="${1100 + hookLines.length * hookLh + 20}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="22" font-weight="500" fill="#cbd5e1">Sumber: ${escapeXml(credit)}</text>
+  <rect x="${cx - 100}" y="${1135 + hookLines.length * hookLh - 24}" width="200" height="5" rx="2.5" fill="#facc15" />
+  <text x="${cx}" y="${1135 + hookLines.length * hookLh + 20}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="22" font-weight="600" fill="#e2e8f0">Sumber: ${escapeXml(credit)}</text>
 </svg>`;
   } else {
     svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
     <linearGradient id="cgo" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#001530" stop-opacity="0.45" />
-      <stop offset="55%" stop-color="#001530" stop-opacity="0.88" />
-      <stop offset="100%" stop-color="#001530" stop-opacity="1" />
+      <stop offset="0%" stop-color="#001530" stop-opacity="0.58" />
+      <stop offset="52%" stop-color="#001530" stop-opacity="0.82" />
+      <stop offset="100%" stop-color="#001530" stop-opacity="0.96" />
     </linearGradient>
   </defs>
-  <rect x="0" y="0" width="${W}" height="820" fill="url(#cgo)" />
-  <rect x="0" y="820" width="${W}" height="${H - 820}" fill="#001530" />
+  <rect x="0" y="0" width="${W}" height="${H}" fill="url(#cgo)" />
 
-  <!-- Minimalist Kartawarta closing mark (matching reel-frame.ts buildClosingSvg) -->
-  <text x="${cx}" y="965" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="92" font-weight="800" fill="#ffffff" letter-spacing="2">KARTAWARTA</text>
-  <rect x="${cx - 160}" y="1006" width="320" height="5" fill="#b7102a" />
-  <text x="${cx}" y="1078" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="38" font-weight="700" fill="#facc15" letter-spacing="1">kartawarta.com</text>
-  <text x="${cx}" y="1142" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="26" font-weight="500" fill="#e2e8f0" fill-opacity="0.88">Ikuti @kartawarta • Tulis pendapatmu di komentar</text>
+  <!-- Top header row matching Opening & Main -->
+  <rect x="56" y="84" width="6" height="36" rx="2" fill="#e11d48" />
+  <text x="76" y="114" font-family="'Inter','DejaVu Sans',sans-serif" font-size="31" font-weight="800" fill="#ffffff" letter-spacing="1.6">KARTAWARTA</text>
+  <rect x="${W - 56 - badgeW}" y="80" rx="8" ry="8" width="${badgeW}" height="44" fill="#b7102a" />
+  <text x="${W - 56 - badgeW / 2}" y="110" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff" letter-spacing="1.6">${escapeXml(cat)}</text>
+
+  <text x="${cx}" y="975" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="90" font-weight="800" fill="#ffffff" letter-spacing="2">KARTAWARTA</text>
+  <rect x="${cx - 160}" y="1016" width="320" height="5" fill="#b7102a" />
+  <text x="${cx}" y="1088" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="38" font-weight="700" fill="#facc15" letter-spacing="1">kartawarta.com</text>
+  <text x="${cx}" y="1152" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="26" font-weight="500" fill="#e2e8f0">Ikuti @kartawarta • Tulis pendapatmu di komentar</text>
 </svg>`;
   }
 
   const composites = [{ input: Buffer.from(svg), top: 0, left: 0 }];
   if (imgSrc) {
     try {
-      const topH = isIntro ? 1060 : 820;
-      const topFill = await sharp(imgSrc)
+      // FULL-SCREEN edge-to-edge portrait cover — ZERO left/right blur bars!
+      const fullImg = await sharp(imgSrc)
         .rotate()
-        .resize(W, topH, { fit: "cover", position: "centre" })
-        .blur(22)
-        .modulate({ brightness: isIntro ? 0.72 : 0.55, saturation: 0.9 })
-        .toBuffer();
-      const topSharp = await sharp(imgSrc)
-        .rotate()
-        .resize(W, topH, { fit: "inside" })
-        .toBuffer();
-      const topMeta = await sharp(topSharp).metadata();
-      const topMerged = await sharp(topFill)
-        .composite([
-          {
-            input: topSharp,
-            left: Math.round((W - (topMeta.width || W)) / 2),
-            top: Math.round((topH - (topMeta.height || topH)) / 2),
-          },
-        ])
+        .resize(W, H, { fit: "cover", position: "centre" })
+        .modulate({ brightness: isIntro ? 0.92 : 0.72, saturation: 1.0 })
         .png()
         .toBuffer();
-      await sharp({
-        create: { width: W, height: H, channels: 4, background: { r: 0, g: 21, b: 48, alpha: 1 } },
-      })
-        .composite([{ input: topMerged, left: 0, top: 0 }, ...composites])
-        .png()
-        .toFile(outPath);
+      await sharp(fullImg).composite(composites).png().toFile(outPath);
       return;
     } catch (e) {
-      log("VO Reels-style image fallback:", e instanceof Error ? e.message.slice(0, 120) : e);
+      log("VO full-bleed image fallback:", e instanceof Error ? e.message.slice(0, 120) : e);
     }
   }
   await sharp({
@@ -1020,11 +971,10 @@ async function buildAnimatedAssSubtitles({ words, clipStartSec, clipEndSec, outP
   }
   if (cur.length > 0) chunks.push(cur);
 
-  // Position cleanly inside open editorial canvas (matches reel-frame.ts safe-zone)
-  // NEWS_FRAME: headline ends ~y=1225, brand bar y=1526 -> MarginV=440 sits right in open space y=1260..1490
-  // FULL_VERTICAL: headline at y=1420..1495 -> MarginV=560 floats cleanly above headline
-  // VO_CARD: intro/closing clean open navy bottom -> MarginV=420 floats cleanly above safe zone
-  const marginV = frameStyle === "FULL_VERTICAL" ? 560 : frameStyle === "VO_CARD" ? 420 : 440;
+  // Position animated captions cleanly BELOW the hook/headline and above TikTok's bottom UI:
+  // Main video: hook ends at y=1320, credit at y=1592 -> MarginV=400 places captions at y~1390..1515
+  // VO_CARD (opening/closing): MarginV=375 places captions cleanly beneath hook/brand
+  const marginV = frameStyle === "VO_CARD" ? 375 : 400;
   const header = [
     "[Script Info]",
     "ScriptType: v4.00+",
@@ -1110,14 +1060,9 @@ function escapeAssFilterPath(p) {
   return String(p || "").replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
 }
 
-async function normalizeMontageSegment({ inputPath, kind, durationSec, startOffsetSec = 0, outputPath, frameStyle, muteAudio = false }) {
-  // Align top media cleanly with `reel-frame.ts` (y=0..960 full-bleed dissolving into #001530)
-  const vf =
-    frameStyle === "FULL_VERTICAL"
-      ? `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30,format=yuv420p[v]`
-      : `[0:v]scale=${W}:960:force_original_aspect_ratio=increase,crop=${W}:960,boxblur=24:6,eq=brightness=-0.22:saturation=0.95,setsar=1,fps=30[bg];` +
-        `[0:v]scale=${W}:960:force_original_aspect_ratio=decrease,setsar=1,fps=30[fg];` +
-        `[bg][fg]overlay=(W-w)/2:(960-h)/2,pad=${W}:${H}:0:0:color=#001530,format=yuv420p[v]`;
+async function normalizeMontageSegment({ inputPath, kind, durationSec, startOffsetSec = 0, outputPath, muteAudio = false }) {
+  // Always FULL-BLEED Portrait 9:16 (no landscape, no side blur bars!)
+  const vf = `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30,format=yuv420p[v]`;
 
   const commonTail = [
     "-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", "23",
@@ -1203,18 +1148,11 @@ function encodeClipArgs({
       "-filter_complex",
       `[0:v][1:v]overlay=0:0:format=auto${padChain}${assChain},format=yuv420p[v]`,
     );
-  } else if (frameStyle === "FULL_VERTICAL") {
+  } else {
+    // Always FULL-BLEED Portrait 9:16 (no landscape, no side blur bars!)
     args.push(
       "-filter_complex",
       `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30[bg];[bg][1:v]overlay=0:0:format=auto${padChain}${assChain},format=yuv420p[v]`,
-    );
-  } else {
-    // Editorial Reels style: full-bleed media in top y=0..960 dissolving into #001530 + crisp overlay + moving captions
-    args.push(
-      "-filter_complex",
-      `[0:v]scale=${W}:960:force_original_aspect_ratio=increase,crop=${W}:960,boxblur=24:6,eq=brightness=-0.22:saturation=0.95,setsar=1,fps=30[bg];` +
-        `[0:v]scale=${W}:960:force_original_aspect_ratio=decrease,setsar=1,fps=30[fg];` +
-        `[bg][fg]overlay=(W-w)/2:(960-h)/2,pad=${W}:${H}:0:0:color=#001530[mid];[mid][1:v]overlay=0:0:format=auto${padChain}${assChain},format=yuv420p[v]`,
     );
   }
 
@@ -1266,7 +1204,7 @@ function pickSpreadItems(items, maxCount) {
 
 async function processJob(job) {
   const opts = await loadJobOpts(job.id);
-  const frameStyle = opts.frameStyle === "FULL_VERTICAL" ? "FULL_VERTICAL" : (job.reframe ? "NEWS_FRAME" : "FULL_VERTICAL");
+  const frameStyle = "FULL_VERTICAL"; // Always strictly full-bleed Portrait 9:16
   const categoryLabel = opts.categoryLabel || "BERITA VIDEO";
   const sourceCredit = opts.sourceCredit || opts.platformLabel || "Sumber Video";
   const engine = job.engine === "DIRECT" ? "DIRECT" : "INHOUSE";
@@ -1558,8 +1496,8 @@ async function processJob(job) {
         }
       }
 
-      // Extract clean video screenshot(s) for backdrop / thumbnail (crop top 1080x960 if already Reels-framed montage)
-      const snapVf = isMontageFramed && frameStyle !== "FULL_VERTICAL" ? ["-vf", "crop=1080:960:0:0"] : [];
+      // Extract clean full-bleed video screenshot(s) for backdrop / thumbnail
+      const snapVf = [];
       const introSnapTs = startSec + Math.min(1.5, Math.max(0.2, durationSec * 0.25));
       await run(
         FFMPEG,

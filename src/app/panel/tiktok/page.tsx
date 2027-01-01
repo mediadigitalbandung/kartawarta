@@ -463,13 +463,7 @@ function YoutubeImportModal({
   const [uploadProgressText, setUploadProgressText] = useState("");
   const [photoDurationSec, setPhotoDurationSec] = useState(4);
   const [uploadingFile, setUploadingFile] = useState(false);
-  const [mode, setMode] = useState<"DIRECT" | "INHOUSE">("DIRECT");
-  const [autoSplit, setAutoSplit] = useState(true);
   const [burnCaptions, setBurnCaptions] = useState(false);
-  const [frameStyle, setFrameStyle] = useState<"NEWS_FRAME" | "FULL_VERTICAL">("NEWS_FRAME");
-  const [startSec, setStartSec] = useState(0);
-  const [targetLength, setTargetLength] = useState(48);
-  const [clips, setClips] = useState(5);
   const [headline, setHeadline] = useState("");
   const [introScript, setIntroScript] = useState("");
   const [mainScript, setMainScript] = useState("");
@@ -477,8 +471,10 @@ function YoutubeImportModal({
   const [voVoice, setVoVoice] = useState<"kore" | "iapetus" | "aoede" | "charon" | "fenrir" | "puck">("kore");
   const [bgmUrl, setBgmUrl] = useState<string | null>(null);
   const [bgmName, setBgmName] = useState("");
+  const [bgmTracks, setBgmTracks] = useState<Array<{ url: string; name: string; size?: number }>>([]);
   const [bgmVolume, setBgmVolume] = useState(22);
   const [uploadingBgm, setUploadingBgm] = useState(false);
+  const [rubrikList, setRubrikList] = useState<Array<{ id: string; name: string; slug: string }>>([]);
   const [caption, setCaption] = useState("");
   const [hashtags, setHashtags] = useState("");
   const [aiBrief, setAiBrief] = useState("");
@@ -497,13 +493,9 @@ function YoutubeImportModal({
     analyzedVideos: number;
     analyzedPhotos: number;
   } | null>(null);
-  const [categoryLabel, setCategoryLabel] = useState("BERITA VIDEO");
+  const [categoryLabel, setCategoryLabel] = useState("");
   const [sourceCredit, setSourceCredit] = useState("");
   const [rightsBasis, setRightsBasis] = useState("");
-  const [deepgramReady, setDeepgramReady] = useState<boolean | null>(null);
-  const [groqReady, setGroqReady] = useState<boolean | null>(null);
-  const [omniReady, setOmniReady] = useState<boolean | null>(null);
-  const [sttReady, setSttReady] = useState<boolean | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [jobId, setJobId] = useState<string | null>(null);
@@ -511,19 +503,29 @@ function YoutubeImportModal({
 
   useEffect(() => {
     if (!open) return;
-    fetch("/api/tiktok/youtube/status")
+    // Load Kartawarta rubriks for Label Kategori dropdown
+    fetch("/api/categories")
       .then((r) => r.json())
       .then((j) => {
-        if (j?.success) {
-          const dg = Boolean(j.data?.deepgramConfigured);
-          const gq = Boolean(j.data?.groqConfigured);
-          const om = Boolean(j.data?.omnirouteConfigured);
-          const ready = Boolean(j.data?.sttReady ?? (dg || gq || om));
-          setDeepgramReady(dg);
-          setGroqReady(gq);
-          setOmniReady(om);
-          setSttReady(ready);
-          if (ready) setMode("INHOUSE");
+        const list = Array.isArray(j?.data) ? j.data : [];
+        setRubrikList(list);
+        if (list.length > 0) {
+          setCategoryLabel((prev) => prev || String(list[0].name).toUpperCase());
+        }
+      })
+      .catch(() => {});
+    // Load permanently saved Backsong (BGM) tracks & auto-select last used
+    fetch("/api/tiktok/bgm")
+      .then((r) => r.json())
+      .then((j) => {
+        const tracks = Array.isArray(j?.data?.tracks) ? j.data.tracks : [];
+        setBgmTracks(tracks);
+        if (tracks.length > 0) {
+          const lastUrl =
+            typeof window !== "undefined" ? window.localStorage.getItem("kw_tiktok_last_bgm") : null;
+          const match = tracks.find((t: { url: string; name: string }) => t.url === lastUrl) || tracks[0];
+          setBgmUrl((prev) => prev || match.url);
+          setBgmName((prev) => prev || match.name);
         }
       })
       .catch(() => {});
@@ -657,6 +659,13 @@ function YoutubeImportModal({
       if (!res.ok || !j?.success) throw new Error(j?.error || "Gagal upload backsong");
       setBgmUrl(j.data.url);
       setBgmName(file.name);
+      setBgmTracks((prev) => [
+        { url: j.data.url, name: file.name, size: file.size },
+        ...prev.filter((t) => t.url !== j.data.url),
+      ]);
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("kw_tiktok_last_bgm", j.data.url);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal upload backsong");
     } finally {
@@ -692,6 +701,7 @@ function YoutubeImportModal({
           selectedMedia: selectedFiles.map((f) => ({ url: f.url, kind: f.kind, name: f.name })),
           localVideoUrl: firstVideo,
           categoryHint: categoryLabel.trim() || undefined,
+          availableCategories: rubrikList.map((r) => r.name.toUpperCase()),
           sourceCredit: sourceCredit.trim() || undefined,
         }),
       });
@@ -752,11 +762,12 @@ function YoutubeImportModal({
     setSubmitting(true);
     try {
       const payload: Record<string, unknown> = {
-        mode: isMontageUpload ? "DIRECT" : mode,
-        frameStyle,
+        mode: "DIRECT",
+        autoSplit: false,
+        frameStyle: "FULL_VERTICAL",
         reframe: true,
         burnCaptions,
-        targetLengthSec: targetLength,
+        targetLengthSec: 48,
         categoryLabel: categoryLabel.trim() || "BERITA VIDEO",
         sourceCredit: sourceCredit.trim() || null,
         videoTitle: headline.trim() || null,
@@ -773,18 +784,8 @@ function YoutubeImportModal({
         localFiles: selectedFiles.map((f) => ({ url: f.url, kind: f.kind })),
       };
       if (hasPhotoUpload) payload.photoDurationSec = photoDurationSec;
-      if (!isMontageUpload) {
-        if (mode === "DIRECT") {
-          payload.autoSplit = autoSplit;
-          if (autoSplit) {
-            payload.clips = clips;
-          } else {
-            payload.startSec = Math.max(0, startSec);
-            payload.endSec = Math.max(0, startSec) + Math.max(5, Math.min(90, targetLength));
-          }
-        } else {
-          payload.clips = clips;
-        }
+      if (typeof window !== "undefined" && bgmUrl) {
+        window.localStorage.setItem("kw_tiktok_last_bgm", bgmUrl);
       }
 
       const res = await fetch("/api/tiktok/youtube/import", {
@@ -815,8 +816,6 @@ function YoutubeImportModal({
     setMainScript("");
     setClosingScript("");
     setVoVoice("kore");
-    setBgmUrl(null);
-    setBgmName("");
     setBgmVolume(22);
     setCaption("");
     setHashtags("");
@@ -976,99 +975,34 @@ function YoutubeImportModal({
                   )}
                 </div>
 
-              {/* Mode selector (hidden when assembling a multi-file montage) */}
-              {isMontageUpload ? (
-                <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-900">
-                  <p className="font-bold">Mode Montage 9:16 ({selectedFiles.length} file dipilih • maks. 60 detik)</p>
-                  <p className="mt-0.5 text-[11px] text-blue-800">
-                    Otomatis memilih cuplikan penting, menormalkan volume suara, gaya frame editorial Reels, dan menjaga total durasi ≤ 1 menit (termasuk VO hook pembuka &amp; penutup).
-                  </p>
-                  {hasPhotoUpload && (
-                    <div className="mt-2.5 flex items-center gap-2">
-                      <label className="text-[11px] font-semibold">Durasi per foto (detik):</label>
-                      <input
-                        type="number"
-                        min={2}
-                        max={10}
-                        value={photoDurationSec}
-                        onChange={(e) => setPhotoDurationSec(Math.max(2, Math.min(10, parseInt(e.target.value) || 4)))}
-                        className="input w-20 py-1 text-xs tabular-nums bg-white"
-                      />
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setMode("INHOUSE")}
-                    className={`rounded-lg border p-2.5 text-left transition ${
-                      mode === "INHOUSE"
-                        ? "border-primary bg-primary/5 ring-1 ring-primary/20"
-                        : "border-stone-200 hover:bg-stone-50"
-                    }`}
-                  >
-                    <p className="text-xs font-bold text-txt-primary flex items-center gap-1">
-                      AI Auto-Clip (~1 mnt)
-                      <span className={`rounded px-1 py-0.5 text-[9px] ${sttReady ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
-                        {sttReady ? "Siap" : "Perlu STT Key"}
-                      </span>
-                    </p>
-                    <p className="text-[10px] text-txt-muted mt-0.5">
-                      {deepgramReady
-                        ? "Deepgram (ID) • pilih momen terbaik"
-                        : groqReady
-                          ? "Groq Whisper (ID) • pilih momen terbaik"
-                          : omniReady
-                            ? "OmniRoute • Groq Whisper (ID)"
-                            : "Set DEEPGRAM_API_KEY / GROQ_API_KEY / OmniRoute"}
-                    </p>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMode("DIRECT")}
-                    className={`rounded-lg border p-2.5 text-left transition ${
-                      mode === "DIRECT"
-                        ? "border-primary bg-primary/5 ring-1 ring-primary/20"
-                        : "border-stone-200 hover:bg-stone-50"
-                    }`}
-                  >
-                    <p className="text-xs font-bold text-txt-primary">Auto-Bagi / Manual (~1 mnt)</p>
-                    <p className="text-[10px] text-txt-muted mt-0.5">Langsung jalan • tanpa API key STT</p>
-                  </button>
-                </div>
-              )}
+              {/* Format info (always full-screen portrait 9:16, max 60s) */}
+              <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2.5 text-xs text-blue-900 space-y-2">
+                <p className="font-bold">
+                  Format Otomatis: Full Portrait 9:16 • Maks. 60 Detik
+                  {selectedFiles.length > 0 ? ` (${selectedFiles.length} media dipilih)` : ""}
+                </p>
+                <p className="text-[11px] text-blue-800">
+                  Foto/video otomatis tampil <strong>penuh layar tanpa blur kiri/kanan</strong>, dilengkapi
+                  Opening VO, Konten Tengah (VO + teks atau suara asli + Whisper), Closing VO, dan audio seimbang.
+                </p>
+                {hasPhotoUpload && (
+                  <div className="flex items-center gap-2">
+                    <label className="text-[11px] font-semibold">Durasi per foto (detik):</label>
+                    <input
+                      type="number"
+                      min={2}
+                      max={10}
+                      value={photoDurationSec}
+                      onChange={(e) => setPhotoDurationSec(Math.max(2, Math.min(10, parseInt(e.target.value) || 4)))}
+                      className="input w-20 py-1 text-xs tabular-nums bg-white"
+                    />
+                  </div>
+                )}
+              </div>
 
-              {/* Frame style */}
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-txt-secondary">Gaya Frame TikTok 9:16</label>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setFrameStyle("NEWS_FRAME")}
-                    className={`rounded-md border px-3 py-2 text-left transition ${
-                      frameStyle === "NEWS_FRAME"
-                        ? "border-primary bg-primary/5 text-primary font-semibold"
-                        : "border-stone-200 text-txt-secondary hover:bg-stone-50"
-                    }`}
-                  >
-                    News Frame (Blur + Headline)
-                    <span className="block text-[10px] font-normal text-txt-muted">Ideal untuk video 16:9 / berita</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFrameStyle("FULL_VERTICAL")}
-                    className={`rounded-md border px-3 py-2 text-left transition ${
-                      frameStyle === "FULL_VERTICAL"
-                        ? "border-primary bg-primary/5 text-primary font-semibold"
-                        : "border-stone-200 text-txt-secondary hover:bg-stone-50"
-                    }`}
-                  >
-                    Full Vertikal (Crop 9:16)
-                    <span className="block text-[10px] font-normal text-txt-muted">Ideal untuk Shorts / Reels</span>
-                  </button>
-                </div>
-                <label className="mt-2.5 flex items-start gap-2 rounded-md border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs text-txt-primary cursor-pointer">
+              {/* Voice-to-Text & Saved Backsong library */}
+              <div className="space-y-2.5">
+                <label className="flex items-start gap-2 rounded-md border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs text-txt-primary cursor-pointer">
                   <input
                     type="checkbox"
                     checked={burnCaptions}
@@ -1084,10 +1018,10 @@ function YoutubeImportModal({
                     </span>
                   </span>
                 </label>
-                <div className="mt-2.5 rounded-md border border-stone-200 bg-stone-50/70 p-2.5 space-y-2">
+                <div className="rounded-md border border-stone-200 bg-stone-50/70 p-2.5 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 text-xs font-semibold text-txt-primary">
-                      <Music2 size={13} className="text-primary" /> Backsong / Musik Latar (Opsional)
+                      <Music2 size={13} className="text-primary" /> Backsong Tersimpan (Otomatis)
                     </span>
                     <label className="cursor-pointer rounded border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-txt-primary hover:bg-stone-100">
                       <input
@@ -1100,24 +1034,34 @@ function YoutubeImportModal({
                           e.target.value = "";
                         }}
                       />
-                      {uploadingBgm ? "Mengunggah…" : bgmUrl ? "Ganti Lagu" : "Upload MP3/WAV"}
+                      {uploadingBgm ? "Mengunggah…" : "+ Upload Lagu Baru"}
                     </label>
                   </div>
+                  {bgmTracks.length > 0 && (
+                    <select
+                      value={bgmUrl || ""}
+                      onChange={(e) => {
+                        const val = e.target.value || null;
+                        setBgmUrl(val);
+                        const found = bgmTracks.find((t) => t.url === val);
+                        setBgmName(found?.name || "");
+                        if (typeof window !== "undefined") {
+                          if (val) window.localStorage.setItem("kw_tiktok_last_bgm", val);
+                          else window.localStorage.removeItem("kw_tiktok_last_bgm");
+                        }
+                      }}
+                      className="input w-full bg-white text-xs"
+                    >
+                      <option value="">— Tanpa Backsong —</option>
+                      {bgmTracks.map((t) => (
+                        <option key={t.url} value={t.url}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   {bgmUrl ? (
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="truncate font-medium text-txt-secondary">{bgmName || bgmUrl}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setBgmUrl(null);
-                            setBgmName("");
-                          }}
-                          className="shrink-0 text-red-600 hover:underline"
-                        >
-                          Hapus
-                        </button>
-                      </div>
                       <audio controls src={bgmUrl} className="h-8 w-full" />
                       <div className="flex items-center gap-2 text-[11px] text-txt-secondary">
                         <span className="shrink-0">Volume Backsong:</span>
@@ -1134,89 +1078,11 @@ function YoutubeImportModal({
                     </div>
                   ) : (
                     <p className="text-[10px] text-txt-muted">
-                      Kosongkan jika tidak perlu musik latar (maks. 25MB — otomatis fade-in/out &amp; looping di bawah Voice Over).
+                      Lagu yang di-upload otomatis tersimpan permanen di server — tidak perlu upload ulang di video berikutnya.
                     </p>
                   )}
                 </div>
               </div>
-
-              {/* Timing controls (hidden in montage mode) */}
-              {isMontageUpload ? null : mode === "DIRECT" ? (
-                <div className="space-y-2.5">
-                  <label className="flex items-center gap-2 text-xs font-medium text-txt-primary cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={autoSplit}
-                      onChange={(e) => setAutoSplit(e.target.checked)}
-                      className="rounded border-stone-300"
-                    />
-                    Auto-bagi seluruh video menjadi klip per ~{targetLength} detik
-                  </label>
-                  <div className="grid grid-cols-2 gap-3">
-                    {autoSplit ? (
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-txt-secondary">Maks. jumlah klip</label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={20}
-                          value={clips}
-                          onChange={(e) => setClips(Math.max(1, Math.min(20, parseInt(e.target.value) || 1)))}
-                          className="input w-full text-sm tabular-nums"
-                        />
-                      </div>
-                    ) : (
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-txt-secondary">Mulai detik ke-</label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={36000}
-                          value={startSec}
-                          onChange={(e) => setStartSec(Math.max(0, parseInt(e.target.value) || 0))}
-                          className="input w-full text-sm tabular-nums"
-                        />
-                      </div>
-                    )}
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-txt-secondary">Durasi inti (detik, total ≤60s)</label>
-                      <input
-                        type="number"
-                        min={5}
-                        max={48}
-                        value={targetLength}
-                        onChange={(e) => setTargetLength(Math.max(5, Math.min(48, parseInt(e.target.value) || 48)))}
-                        className="input w-full text-sm tabular-nums"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-txt-secondary">Jumlah klip</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={20}
-                      value={clips}
-                      onChange={(e) => setClips(Math.max(1, Math.min(20, parseInt(e.target.value) || 1)))}
-                      className="input w-full text-sm tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-txt-secondary">Target inti (dtk, total ≤60s)</label>
-                    <input
-                      type="number"
-                      min={5}
-                      max={48}
-                      value={targetLength}
-                      onChange={(e) => setTargetLength(Math.max(5, Math.min(48, parseInt(e.target.value) || 48)))}
-                      className="input w-full text-sm tabular-nums"
-                    />
-                  </div>
-                </div>
-              )}
 
               {/* AI Headline & Caption Generator (review/edit BEFORE rendering video) */}
               <div className="space-y-2.5 rounded-lg border border-primary/20 bg-primary/5 p-3">
@@ -1421,14 +1287,30 @@ function YoutubeImportModal({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-txt-secondary">Label Kategori</label>
-                  <input
-                    type="text"
-                    value={categoryLabel}
-                    onChange={(e) => setCategoryLabel(e.target.value)}
-                    placeholder="BERITA VIDEO"
-                    className="input w-full text-sm"
-                  />
+                  <label className="mb-1 block text-xs font-medium text-txt-secondary">Rubrik / Kategori</label>
+                  {rubrikList.length > 0 ? (
+                    <select
+                      value={categoryLabel}
+                      onChange={(e) => setCategoryLabel(e.target.value)}
+                      className="input w-full bg-white text-sm"
+                    >
+                      {!rubrikList.some((r) => r.name.toUpperCase() === categoryLabel.toUpperCase()) &&
+                        categoryLabel && <option value={categoryLabel}>{categoryLabel}</option>}
+                      {rubrikList.map((r) => (
+                        <option key={r.id} value={r.name.toUpperCase()}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      value={categoryLabel}
+                      onChange={(e) => setCategoryLabel(e.target.value)}
+                      placeholder="BERITA VIDEO"
+                      className="input w-full text-sm"
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-txt-secondary">Kredit Sumber (Sumber: ...)</label>
@@ -1524,12 +1406,8 @@ function YoutubeImportModal({
               >
                 {submitting ? <Loader2 size={14} className="animate-spin" /> : <Scissors size={14} />}
                 {isMontageUpload
-                  ? `Gabung ${selectedFiles.length} Media → Video 9:16`
-                  : mode === "DIRECT"
-                    ? autoSplit
-                      ? `Bagi & Buat Klip ~${targetLength}s`
-                      : "Buat Klip 9:16"
-                    : "Mulai AI Auto-Clip"}
+                  ? `Gabung ${selectedFiles.length} Media → Portrait 9:16`
+                  : "Buat Video Portrait 9:16"}
               </button>
             </>
           )}

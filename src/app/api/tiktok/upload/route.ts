@@ -3,6 +3,7 @@ import { writeFile, mkdir } from "fs/promises";
 import { join } from "path";
 import { randomBytes } from "crypto";
 import { ApiError, errorResponse, requireAuth, successResponse } from "@/lib/api-utils";
+import { prisma } from "@/lib/prisma";
 import { tiktokUploadRateLimit } from "@/lib/rate-limit";
 import {
   TIKTOK_BGM_MAX_BYTES,
@@ -82,6 +83,29 @@ export async function POST(request: NextRequest) {
 
     const url = `/uploads/${bucket}/${filename}`;
     const kind = target === "bgm" ? "AUDIO" : classifyMimeAsSlot(file.type);
+
+    // Permanently register uploaded backsongs in the reusable TikTok BGM library
+    if (target === "bgm") {
+      try {
+        const key = "tiktok_bgm_library";
+        const row = await prisma.systemSetting.findUnique({ where: { key } });
+        const prev = row?.value ? (JSON.parse(row.value) as Array<Record<string, unknown>>) : [];
+        const list = Array.isArray(prev) ? prev.filter((x) => x && x.url !== url) : [];
+        list.unshift({
+          url,
+          name: file.name.slice(0, 120),
+          size: file.size,
+          uploadedAt: new Date().toISOString(),
+        });
+        await prisma.systemSetting.upsert({
+          where: { key },
+          update: { value: JSON.stringify(list.slice(0, 50)) },
+          create: { key, value: JSON.stringify(list.slice(0, 50)) },
+        });
+      } catch {
+        /* non-fatal — file listing still discovers it from disk */
+      }
+    }
 
     return successResponse({
       url,

@@ -203,9 +203,7 @@ export async function DELETE(_req: NextRequest, { params: paramsPromise }: { par
         await removeIfOrphaned(u, "tiktok-videos");
       }
     }
-    if (bgmCandidate.startsWith("/uploads/tiktok-bgm/")) {
-      await removeIfOrphaned(bgmCandidate, "tiktok-bgm");
-    }
+    // Note: intentionally preserve saved BGM files in /uploads/tiktok-bgm/ so users never need to re-upload them.
 
     await logAudit(
       session.user.id,
