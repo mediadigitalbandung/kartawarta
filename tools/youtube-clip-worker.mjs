@@ -168,6 +168,64 @@ async function loadJobOpts(jobId) {
   }
 }
 
+const LAYOUT_THEMES = {
+  EDITORIAL_NAVY: {
+    scrimHex: "#001530",
+    barHex: "#e11d48",
+    badgeHex: "#b7102a",
+    accentHex: "#facc15",
+  },
+  CRIMSON_BREAKING: {
+    scrimHex: "#24060d",
+    barHex: "#ef4444",
+    badgeHex: "#dc2626",
+    accentHex: "#facc15",
+  },
+  DARK_MINIMAL: {
+    scrimHex: "#0b0f17",
+    barHex: "#facc15",
+    badgeHex: "#1f2937",
+    accentHex: "#facc15",
+  },
+};
+
+function hexToAssBgr(hex, fallback = "&H0015CCFA&") {
+  const m = String(hex || "").trim().match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (!m) return fallback;
+  return `&H00${m[3].toUpperCase()}${m[2].toUpperCase()}${m[1].toUpperCase()}&`;
+}
+
+async function loadContentDefaults() {
+  const fallback = {
+    layoutTheme: "EDITORIAL_NAVY",
+    showHeaderBrand: true,
+    showCategoryBadge: true,
+    showSourceCredit: true,
+    brandLabel: "KARTAWARTA",
+    watermarkText: "kartawarta.com",
+    ctaClosingText: "Ikuti @kartawarta • Tulis pendapatmu di komentar",
+    captionHighlightColor: "#FACC15",
+    captionFontSize: 54,
+    defaultBgmUrl: null,
+    defaultBgmVolume: 22,
+    defaultVoVoice: "kore",
+    defaultCategoryLabel: "",
+    defaultSourceCredit: "Kartawarta",
+    defaultHashtags: "kartawarta,beritaterkini,infobandung,fyp",
+    defaultClosingScript: "Menurut kamu gimana? Komen sekarang dan cek detailnya di kartawarta.com!",
+    defaultPhotoDurationSec: 4,
+    maxTotalDurationSec: 60,
+  };
+  try {
+    const row = await prisma.systemSetting.findUnique({ where: { key: "tiktok_content_defaults" } });
+    if (!row?.value) return fallback;
+    const parsed = JSON.parse(row.value);
+    return { ...fallback, ...parsed };
+  } catch {
+    return fallback;
+  }
+}
+
 async function claimNext() {
   const candidate = await prisma.youtubeClipJob.findFirst({
     where: { status: "QUEUED" },
@@ -512,7 +570,14 @@ async function selectClips({ deepgramJson, segments }, job) {
  * - Lower area: Hook/Judul video positioned ABOVE the moving VO/Whisper text overlay.
  * - Bottom: clean subtle `Sumber: ... • kartawarta.com` credit line.
  */
-async function buildClipOverlayPng(outPath, { headline, category, sourceCredit }) {
+async function buildClipOverlayPng(outPath, { headline, category, sourceCredit, styleCfg = null }) {
+  const theme = LAYOUT_THEMES[styleCfg?.layoutTheme] || LAYOUT_THEMES.EDITORIAL_NAVY;
+  const accentHex = styleCfg?.captionHighlightColor || theme.accentHex;
+  const showHeaderBrand = styleCfg?.showHeaderBrand !== false;
+  const showCategoryBadge = styleCfg?.showCategoryBadge !== false;
+  const showSourceCredit = styleCfg?.showSourceCredit !== false;
+  const brandLabel = String(styleCfg?.brandLabel || "KARTAWARTA").toUpperCase().slice(0, 28);
+  const watermarkText = String(styleCfg?.watermarkText ?? "kartawarta.com").slice(0, 44);
   const cat = (category || "BERITA VIDEO").toUpperCase().slice(0, 24);
   const badgeW = Math.max(136, cat.length * 14 + 42);
   const credit = (sourceCredit || "Kartawarta").slice(0, 38);
@@ -525,40 +590,52 @@ async function buildClipOverlayPng(outPath, { headline, category, sourceCredit }
     .map((line, i) => `<tspan x="60" dy="${i === 0 ? 0 : headLh}">${escapeXml(line)}</tspan>`)
     .join("");
 
+  const headerBrandSvg = showHeaderBrand
+    ? `<rect x="56" y="84" width="6" height="36" rx="2" fill="${theme.barHex}" />
+  <text x="76" y="114" font-family="'Inter','DejaVu Sans',sans-serif" font-size="31" font-weight="800" fill="#ffffff" letter-spacing="1.6">${escapeXml(brandLabel)}</text>`
+    : "";
+  const badgeSvg = showCategoryBadge
+    ? `<rect x="${W - 56 - badgeW}" y="80" rx="8" ry="8" width="${badgeW}" height="44" fill="${theme.badgeHex}" />
+  <text x="${W - 56 - badgeW / 2}" y="110" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff" letter-spacing="1.6">${escapeXml(cat)}</text>`
+    : "";
+  const creditSvg = showSourceCredit
+    ? `<text x="60" y="1592" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="600" fill="#e2e8f0" fill-opacity="0.92">Sumber: ${escapeXml(credit)}</text>`
+    : "";
+  const watermarkSvg = watermarkText
+    ? `<text x="${W - 60}" y="1592" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="700" fill="${accentHex}">${escapeXml(watermarkText)}</text>`
+    : "";
+
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
     <linearGradient id="topScrim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#001530" stop-opacity="0.78" />
-      <stop offset="100%" stop-color="#001530" stop-opacity="0" />
+      <stop offset="0%" stop-color="${theme.scrimHex}" stop-opacity="0.78" />
+      <stop offset="100%" stop-color="${theme.scrimHex}" stop-opacity="0" />
     </linearGradient>
     <linearGradient id="botScrim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#001530" stop-opacity="0" />
-      <stop offset="40%" stop-color="#001530" stop-opacity="0.58" />
-      <stop offset="82%" stop-color="#001530" stop-opacity="0.88" />
-      <stop offset="100%" stop-color="#001530" stop-opacity="0.96" />
+      <stop offset="0%" stop-color="${theme.scrimHex}" stop-opacity="0" />
+      <stop offset="40%" stop-color="${theme.scrimHex}" stop-opacity="0.58" />
+      <stop offset="82%" stop-color="${theme.scrimHex}" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="${theme.scrimHex}" stop-opacity="0.96" />
     </linearGradient>
   </defs>
 
   <rect x="0" y="0" width="${W}" height="240" fill="url(#topScrim)" />
   <rect x="0" y="960" width="${W}" height="960" fill="url(#botScrim)" />
 
-  <!-- Top header row: KARTAWARTA left + Rubrik pill right (horizontally aligned) -->
-  <rect x="56" y="84" width="6" height="36" rx="2" fill="#e11d48" />
-  <text x="76" y="114" font-family="'Inter','DejaVu Sans',sans-serif" font-size="31" font-weight="800" fill="#ffffff" letter-spacing="1.6">KARTAWARTA</text>
-
-  <rect x="${W - 56 - badgeW}" y="80" rx="8" ry="8" width="${badgeW}" height="44" fill="#b7102a" />
-  <text x="${W - 56 - badgeW / 2}" y="110" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff" letter-spacing="1.6">${escapeXml(cat)}</text>
+  <!-- Top header row -->
+  ${headerBrandSvg}
+  ${badgeSvg}
 
   <!-- Hook / Judul Video placed cleanly ABOVE the moving VO/Whisper text overlay -->
-  <rect x="60" y="${headStartY - headFont - 18}" width="84" height="5" rx="2.5" fill="#facc15" />
+  <rect x="60" y="${headStartY - headFont - 18}" width="84" height="5" rx="2.5" fill="${accentHex}" />
   <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="${headFont}" font-weight="800" fill="#ffffff" letter-spacing="-0.3">
     <tspan x="60" y="${headStartY}">${headTspans}</tspan>
   </text>
 
   <!-- Subtle bottom credit line (moving VO/Whisper captions sit cleanly at y~1375..1525 above this) -->
-  <text x="60" y="1592" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="600" fill="#e2e8f0" fill-opacity="0.92">Sumber: ${escapeXml(credit)}</text>
-  <text x="${W - 60}" y="1592" text-anchor="end" font-family="'Inter','DejaVu Sans',sans-serif" font-size="20" font-weight="700" fill="#facc15">kartawarta.com</text>
+  ${creditSvg}
+  ${watermarkSvg}
 </svg>`;
 
   await sharp(Buffer.from(svg)).png().toFile(outPath);
@@ -807,14 +884,33 @@ async function buildRoundedThumbBuffer(srcPath, tw, th, radius = 24) {
  */
 async function buildVoCardPng(
   outPath,
-  { variant, headline, category, sourceCredit, backdropJpgPath, thumbSourcePath = null },
+  { variant, headline, category, sourceCredit, backdropJpgPath, thumbSourcePath = null, styleCfg = null },
 ) {
   const isIntro = variant === "intro";
+  const theme = LAYOUT_THEMES[styleCfg?.layoutTheme] || LAYOUT_THEMES.EDITORIAL_NAVY;
+  const accentHex = styleCfg?.captionHighlightColor || theme.accentHex;
+  const showHeaderBrand = styleCfg?.showHeaderBrand !== false;
+  const showCategoryBadge = styleCfg?.showCategoryBadge !== false;
+  const showSourceCredit = styleCfg?.showSourceCredit !== false;
+  const brandLabel = String(styleCfg?.brandLabel || "KARTAWARTA").toUpperCase().slice(0, 28);
+  const watermarkText = String(styleCfg?.watermarkText ?? "kartawarta.com").slice(0, 44);
+  const ctaClosingText = String(
+    styleCfg?.ctaClosingText || "Ikuti @kartawarta • Tulis pendapatmu di komentar",
+  ).slice(0, 90);
   const cat = (category || "BERITA VIDEO").toUpperCase().slice(0, 24);
   const badgeW = Math.max(136, cat.length * 14 + 42);
   const credit = (sourceCredit || "Kartawarta").slice(0, 38);
   const cx = W / 2;
   const imgSrc = thumbSourcePath || backdropJpgPath;
+
+  const headerBrandSvg = showHeaderBrand
+    ? `<rect x="56" y="84" width="6" height="36" rx="2" fill="${theme.barHex}" />
+  <text x="76" y="114" font-family="'Inter','DejaVu Sans',sans-serif" font-size="31" font-weight="800" fill="#ffffff" letter-spacing="1.6">${escapeXml(brandLabel)}</text>`
+    : "";
+  const badgeSvg = showCategoryBadge
+    ? `<rect x="${W - 56 - badgeW}" y="80" rx="8" ry="8" width="${badgeW}" height="44" fill="${theme.badgeHex}" />
+  <text x="${W - 56 - badgeW / 2}" y="110" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff" letter-spacing="1.6">${escapeXml(cat)}</text>`
+    : "";
 
   let svg;
   if (isIntro) {
@@ -828,54 +924,50 @@ async function buildVoCardPng(
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
     <linearGradient id="topScrim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#001530" stop-opacity="0.72" />
-      <stop offset="100%" stop-color="#001530" stop-opacity="0" />
+      <stop offset="0%" stop-color="${theme.scrimHex}" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="${theme.scrimHex}" stop-opacity="0" />
     </linearGradient>
     <linearGradient id="ogo" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#001530" stop-opacity="0" />
-      <stop offset="38%" stop-color="#001530" stop-opacity="0.52" />
-      <stop offset="78%" stop-color="#001530" stop-opacity="0.88" />
-      <stop offset="100%" stop-color="#001530" stop-opacity="0.96" />
+      <stop offset="0%" stop-color="${theme.scrimHex}" stop-opacity="0" />
+      <stop offset="38%" stop-color="${theme.scrimHex}" stop-opacity="0.52" />
+      <stop offset="78%" stop-color="${theme.scrimHex}" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="${theme.scrimHex}" stop-opacity="0.96" />
     </linearGradient>
   </defs>
   <rect x="0" y="0" width="${W}" height="240" fill="url(#topScrim)" />
   <rect x="0" y="760" width="${W}" height="1160" fill="url(#ogo)" />
 
-  <!-- Top header row: KARTAWARTA left + Rubrik pill right -->
-  <rect x="56" y="84" width="6" height="36" rx="2" fill="#e11d48" />
-  <text x="76" y="114" font-family="'Inter','DejaVu Sans',sans-serif" font-size="31" font-weight="800" fill="#ffffff" letter-spacing="1.6">KARTAWARTA</text>
-  <rect x="${W - 56 - badgeW}" y="80" rx="8" ry="8" width="${badgeW}" height="44" fill="#b7102a" />
-  <text x="${W - 56 - badgeW / 2}" y="110" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff" letter-spacing="1.6">${escapeXml(cat)}</text>
+  <!-- Top header row -->
+  ${headerBrandSvg}
+  ${badgeSvg}
 
   <!-- Punchy clickbait hook right over lower half of full-bleed photo/video -->
   <text font-family="'Inter','DejaVu Sans',sans-serif" font-size="${hookFont}" font-weight="800" fill="#ffffff" letter-spacing="-0.6">
     <tspan x="${cx}" y="1125">${hookTspans}</tspan>
   </text>
-  <rect x="${cx - 100}" y="${1135 + hookLines.length * hookLh - 24}" width="200" height="5" rx="2.5" fill="#facc15" />
-  <text x="${cx}" y="${1135 + hookLines.length * hookLh + 20}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="22" font-weight="600" fill="#e2e8f0">Sumber: ${escapeXml(credit)}</text>
+  <rect x="${cx - 100}" y="${1135 + hookLines.length * hookLh - 24}" width="200" height="5" rx="2.5" fill="${accentHex}" />
+  ${showSourceCredit ? `<text x="${cx}" y="${1135 + hookLines.length * hookLh + 20}" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="22" font-weight="600" fill="#e2e8f0">Sumber: ${escapeXml(credit)}</text>` : ""}
 </svg>`;
   } else {
     svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
     <linearGradient id="cgo" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#001530" stop-opacity="0.58" />
-      <stop offset="52%" stop-color="#001530" stop-opacity="0.82" />
-      <stop offset="100%" stop-color="#001530" stop-opacity="0.96" />
+      <stop offset="0%" stop-color="${theme.scrimHex}" stop-opacity="0.58" />
+      <stop offset="52%" stop-color="${theme.scrimHex}" stop-opacity="0.82" />
+      <stop offset="100%" stop-color="${theme.scrimHex}" stop-opacity="0.96" />
     </linearGradient>
   </defs>
   <rect x="0" y="0" width="${W}" height="${H}" fill="url(#cgo)" />
 
   <!-- Top header row matching Opening & Main -->
-  <rect x="56" y="84" width="6" height="36" rx="2" fill="#e11d48" />
-  <text x="76" y="114" font-family="'Inter','DejaVu Sans',sans-serif" font-size="31" font-weight="800" fill="#ffffff" letter-spacing="1.6">KARTAWARTA</text>
-  <rect x="${W - 56 - badgeW}" y="80" rx="8" ry="8" width="${badgeW}" height="44" fill="#b7102a" />
-  <text x="${W - 56 - badgeW / 2}" y="110" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="19" font-weight="800" fill="#ffffff" letter-spacing="1.6">${escapeXml(cat)}</text>
+  ${headerBrandSvg}
+  ${badgeSvg}
 
-  <text x="${cx}" y="975" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="90" font-weight="800" fill="#ffffff" letter-spacing="2">KARTAWARTA</text>
-  <rect x="${cx - 160}" y="1016" width="320" height="5" fill="#b7102a" />
-  <text x="${cx}" y="1088" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="38" font-weight="700" fill="#facc15" letter-spacing="1">kartawarta.com</text>
-  <text x="${cx}" y="1152" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="26" font-weight="500" fill="#e2e8f0">Ikuti @kartawarta • Tulis pendapatmu di komentar</text>
+  <text x="${cx}" y="975" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="90" font-weight="800" fill="#ffffff" letter-spacing="2">${escapeXml(brandLabel)}</text>
+  <rect x="${cx - 160}" y="1016" width="320" height="5" fill="${theme.barHex}" />
+  ${watermarkText ? `<text x="${cx}" y="1088" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="38" font-weight="700" fill="${accentHex}" letter-spacing="1">${escapeXml(watermarkText)}</text>` : ""}
+  <text x="${cx}" y="1152" text-anchor="middle" font-family="'Inter','DejaVu Sans',sans-serif" font-size="26" font-weight="500" fill="#e2e8f0">${escapeXml(ctaClosingText)}</text>
 </svg>`;
   }
 
@@ -915,6 +1007,7 @@ async function renderVoSlideSegment({
   thumbIsPhoto = false,
   burnCaptions = true,
   prebakedVo = null,
+  styleCfg = null,
   workDir,
   outputPath,
 }) {
@@ -947,6 +1040,7 @@ async function renderVoSlideSegment({
     backdropJpgPath,
     thumbSourcePath,
     thumbIsPhoto,
+    styleCfg,
   });
 
   // Always render clean text captions synced to the actual normalized Opening/Closing VO audio
@@ -957,6 +1051,7 @@ async function renderVoSlideSegment({
     clipEndSec: segDur,
     outPath: assPath,
     frameStyle: "VO_CARD",
+    styleCfg,
   });
 
   const assChain = hasAss ? `,ass='${escapeAssFilterPath(assPath)}'` : "";
@@ -988,7 +1083,7 @@ async function renderVoSlideSegment({
  * Generate TikTok/Reels-style animated ASS subtitles with word-by-word yellow
  * highlight & subtle pop-scale bounce. Uses installed `Inter` font via libass.
  */
-async function buildAnimatedAssSubtitles({ words, clipStartSec, clipEndSec, outPath, frameStyle }) {
+async function buildAnimatedAssSubtitles({ words, clipStartSec, clipEndSec, outPath, frameStyle, styleCfg = null }) {
   const winWords = (words || [])
     .filter((w) => w.end > clipStartSec + 0.05 && w.start < clipEndSec - 0.05)
     .map((w) => ({
@@ -1021,6 +1116,8 @@ async function buildAnimatedAssSubtitles({ words, clipStartSec, clipEndSec, outP
   // Main video: hook ends at y=1320, credit at y=1592 -> MarginV=400 places captions at y~1390..1515
   // VO_CARD (opening/closing): MarginV=375 places captions cleanly beneath hook/brand
   const marginV = frameStyle === "VO_CARD" ? 375 : 400;
+  const fontSize = Math.max(42, Math.min(68, Number(styleCfg?.captionFontSize) || 54));
+  const hiAss = hexToAssBgr(styleCfg?.captionHighlightColor, "&H0015CCFA&");
   const header = [
     "[Script Info]",
     "ScriptType: v4.00+",
@@ -1031,7 +1128,7 @@ async function buildAnimatedAssSubtitles({ words, clipStartSec, clipEndSec, outP
     "",
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    `Style: Cap,Inter,54,&H00FFFFFF,&H0015CCFA,&H00081020,&H99000000,-1,0,0,0,100,100,0.5,0,1,5,2,2,80,108,${marginV},1`,
+    `Style: Cap,Inter,${fontSize},&H00FFFFFF,${hiAss},&H00081020,&H99000000,-1,0,0,0,100,100,0.5,0,1,5,2,2,80,108,${marginV},1`,
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -1055,8 +1152,7 @@ async function buildAnimatedAssSubtitles({ words, clipStartSec, clipEndSec, outP
       const textParts = chunk.map((w, j) => {
         const up = w.word.toUpperCase();
         if (j === k) {
-          // Bright yellow (#FACC15 -> BGR &H0015CCFA&) with crisp pop bounce
-          return `{\\c&H0015CCFA&\\fscx110\\fscy110\\t(0,85,\\fscx100\\fscy100)}${up}{\\c&H00FFFFFF&\\fscx100\\fscy100}`;
+          return `{\\c${hiAss}\\fscx110\\fscy110\\t(0,85,\\fscx100\\fscy100)}${up}{\\c&H00FFFFFF&\\fscx100\\fscy100}`;
         }
         return up;
       });
@@ -1249,11 +1345,12 @@ function pickSpreadItems(items, maxCount) {
 }
 
 async function processJob(job) {
-  const opts = await loadJobOpts(job.id);
+  const [opts, styleCfg] = await Promise.all([loadJobOpts(job.id), loadContentDefaults()]);
   const frameStyle = "FULL_VERTICAL"; // Always strictly full-bleed Portrait 9:16
-  const voVoice = opts.voVoice || "kore";
-  const categoryLabel = opts.categoryLabel || "BERITA VIDEO";
-  const sourceCredit = opts.sourceCredit || opts.platformLabel || "Sumber Video";
+  const maxTotalSec = Math.max(30, Math.min(90, Number(styleCfg.maxTotalDurationSec) || MAX_TOTAL_VIDEO_SEC));
+  const voVoice = opts.voVoice || styleCfg.defaultVoVoice || "kore";
+  const categoryLabel = opts.categoryLabel || styleCfg.defaultCategoryLabel || "BERITA VIDEO";
+  const sourceCredit = opts.sourceCredit || styleCfg.defaultSourceCredit || opts.platformLabel || "Sumber Video";
   const engine = job.engine === "DIRECT" ? "DIRECT" : "INHOUSE";
   const wantBurnCaptions = opts.burnCaptions !== undefined ? Boolean(opts.burnCaptions) : Boolean(job.burnCaptions);
   let prebakedIntro = null;
@@ -1277,7 +1374,10 @@ async function processJob(job) {
     Array.isArray(opts.multiItems) && opts.multiItems.length > 0
       ? opts.multiItems
       : null;
-  const photoDurationSec = Math.max(2, Math.min(10, Number(opts.photoDurationSec) || 4));
+  const photoDurationSec = Math.max(
+    2,
+    Math.min(10, Number(opts.photoDurationSec) || Number(styleCfg.defaultPhotoDurationSec) || 4),
+  );
   let isMontageFramed = false;
   let baseTitle = (job.videoTitle || "").trim();
   if (!baseTitle && (localFileRel || multiItems)) {
@@ -1289,6 +1389,7 @@ async function processJob(job) {
     buildAutoIntroScript({ headline: baseTitle || `Berita Video — ${sourceCredit}` });
   const resolvedClosingScript =
     (typeof opts.closingScript === "string" && opts.closingScript.trim()) ||
+    (styleCfg.defaultClosingScript && styleCfg.defaultClosingScript.trim()) ||
     buildAutoClosingScript();
 
   try {
@@ -1343,7 +1444,7 @@ async function processJob(job) {
 
         const introSegDurPre = Math.max(2.2, introNorm.durationSec + 0.65);
         const closingSegDurPre = Math.max(2.5, closingNorm.durationSec + 1.0);
-        const availableMainBudget = Math.max(8, MAX_TOTAL_VIDEO_SEC - introSegDurPre - closingSegDurPre - 0.5);
+        const availableMainBudget = Math.max(8, maxTotalSec - introSegDurPre - closingSegDurPre - 0.5);
         let mainNorm = mainNormInitial;
         if (mainNormInitial.durationSec + 0.7 > availableMainBudget) {
           const neededSpeed = Math.min(1.25, (mainNormInitial.durationSec + 0.7) / availableMainBudget);
@@ -1591,6 +1692,7 @@ async function processJob(job) {
         category: categoryLabel,
         sourceCredit,
         frameStyle,
+        styleCfg,
       });
 
       // Prefer an uploaded PHOTO as thumbnail/backdrop on Intro & Closing cards!
@@ -1641,6 +1743,7 @@ async function processJob(job) {
         buildAutoIntroScript({ headline });
       const closingScript =
         (typeof opts.closingScript === "string" && opts.closingScript.trim()) ||
+        (styleCfg.defaultClosingScript && styleCfg.defaultClosingScript.trim()) ||
         buildAutoClosingScript();
       const introMp4 = path.join(workDir, `intro-${i}.mp4`);
       const closingMp4 = path.join(workDir, `closing-${i}.mp4`);
@@ -1659,6 +1762,7 @@ async function processJob(job) {
           thumbIsPhoto,
           burnCaptions: wantBurnCaptions,
           prebakedVo: i === 0 ? prebakedIntro : null,
+          styleCfg,
           workDir,
           outputPath: introMp4,
         }),
@@ -1674,12 +1778,13 @@ async function processJob(job) {
           thumbIsPhoto,
           burnCaptions: wantBurnCaptions,
           prebakedVo: i === 0 ? prebakedClosing : null,
+          styleCfg,
           workDir,
           outputPath: closingMp4,
         }),
       ]);
 
-      const allowedMainDur = Math.max(8, MAX_TOTAL_VIDEO_SEC - introRes.durationSec - closingRes.durationSec - 0.5);
+      const allowedMainDur = Math.max(8, maxTotalSec - introRes.durationSec - closingRes.durationSec - 0.5);
       let assPath = null;
       let mainVoWavPath = null;
       let mainScriptUsed = null;
@@ -1700,6 +1805,7 @@ async function processJob(job) {
             clipEndSec: startSec + effectiveMainDur,
             outPath: candidateAss,
             frameStyle,
+            styleCfg,
           });
           if (wrote) {
             assPath = candidateAss;
@@ -1761,6 +1867,7 @@ async function processJob(job) {
           clipEndSec: totalMainVisualDur,
           outPath: candidateAss,
           frameStyle,
+          styleCfg,
         });
         if (wrote) {
           assPath = candidateAss;
@@ -1797,12 +1904,15 @@ async function processJob(job) {
         "utf8",
       );
 
-      // Resolve optional backsong (BGM) safely inside public/uploads/tiktok-bgm/
+      // Resolve optional backsong (BGM) — falls back to defaultBgmUrl from Pengaturan Umum!
       let bgmDiskPath = null;
-      const rawBgmUrl = typeof opts.bgmUrl === "string" ? opts.bgmUrl.trim() : "";
-      if (rawBgmUrl && !rawBgmUrl.includes("..") && /^\/uploads\/tiktok-bgm\/[a-zA-Z0-9._-]+\.(mp3|mpeg|m4a|xm4a|mp4|aac|wav|xwav)$/i.test(rawBgmUrl)) {
+      const effectiveBgmUrl =
+        opts.bgmUrl !== undefined
+          ? (typeof opts.bgmUrl === "string" ? opts.bgmUrl.trim() : "")
+          : (typeof styleCfg.defaultBgmUrl === "string" ? styleCfg.defaultBgmUrl.trim() : "");
+      if (effectiveBgmUrl && !effectiveBgmUrl.includes("..") && /^\/uploads\/tiktok-bgm\/[a-zA-Z0-9._-]+\.(mp3|mpeg|m4a|xm4a|mp4|aac|wav|xwav)$/i.test(effectiveBgmUrl)) {
         const bgmRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-bgm");
-        const candidate = path.resolve(process.cwd(), "public", rawBgmUrl.replace(/^\/+/, ""));
+        const candidate = path.resolve(process.cwd(), "public", effectiveBgmUrl.replace(/^\/+/, ""));
         if (candidate.startsWith(bgmRoot + path.sep)) {
           const ok = await stat(candidate).then((s) => s.isFile() && s.size > 0).catch(() => false);
           if (ok) bgmDiskPath = candidate;
@@ -1818,7 +1928,8 @@ async function processJob(job) {
 
       if (bgmDiskPath) {
         const preDur = Math.max(2, await probeDurationSec(concatOutPath));
-        const bgmVol = Math.max(0.05, Math.min(0.8, Number(opts.bgmVolume) || 0.22));
+        const defaultVolFrac = Math.max(0.05, Math.min(0.6, (Number(styleCfg.defaultBgmVolume) || 22) / 100));
+        const bgmVol = Math.max(0.05, Math.min(0.8, Number(opts.bgmVolume) || defaultVolFrac));
         const fadeOutStart = Math.max(0.5, preDur - 1.0);
         await run(
           FFMPEG,
@@ -1907,9 +2018,9 @@ async function processJob(job) {
           .filter(Boolean)
           .join("\n\n");
       const rawTags =
-        typeof opts.customHashtags === "string" && opts.customHashtags.trim()
-          ? opts.customHashtags
-          : "kartawarta,beritaterkini,infobandung,fyp";
+        (typeof opts.customHashtags === "string" && opts.customHashtags.trim()) ||
+        (typeof styleCfg.defaultHashtags === "string" && styleCfg.defaultHashtags.trim()) ||
+        "kartawarta,beritaterkini,infobandung,fyp";
       const normalizedHashtags =
         Array.from(
           new Set(
@@ -1927,7 +2038,10 @@ async function processJob(job) {
           aspectRatio: "PORTRAIT_9_16",
           outputUrl: c.url,
           thumbnailUrl: c.thumbUrl,
-          bgmUrl: typeof opts.bgmUrl === "string" && opts.bgmUrl.trim() ? opts.bgmUrl.trim() : null,
+          bgmUrl:
+            (typeof opts.bgmUrl === "string" && opts.bgmUrl.trim()) ||
+            (typeof styleCfg.defaultBgmUrl === "string" && styleCfg.defaultBgmUrl.trim()) ||
+            null,
           duration: c.durationSec,
           status: "READY",
           accountId: resolvedAccountId,

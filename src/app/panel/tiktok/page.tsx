@@ -25,6 +25,7 @@ import {
   CheckCircle2,
   Copy,
   Check,
+  SlidersHorizontal,
 } from "lucide-react";
 
 interface SlotPreview {
@@ -103,6 +104,7 @@ export default function TiktokListPage() {
   const [search, setSearch] = useState("");
   const [ytOpen, setYtOpen] = useState(false);
   const [articleOpen, setArticleOpen] = useState(false);
+  const [defaultsOpen, setDefaultsOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletingIds, setDeletingIds] = useState<string[]>([]);
   const [publishingId, setPublishingId] = useState<string | null>(null);
@@ -287,6 +289,14 @@ export default function TiktokListPage() {
           <Link href="/panel/tiktok/akun" className="btn-secondary text-sm">
             Kelola Akun
           </Link>
+          <button
+            type="button"
+            onClick={() => setDefaultsOpen(true)}
+            className="btn-secondary flex items-center gap-1.5 text-sm"
+          >
+            <SlidersHorizontal size={15} />
+            Pengaturan Umum
+          </button>
           <button
             type="button"
             onClick={() => setArticleOpen(true)}
@@ -591,6 +601,7 @@ export default function TiktokListPage() {
 
       <YoutubeImportModal open={ytOpen} onClose={() => setYtOpen(false)} onDone={fetchContents} />
       <ArticleToTiktokModal open={articleOpen} onClose={() => setArticleOpen(false)} onDone={fetchContents} />
+      <TiktokDefaultsModal open={defaultsOpen} onClose={() => setDefaultsOpen(false)} />
     </div>
   );
 }
@@ -668,32 +679,41 @@ function YoutubeImportModal({
 
   useEffect(() => {
     if (!open) return;
-    // Load Kartawarta rubriks for Label Kategori dropdown
-    fetch("/api/categories")
-      .then((r) => r.json())
-      .then((j) => {
-        const list = Array.isArray(j?.data) ? j.data : [];
-        setRubrikList(list);
-        if (list.length > 0) {
-          setCategoryLabel((prev) => prev || String(list[0].name).toUpperCase());
-        }
-      })
-      .catch(() => {});
-    // Load permanently saved Backsong (BGM) tracks & auto-select last used
-    fetch("/api/tiktok/bgm")
-      .then((r) => r.json())
-      .then((j) => {
-        const tracks = Array.isArray(j?.data?.tracks) ? j.data.tracks : [];
-        setBgmTracks(tracks);
-        if (tracks.length > 0) {
-          const lastUrl =
-            typeof window !== "undefined" ? window.localStorage.getItem("kw_tiktok_last_bgm") : null;
-          const match = tracks.find((t: { url: string; name: string }) => t.url === lastUrl) || tracks[0];
-          setBgmUrl((prev) => prev || match.url);
-          setBgmName((prev) => prev || match.name);
-        }
-      })
-      .catch(() => {});
+    // Load Kartawarta rubriks + global content defaults + permanent BGM library
+    Promise.all([
+      fetch("/api/categories").then((r) => r.json()).catch(() => ({})),
+      fetch("/api/tiktok/defaults").then((r) => r.json()).catch(() => ({})),
+      fetch("/api/tiktok/bgm").then((r) => r.json()).catch(() => ({})),
+    ]).then(([catRes, defRes, bgmRes]) => {
+      const list = Array.isArray(catRes?.data) ? catRes.data : [];
+      setRubrikList(list);
+      const def = defRes?.success ? defRes.data : null;
+      const tracks = Array.isArray(bgmRes?.data?.tracks) ? bgmRes.data.tracks : [];
+      setBgmTracks(tracks);
+
+      if (def?.defaultCategoryLabel) {
+        setCategoryLabel((prev) => prev || String(def.defaultCategoryLabel).toUpperCase());
+      } else if (list.length > 0) {
+        setCategoryLabel((prev) => prev || String(list[0].name).toUpperCase());
+      }
+      if (def?.defaultVoVoice) setVoVoice(def.defaultVoVoice);
+      if (def?.defaultSourceCredit) setSourceCredit((prev) => prev || def.defaultSourceCredit);
+      if (def?.defaultHashtags) setHashtags((prev) => prev || def.defaultHashtags);
+      if (def?.defaultClosingScript) setClosingScript((prev) => prev || def.defaultClosingScript);
+      if (def?.defaultPhotoDurationSec) setPhotoDurationSec(Number(def.defaultPhotoDurationSec));
+      if (def?.defaultBgmVolume) setBgmVolume(Number(def.defaultBgmVolume));
+
+      if (tracks.length > 0) {
+        const lastUrl =
+          typeof window !== "undefined" ? window.localStorage.getItem("kw_tiktok_last_bgm") : null;
+        const match =
+          (def?.defaultBgmUrl && tracks.find((t: { url: string; name: string }) => t.url === def.defaultBgmUrl)) ||
+          tracks.find((t: { url: string; name: string }) => t.url === lastUrl) ||
+          tracks[0];
+        setBgmUrl((prev) => prev || match.url);
+        setBgmName((prev) => prev || match.name);
+      }
+    });
   }, [open]);
 
   useEffect(() => {
@@ -1689,24 +1709,31 @@ function ArticleToTiktokModal({
   useEffect(() => {
     if (!open) return;
     fetchArticles("");
-    fetch("/api/categories")
-      .then((r) => r.json())
-      .then((j) => setRubrikList(Array.isArray(j?.data) ? j.data : []))
-      .catch(() => {});
-    fetch("/api/tiktok/bgm")
-      .then((r) => r.json())
-      .then((j) => {
-        const tracks = Array.isArray(j?.data?.tracks) ? j.data.tracks : [];
-        setBgmTracks(tracks);
-        if (tracks.length > 0) {
-          const lastUrl =
-            typeof window !== "undefined" ? window.localStorage.getItem("kw_tiktok_last_bgm") : null;
-          const match = tracks.find((t: { url: string; name: string }) => t.url === lastUrl) || tracks[0];
-          setBgmUrl((prev) => prev || match.url);
-          setBgmName((prev) => prev || match.name);
-        }
-      })
-      .catch(() => {});
+    Promise.all([
+      fetch("/api/categories").then((r) => r.json()).catch(() => ({})),
+      fetch("/api/tiktok/defaults").then((r) => r.json()).catch(() => ({})),
+      fetch("/api/tiktok/bgm").then((r) => r.json()).catch(() => ({})),
+    ]).then(([catRes, defRes, bgmRes]) => {
+      setRubrikList(Array.isArray(catRes?.data) ? catRes.data : []);
+      const def = defRes?.success ? defRes.data : null;
+      const tracks = Array.isArray(bgmRes?.data?.tracks) ? bgmRes.data.tracks : [];
+      setBgmTracks(tracks);
+      if (def?.defaultVoVoice) setVoVoice(def.defaultVoVoice);
+      if (def?.defaultSourceCredit) setSourceCredit(def.defaultSourceCredit);
+      if (def?.defaultHashtags) setHashtags(def.defaultHashtags);
+      if (def?.defaultClosingScript) setClosingScript((prev) => prev || def.defaultClosingScript);
+      if (def?.defaultBgmVolume) setBgmVolume(Number(def.defaultBgmVolume));
+      if (tracks.length > 0) {
+        const lastUrl =
+          typeof window !== "undefined" ? window.localStorage.getItem("kw_tiktok_last_bgm") : null;
+        const match =
+          (def?.defaultBgmUrl && tracks.find((t: { url: string; name: string }) => t.url === def.defaultBgmUrl)) ||
+          tracks.find((t: { url: string; name: string }) => t.url === lastUrl) ||
+          tracks[0];
+        setBgmUrl((prev) => prev || match.url);
+        setBgmName((prev) => prev || match.name);
+      }
+    });
   }, [open, fetchArticles]);
 
   useEffect(() => {
@@ -2472,6 +2499,680 @@ function ArticleToTiktokModal({
                 </button>
               )}
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface TiktokDefaultsState {
+  layoutTheme: "EDITORIAL_NAVY" | "CRIMSON_BREAKING" | "DARK_MINIMAL";
+  showHeaderBrand: boolean;
+  showCategoryBadge: boolean;
+  showSourceCredit: boolean;
+  brandLabel: string;
+  watermarkText: string;
+  ctaClosingText: string;
+  captionHighlightColor: "#FACC15" | "#38BDF8" | "#4ADE80" | "#FB7185" | "#FFFFFF";
+  captionFontSize: number;
+  defaultBgmUrl: string | null;
+  defaultBgmVolume: number;
+  defaultVoVoice: "kore" | "aoede" | "iapetus" | "charon" | "fenrir" | "puck";
+  defaultCategoryLabel: string;
+  defaultSourceCredit: string;
+  defaultHashtags: string;
+  defaultClosingScript: string;
+  defaultPhotoDurationSec: number;
+  maxTotalDurationSec: number;
+}
+
+const THEME_PRESETS: Array<{
+  key: TiktokDefaultsState["layoutTheme"];
+  label: string;
+  desc: string;
+  scrim: string;
+  bar: string;
+  badge: string;
+}> = [
+  {
+    key: "EDITORIAL_NAVY",
+    label: "Editorial Navy",
+    desc: "Navy gelap + aksen merah & kuning",
+    scrim: "#001530",
+    bar: "#e11d48",
+    badge: "#b7102a",
+  },
+  {
+    key: "CRIMSON_BREAKING",
+    label: "Crimson Breaking",
+    desc: "Merah marun tegas (Breaking News)",
+    scrim: "#24060d",
+    bar: "#ef4444",
+    badge: "#dc2626",
+  },
+  {
+    key: "DARK_MINIMAL",
+    label: "Dark Minimal",
+    desc: "Hitam elegan + aksen kuning",
+    scrim: "#0b0f17",
+    bar: "#facc15",
+    badge: "#1f2937",
+  },
+];
+
+const HIGHLIGHT_SWATCHES: Array<{ hex: TiktokDefaultsState["captionHighlightColor"]; name: string }> = [
+  { hex: "#FACC15", name: "Kuning" },
+  { hex: "#38BDF8", name: "Biru Muda" },
+  { hex: "#4ADE80", name: "Hijau" },
+  { hex: "#FB7185", name: "Merah Muda" },
+  { hex: "#FFFFFF", name: "Putih" },
+];
+
+function TiktokDefaultsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [form, setForm] = useState<TiktokDefaultsState>({
+    layoutTheme: "EDITORIAL_NAVY",
+    showHeaderBrand: true,
+    showCategoryBadge: true,
+    showSourceCredit: true,
+    brandLabel: "KARTAWARTA",
+    watermarkText: "kartawarta.com",
+    ctaClosingText: "Ikuti @kartawarta • Tulis pendapatmu di komentar",
+    captionHighlightColor: "#FACC15",
+    captionFontSize: 54,
+    defaultBgmUrl: null,
+    defaultBgmVolume: 22,
+    defaultVoVoice: "kore",
+    defaultCategoryLabel: "",
+    defaultSourceCredit: "Kartawarta",
+    defaultHashtags: "kartawarta,beritaterkini,infobandung,fyp",
+    defaultClosingScript: "Menurut kamu gimana? Komen sekarang dan cek detailnya di kartawarta.com!",
+    defaultPhotoDurationSec: 4,
+    maxTotalDurationSec: 60,
+  });
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [savedNotice, setSavedNotice] = useState("");
+  const [previewTab, setPreviewTab] = useState<"opening" | "main" | "closing">("main");
+  const [bgmTracks, setBgmTracks] = useState<Array<{ url: string; name: string; size?: number }>>([]);
+  const [uploadingBgm, setUploadingBgm] = useState(false);
+  const [rubrikList, setRubrikList] = useState<Array<{ id: string; name: string; slug: string }>>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    setLoading(true);
+    setError("");
+    setSavedNotice("");
+    Promise.all([
+      fetch("/api/tiktok/defaults").then((r) => r.json()).catch(() => ({})),
+      fetch("/api/tiktok/bgm").then((r) => r.json()).catch(() => ({})),
+      fetch("/api/categories").then((r) => r.json()).catch(() => ({})),
+    ])
+      .then(([defRes, bgmRes, catRes]) => {
+        if (defRes?.success && defRes.data) {
+          setForm((prev) => ({ ...prev, ...defRes.data }));
+        }
+        setBgmTracks(Array.isArray(bgmRes?.data?.tracks) ? bgmRes.data.tracks : []);
+        setRubrikList(Array.isArray(catRes?.data) ? catRes.data : []);
+      })
+      .finally(() => setLoading(false));
+  }, [open]);
+
+  if (!open) return null;
+
+  const activeTheme = THEME_PRESETS.find((t) => t.key === form.layoutTheme) || THEME_PRESETS[0];
+
+  const handleUploadBgm = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingBgm(true);
+    setError("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("target", "bgm");
+      const res = await fetch("/api/tiktok/upload", { method: "POST", body: fd });
+      const j = await res.json();
+      if (!res.ok || !j.success) throw new Error(j.error || "Gagal upload backsong");
+      setBgmTracks((prev) => [
+        { url: j.data.url, name: file.name, size: j.data.size },
+        ...prev.filter((t) => t.url !== j.data.url),
+      ]);
+      setForm((prev) => ({ ...prev, defaultBgmUrl: j.data.url }));
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("kw_tiktok_last_bgm", j.data.url);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal upload backsong");
+    } finally {
+      setUploadingBgm(false);
+    }
+  };
+
+  const handleDeleteBgm = async (url: string) => {
+    if (!confirm("Hapus lagu backsong ini dari library server?")) return;
+    try {
+      const res = await fetch(`/api/tiktok/bgm?url=${encodeURIComponent(url)}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Gagal menghapus backsong");
+      setBgmTracks((prev) => prev.filter((t) => t.url !== url));
+      if (form.defaultBgmUrl === url) {
+        setForm((prev) => ({ ...prev, defaultBgmUrl: null }));
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal menghapus backsong");
+    }
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setError("");
+    setSavedNotice("");
+    try {
+      const res = await fetch("/api/tiktok/defaults", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const j = await res.json();
+      if (!res.ok || !j.success) throw new Error(j.error || "Gagal menyimpan pengaturan umum");
+      setForm((prev) => ({ ...prev, ...j.data }));
+      if (form.defaultBgmUrl && typeof window !== "undefined") {
+        window.localStorage.setItem("kw_tiktok_last_bgm", form.defaultBgmUrl);
+      }
+      setSavedNotice("Pengaturan umum disimpan! Semua video baru dari Clipper Video & Dari Artikel otomatis memakai pengaturan ini.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal menyimpan pengaturan umum");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const previewBadgeText = (form.defaultCategoryLabel || "HUKUM").toUpperCase().slice(0, 14);
+  const previewBrand = (form.brandLabel || "KARTAWARTA").toUpperCase().slice(0, 20);
+  const previewFontPx = form.captionFontSize >= 60 ? 12 : form.captionFontSize <= 48 ? 9.5 : 10.5;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl">
+        <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal size={18} className="text-primary" />
+            <div>
+              <h2 className="text-sm font-bold text-txt-primary">Pengaturan Umum Konten TikTok</h2>
+              <p className="text-[11px] text-txt-muted">
+                Default global untuk backsong, template frame/layout, subtitle, suara VO, watermark &amp; durasi video.
+              </p>
+            </div>
+          </div>
+          <button onClick={onClose} className="rounded-md p-1.5 text-txt-muted hover:bg-surface-container">
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          {loading ? (
+            <div className="flex items-center justify-center py-16 text-xs text-txt-muted gap-2">
+              <Loader2 size={16} className="animate-spin text-primary" />
+              Memuat pengaturan...
+            </div>
+          ) : (
+            <div className="grid gap-5 lg:grid-cols-12">
+              {/* Left: Controls (8 cols) */}
+              <div className="space-y-4 lg:col-span-8">
+                {/* 1. Template Frame & Layout */}
+                <section className="rounded-lg border border-border bg-surface-container-low p-3.5 space-y-3">
+                  <h3 className="text-xs font-bold text-txt-primary">1. Template Frame / Layout Portrait 9:16</h3>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {THEME_PRESETS.map((t) => (
+                      <button
+                        key={t.key}
+                        type="button"
+                        onClick={() => setForm((p) => ({ ...p, layoutTheme: t.key }))}
+                        className={`rounded-lg border p-2.5 text-left transition ${
+                          form.layoutTheme === t.key
+                            ? "border-primary bg-white ring-2 ring-primary/20"
+                            : "border-border bg-white/70 hover:bg-white"
+                        }`}
+                      >
+                        <div className="mb-1.5 flex items-center gap-1.5">
+                          <span className="h-3.5 w-3.5 rounded-full border border-white/40" style={{ background: t.scrim }} />
+                          <span className="h-3.5 w-3.5 rounded-full" style={{ background: t.badge }} />
+                          <span className="h-3.5 w-3.5 rounded-full" style={{ background: t.bar }} />
+                        </div>
+                        <p className="text-[11px] font-bold text-txt-primary">{t.label}</p>
+                        <p className="text-[10px] text-txt-muted">{t.desc}</p>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-4 pt-1 text-xs">
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={form.showHeaderBrand}
+                        onChange={(e) => setForm((p) => ({ ...p, showHeaderBrand: e.target.checked }))}
+                        className="h-3.5 w-3.5 rounded border-border"
+                      />
+                      Tampilkan Brand Kiri Atas
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={form.showCategoryBadge}
+                        onChange={(e) => setForm((p) => ({ ...p, showCategoryBadge: e.target.checked }))}
+                        className="h-3.5 w-3.5 rounded border-border"
+                      />
+                      Tampilkan Pil Rubrik Kanan Atas
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={form.showSourceCredit}
+                        onChange={(e) => setForm((p) => ({ ...p, showSourceCredit: e.target.checked }))}
+                        className="h-3.5 w-3.5 rounded border-border"
+                      />
+                      Tampilkan Kredit Sumber
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-txt-secondary">Teks Brand (Header &amp; Closing)</label>
+                      <input
+                        type="text"
+                        value={form.brandLabel}
+                        onChange={(e) => setForm((p) => ({ ...p, brandLabel: e.target.value }))}
+                        maxLength={32}
+                        className="input w-full bg-white text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-txt-secondary">Watermark Bawah Kanan</label>
+                      <input
+                        type="text"
+                        value={form.watermarkText}
+                        onChange={(e) => setForm((p) => ({ ...p, watermarkText: e.target.value }))}
+                        maxLength={48}
+                        placeholder="kartawarta.com"
+                        className="input w-full bg-white text-xs"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-[11px] font-medium text-txt-secondary">Teks Ajakan (CTA) di Layar Closing</label>
+                      <input
+                        type="text"
+                        value={form.ctaClosingText}
+                        onChange={(e) => setForm((p) => ({ ...p, ctaClosingText: e.target.value }))}
+                        maxLength={90}
+                        className="input w-full bg-white text-xs"
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                {/* 2. Subtitle / Teks Berjalan */}
+                <section className="rounded-lg border border-border bg-surface-container-low p-3.5 space-y-2.5">
+                  <h3 className="text-xs font-bold text-txt-primary">2. Gaya Teks Berjalan (Subtitle VO)</h3>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="mb-1.5 block text-[11px] font-medium text-txt-secondary">Warna Sorotan Kata Aktif</span>
+                      <div className="flex items-center gap-2">
+                        {HIGHLIGHT_SWATCHES.map((sw) => (
+                          <button
+                            key={sw.hex}
+                            type="button"
+                            onClick={() => setForm((p) => ({ ...p, captionHighlightColor: sw.hex }))}
+                            title={sw.name}
+                            className={`h-7 w-7 rounded-full border-2 transition ${
+                              form.captionHighlightColor === sw.hex
+                                ? "scale-110 border-primary ring-2 ring-primary/30"
+                                : "border-stone-300"
+                            }`}
+                            style={{ background: sw.hex }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="mb-1.5 block text-[11px] font-medium text-txt-secondary">Ukuran Font</span>
+                      <div className="flex gap-1.5">
+                        {[
+                          { v: 46, label: "Kecil" },
+                          { v: 54, label: "Sedang" },
+                          { v: 62, label: "Besar" },
+                        ].map((opt) => (
+                          <button
+                            key={opt.v}
+                            type="button"
+                            onClick={() => setForm((p) => ({ ...p, captionFontSize: opt.v }))}
+                            className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+                              form.captionFontSize === opt.v
+                                ? "border-primary bg-primary text-white"
+                                : "border-border bg-white text-txt-secondary"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* 3. Backsong & Suara VO Default */}
+                <section className="rounded-lg border border-border bg-surface-container-low p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="flex items-center gap-1.5 text-xs font-bold text-txt-primary">
+                      <Music2 size={13} className="text-primary" />
+                      3. Backsong &amp; Suara Voice-Over Default
+                    </h3>
+                    <label className="cursor-pointer rounded border border-border bg-white px-2 py-1 text-[11px] font-medium hover:bg-stone-50">
+                      {uploadingBgm ? "Mengunggah..." : "+ Upload Lagu Baru"}
+                      <input
+                        type="file"
+                        accept="audio/mpeg,audio/mp3,audio/mp4,audio/m4a,audio/wav,audio/aac"
+                        className="hidden"
+                        disabled={uploadingBgm}
+                        onChange={(e) => {
+                          handleUploadBgm(e.target.files?.[0]);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={form.defaultBgmUrl || ""}
+                      onChange={(e) => setForm((p) => ({ ...p, defaultBgmUrl: e.target.value || null }))}
+                      className="input flex-1 bg-white text-xs"
+                    >
+                      <option value="">Tanpa Backsong Default</option>
+                      {bgmTracks.map((t) => (
+                        <option key={t.url} value={t.url}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    {form.defaultBgmUrl && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteBgm(form.defaultBgmUrl!)}
+                        className="rounded-md border border-red-200 bg-red-50 p-1.5 text-red-600 hover:bg-red-100"
+                        title="Hapus lagu ini dari library"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
+                  {form.defaultBgmUrl && (
+                    <div className="space-y-1.5">
+                      <audio controls src={form.defaultBgmUrl} className="h-8 w-full" />
+                      <div className="flex items-center gap-2 text-[11px] text-txt-secondary">
+                        <span>Volume Default:</span>
+                        <input
+                          type="range"
+                          min={5}
+                          max={60}
+                          value={form.defaultBgmVolume}
+                          onChange={(e) => setForm((p) => ({ ...p, defaultBgmVolume: Number(e.target.value) }))}
+                          className="flex-1"
+                        />
+                        <span className="w-9 text-right font-semibold">{form.defaultBgmVolume}%</span>
+                      </div>
+                    </div>
+                  )}
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-txt-secondary">Suara Voice-Over Default</label>
+                    <select
+                      value={form.defaultVoVoice}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, defaultVoVoice: e.target.value as TiktokDefaultsState["defaultVoVoice"] }))
+                      }
+                      className="input w-full bg-white text-xs"
+                    >
+                      <option value="kore">Kore (Wanita • Jernih)</option>
+                      <option value="aoede">Aoede (Wanita • Hangat)</option>
+                      <option value="iapetus">Iapetus (Pria • Netral)</option>
+                      <option value="charon">Charon (Pria • Tegas)</option>
+                      <option value="fenrir">Fenrir (Pria • Dinamis)</option>
+                      <option value="puck">Puck (Energik)</option>
+                    </select>
+                  </div>
+                </section>
+
+                {/* 4. Metadata & Durasi Default */}
+                <section className="rounded-lg border border-border bg-surface-container-low p-3.5 space-y-2.5">
+                  <h3 className="text-xs font-bold text-txt-primary">4. Metadata, Closing VO &amp; Durasi Default</h3>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-txt-secondary">Rubrik Default</label>
+                      <select
+                        value={form.defaultCategoryLabel}
+                        onChange={(e) => setForm((p) => ({ ...p, defaultCategoryLabel: e.target.value }))}
+                        className="input w-full bg-white text-xs"
+                      >
+                        <option value="">Otomatis (Rubrik pertama / AI)</option>
+                        {rubrikList.map((r) => (
+                          <option key={r.id} value={r.name.toUpperCase()}>
+                            {r.name.toUpperCase()}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-txt-secondary">Kredit Sumber Default</label>
+                      <input
+                        type="text"
+                        value={form.defaultSourceCredit}
+                        onChange={(e) => setForm((p) => ({ ...p, defaultSourceCredit: e.target.value }))}
+                        maxLength={64}
+                        className="input w-full bg-white text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-txt-secondary">Durasi Default per Foto (detik)</label>
+                      <input
+                        type="number"
+                        min={2}
+                        max={10}
+                        step={0.5}
+                        value={form.defaultPhotoDurationSec}
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, defaultPhotoDurationSec: Math.max(2, Math.min(10, Number(e.target.value) || 4)) }))
+                        }
+                        className="input w-full bg-white text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-txt-secondary">Batas Maksimal Durasi Total</label>
+                      <select
+                        value={form.maxTotalDurationSec}
+                        onChange={(e) => setForm((p) => ({ ...p, maxTotalDurationSec: Number(e.target.value) }))}
+                        className="input w-full bg-white text-xs"
+                      >
+                        <option value={30}>30 detik (super singkat)</option>
+                        <option value={45}>45 detik</option>
+                        <option value={60}>60 detik (rekomendasi TikTok/Reels)</option>
+                        <option value={90}>90 detik</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-[11px] font-medium text-txt-secondary">Hashtag Default (pisahkan dengan koma)</label>
+                      <input
+                        type="text"
+                        value={form.defaultHashtags}
+                        onChange={(e) => setForm((p) => ({ ...p, defaultHashtags: e.target.value }))}
+                        className="input w-full bg-white text-xs"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-[11px] font-medium text-txt-secondary">Naskah VO Closing Default</label>
+                      <textarea
+                        rows={2}
+                        value={form.defaultClosingScript}
+                        onChange={(e) => setForm((p) => ({ ...p, defaultClosingScript: e.target.value }))}
+                        maxLength={180}
+                        className="input w-full bg-white text-xs"
+                      />
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+              {/* Right: Live 9:16 Mini Preview (4 cols) */}
+              <div className="lg:col-span-4">
+                <div className="sticky top-0 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-txt-primary">Preview Layout 9:16</span>
+                    <div className="flex rounded-md border border-border bg-white p-0.5 text-[10px] font-semibold">
+                      {(["opening", "main", "closing"] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setPreviewTab(t)}
+                          className={`rounded px-1.5 py-0.5 capitalize ${
+                            previewTab === t ? "bg-primary text-white" : "text-txt-muted"
+                          }`}
+                        >
+                          {t === "main" ? "Tengah" : t === "opening" ? "Awal" : "Akhir"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div
+                    className="relative mx-auto aspect-[9/16] w-full max-w-[230px] overflow-hidden rounded-xl border border-stone-300 shadow-md"
+                    style={{
+                      background: `linear-gradient(180deg, #4b5563 0%, ${activeTheme.scrim} 100%)`,
+                    }}
+                  >
+                    {/* Top scrim */}
+                    <div
+                      className="absolute inset-x-0 top-0 h-16"
+                      style={{
+                        background: `linear-gradient(180deg, ${activeTheme.scrim}cc 0%, transparent 100%)`,
+                      }}
+                    />
+                    {/* Bottom scrim */}
+                    <div
+                      className="absolute inset-x-0 bottom-0 h-[58%]"
+                      style={{
+                        background: `linear-gradient(180deg, transparent 0%, ${activeTheme.scrim}aa 40%, ${activeTheme.scrim}f5 100%)`,
+                      }}
+                    />
+                    {/* Header row */}
+                    <div className="absolute inset-x-3 top-4 flex items-center justify-between">
+                      {form.showHeaderBrand ? (
+                        <div className="flex items-center gap-1">
+                          <span className="h-3.5 w-[3px] rounded-full" style={{ background: activeTheme.bar }} />
+                          <span className="text-[10px] font-extrabold tracking-wider text-white">
+                            {previewBrand}
+                          </span>
+                        </div>
+                      ) : <span />}
+                      {form.showCategoryBadge && (
+                        <span
+                          className="rounded px-1.5 py-0.5 text-[7px] font-extrabold tracking-wider text-white"
+                          style={{ background: activeTheme.badge }}
+                        >
+                          {previewBadgeText}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Body by tab */}
+                    {previewTab === "opening" && (
+                      <div className="absolute inset-x-3 bottom-12 text-center space-y-1.5">
+                        <p className="text-[13px] font-extrabold leading-tight text-white">
+                          Ternyata Ini Fakta Baru di Balik Kasus Besar!
+                        </p>
+                        <div
+                          className="mx-auto h-0.5 w-10 rounded"
+                          style={{ background: form.captionHighlightColor }}
+                        />
+                        {form.showSourceCredit && (
+                          <p className="text-[8px] text-slate-200">
+                            Sumber: {form.defaultSourceCredit || "Kartawarta"}
+                          </p>
+                        )}
+                        <p className="pt-2 font-extrabold tracking-tight text-white" style={{ fontSize: `${previewFontPx}px` }}>
+                          LIHAT <span style={{ color: form.captionHighlightColor }}>FAKTA</span> INI
+                        </p>
+                      </div>
+                    )}
+                    {previewTab === "main" && (
+                      <div className="absolute inset-x-3 bottom-10 space-y-2">
+                        <div>
+                          <div
+                            className="mb-1 h-0.5 w-5 rounded"
+                            style={{ background: form.captionHighlightColor }}
+                          />
+                          <p className="text-[10.5px] font-extrabold leading-snug text-white">
+                            Headline Berita Singkat di Atas Teks Berjalan
+                          </p>
+                        </div>
+                        <p className="text-center font-extrabold tracking-tight text-white" style={{ fontSize: `${previewFontPx}px` }}>
+                          TEKS <span style={{ color: form.captionHighlightColor }}>BERJALAN</span> VO
+                        </p>
+                        <div className="flex items-center justify-between text-[7.5px]">
+                          <span className="text-slate-200">
+                            {form.showSourceCredit ? `Sumber: ${form.defaultSourceCredit || "Kartawarta"}` : ""}
+                          </span>
+                          <span className="font-bold" style={{ color: form.captionHighlightColor }}>
+                            {form.watermarkText}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                    {previewTab === "closing" && (
+                      <div className="absolute inset-x-3 inset-y-0 flex flex-col items-center justify-center text-center gap-1.5">
+                        <p className="text-[18px] font-extrabold tracking-wider text-white">
+                          {previewBrand}
+                        </p>
+                        <div className="h-0.5 w-14" style={{ background: activeTheme.bar }} />
+                        {form.watermarkText && (
+                          <p className="text-[10px] font-bold" style={{ color: form.captionHighlightColor }}>
+                            {form.watermarkText}
+                          </p>
+                        )}
+                        <p className="px-2 text-[7.5px] text-slate-200 leading-snug">
+                          {form.ctaClosingText}
+                        </p>
+                        <p className="pt-5 font-extrabold tracking-tight text-white" style={{ fontSize: `${previewFontPx}px` }}>
+                          DI <span style={{ color: form.captionHighlightColor }}>KARTAWARTA.COM</span>
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-center text-[10px] text-txt-muted">
+                    Pratinjau cepat — berlaku untuk semua video baru dari <strong>Clipper Video</strong> &amp; <strong>Dari Artikel</strong>.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-2 border-t border-border bg-surface-container-low px-5 py-3">
+          {error && (
+            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700">
+              {error}
+            </div>
+          )}
+          {savedNotice && (
+            <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">
+              {savedNotice}
+            </div>
+          )}
+          <div className="flex justify-end gap-2">
+            <button onClick={onClose} className="btn-ghost text-sm" disabled={saving}>
+              Tutup
+            </button>
+            <button
+              onClick={handleSave}
+              disabled={saving || loading}
+              className="btn-primary flex items-center gap-1.5 text-sm disabled:opacity-50"
+            >
+              {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+              Simpan Pengaturan Umum
+            </button>
           </div>
         </div>
       </div>
