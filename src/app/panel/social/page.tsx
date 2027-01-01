@@ -5,9 +5,9 @@
  * Tabs: Posts | Templates | Settings
  */
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useSession } from "next-auth/react";
-import { redirect } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Share2,
   Instagram,
@@ -33,7 +33,9 @@ import {
 } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
-import { SocialSubNav } from "@/components/panel/SocialSubNav";
+import { TiktokListView } from "@/components/panel/social/TiktokListView";
+import { SosialStatusView } from "@/components/panel/social/SosialStatusView";
+import { TiktokAccountsView } from "@/components/panel/social/TiktokAccountsView";
 import { PLATFORM_DIMENSIONS, type TextLayer } from "@/lib/social/types";
 
 type Platform = "INSTAGRAM" | "FACEBOOK" | "TWITTER" | "THREADS";
@@ -3712,14 +3714,42 @@ function SettingsTab() {
 }
 
 // -------------------- Page --------------------
-export default function SocialPage() {
-  const { data: session, status: sessionStatus } = useSession();
-  const userRole = session?.user?.role || "";
-  const [tab, setTab] = useState<"posts" | "templates" | "settings">("posts");
+type UnifiedSocialTab = "video" | "status" | "posts" | "templates" | "accounts" | "settings";
 
-  if (sessionStatus !== "loading" && session && userRole !== "SUPER_ADMIN") {
-    redirect("/panel/dashboard");
-  }
+function SocialHubContent() {
+  const { data: session, status: sessionStatus } = useSession();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const userRole = session?.user?.role || "";
+  const isAdmin = userRole === "SUPER_ADMIN";
+  const isEditor = isAdmin || userRole === "EDITOR";
+
+  const availableTabs: Array<{ key: UnifiedSocialTab; label: string }> = [
+    ...(isEditor ? [{ key: "video" as const, label: "Video & Reels" }] : []),
+    { key: "status" as const, label: "Status Sosmed" },
+    ...(isAdmin ? [{ key: "posts" as const, label: "Postingan" }] : []),
+    ...(isAdmin ? [{ key: "templates" as const, label: "Template" }] : []),
+    ...(isEditor ? [{ key: "accounts" as const, label: "Akun & API" }] : []),
+    ...(isAdmin ? [{ key: "settings" as const, label: "Pengaturan" }] : []),
+  ];
+
+  const defaultTab: UnifiedSocialTab = isEditor ? "video" : "status";
+  const paramTab = searchParams.get("tab") as UnifiedSocialTab | null;
+  const resolvedTab: UnifiedSocialTab =
+    paramTab && availableTabs.some((t) => t.key === paramTab) ? paramTab : defaultTab;
+
+  const [tab, setTab] = useState<UnifiedSocialTab>(resolvedTab);
+
+  useEffect(() => {
+    setTab(resolvedTab);
+  }, [resolvedTab]);
+
+  const switchTab = (next: UnifiedSocialTab) => {
+    setTab(next);
+    const qs = new URLSearchParams(searchParams.toString());
+    qs.set("tab", next);
+    router.replace(`/panel/social?${qs.toString()}`, { scroll: false });
+  };
 
   if (sessionStatus === "loading") {
     return (
@@ -3731,7 +3761,6 @@ export default function SocialPage() {
 
   return (
     <div>
-      <SocialSubNav />
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2.5">
@@ -3743,24 +3772,19 @@ export default function SocialPage() {
             </h1>
           </div>
           <p className="mt-1.5 text-sm text-txt-secondary">
-            Kelola postingan otomatis, template desain, dan koneksi Instagram, Facebook &amp; Threads.
+            Satu pusat untuk Video TikTok, IG Reels, YouTube Shorts, postingan otomatis, status, template, dan koneksi akun.
           </p>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="mb-6 flex gap-1 border-b border-stone-200/80">
-        {(
-          [
-            { key: "posts", label: "Postingan" },
-            { key: "templates", label: "Template" },
-            { key: "settings", label: "Pengaturan" },
-          ] as const
-        ).map((t) => (
+      {/* Unified Tabs */}
+      <div className="mb-6 flex flex-wrap gap-1 border-b border-stone-200/80">
+        {availableTabs.map((t) => (
           <button
             key={t.key}
-            onClick={() => setTab(t.key)}
-            className={`-mb-px px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
+            type="button"
+            onClick={() => switchTab(t.key)}
+            className={`-mb-px px-3.5 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
               tab === t.key
                 ? "border-primary text-primary"
                 : "border-transparent text-txt-secondary hover:text-txt-primary"
@@ -3771,9 +3795,26 @@ export default function SocialPage() {
         ))}
       </div>
 
-      {tab === "posts" && <PostsTab />}
-      {tab === "templates" && <TemplatesTab />}
-      {tab === "settings" && <SettingsTab />}
+      {tab === "video" && isEditor && <TiktokListView embedded />}
+      {tab === "status" && <SosialStatusView embedded />}
+      {tab === "posts" && isAdmin && <PostsTab />}
+      {tab === "templates" && isAdmin && <TemplatesTab />}
+      {tab === "accounts" && isEditor && <TiktokAccountsView embedded />}
+      {tab === "settings" && isAdmin && <SettingsTab />}
     </div>
+  );
+}
+
+export default function SocialPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[40vh] items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        </div>
+      }
+    >
+      <SocialHubContent />
+    </Suspense>
   );
 }

@@ -87,9 +87,7 @@ const menuGroups: MenuGroup[] = [
   {
     label: "Distribusi & Sosmed",
     items: [
-      { name: "Sosial Media", href: "/panel/social", icon: Share2, adminOnly: true },
-      { name: "Status Sosmed", href: "/panel/sosial-status", icon: Share2 },
-      { name: "TikTok", href: "/panel/tiktok", icon: Video, editorOnly: true },
+      { name: "Sosial Media", href: "/panel/social", icon: Share2 },
       { name: "Komentar", href: "/panel/komentar", icon: MessageCircle, editorOnly: true },
       { name: "Newsletter", href: "/panel/newsletter-subscribers", icon: Mail, managementOnly: true },
       { name: "Email", href: "/panel/email", icon: Mail, adminOnly: true },
