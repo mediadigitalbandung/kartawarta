@@ -922,6 +922,7 @@ async function renderVoSlideSegment({
   backdropJpgPath,
   thumbSourcePath = null,
   thumbIsPhoto = false,
+  burnCaptions = true,
   workDir,
   outputPath,
 }) {
@@ -943,18 +944,21 @@ async function renderVoSlideSegment({
     thumbIsPhoto,
   });
 
-  // Sync moving yellow/white captions to the VO (Whisper word timestamps, fallback proportional)
-  let voWords = await transcribeWindowWords(wavPath, 0, segDur, workDir, `vow-${variant}`);
-  if (!voWords.length) {
-    voWords = segmentsToApproxWords([{ start: 0.12, end: Math.max(0.8, vo.durationSec), text: script }]);
+  // Only transcribe & burn moving captions when Voice-to-Text option is enabled
+  let hasAss = false;
+  if (burnCaptions) {
+    let voWords = await transcribeWindowWords(wavPath, 0, segDur, workDir, `vow-${variant}`);
+    if (!voWords.length) {
+      voWords = segmentsToApproxWords([{ start: 0.12, end: Math.max(0.8, vo.durationSec), text: script }]);
+    }
+    hasAss = await buildAnimatedAssSubtitles({
+      words: voWords,
+      clipStartSec: 0,
+      clipEndSec: segDur,
+      outPath: assPath,
+      frameStyle: "VO_CARD",
+    });
   }
-  const hasAss = await buildAnimatedAssSubtitles({
-    words: voWords,
-    clipStartSec: 0,
-    clipEndSec: segDur,
-    outPath: assPath,
-    frameStyle: "VO_CARD",
-  });
 
   const assChain = hasAss ? `,ass='${escapeAssFilterPath(assPath)}'` : "";
   // Gentle Ken Burns slow push-in so intro/closing cards feel dynamic & broadcast-ready
@@ -1602,6 +1606,7 @@ async function processJob(job) {
           backdropJpgPath: introThumbPath,
           thumbSourcePath: introThumbPath,
           thumbIsPhoto,
+          burnCaptions: wantBurnCaptions,
           workDir,
           outputPath: introMp4,
         }),
@@ -1615,6 +1620,7 @@ async function processJob(job) {
           backdropJpgPath: closingThumbPath,
           thumbSourcePath: closingThumbPath,
           thumbIsPhoto,
+          burnCaptions: wantBurnCaptions,
           workDir,
           outputPath: closingMp4,
         }),
@@ -1646,11 +1652,51 @@ async function processJob(job) {
         [introMp4, finalMainPath, closingMp4].map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join("\n"),
         "utf8",
       );
+
+      // Resolve optional backsong (BGM) safely inside public/uploads/tiktok-bgm/
+      let bgmDiskPath = null;
+      const rawBgmUrl = typeof opts.bgmUrl === "string" ? opts.bgmUrl.trim() : "";
+      if (rawBgmUrl && !rawBgmUrl.includes("..") && /^\/uploads\/tiktok-bgm\/[a-zA-Z0-9._-]+\.(mp3|mpeg|m4a|xm4a|mp4|aac|wav|xwav)$/i.test(rawBgmUrl)) {
+        const bgmRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-bgm");
+        const candidate = path.resolve(process.cwd(), "public", rawBgmUrl.replace(/^\/+/, ""));
+        if (candidate.startsWith(bgmRoot + path.sep)) {
+          const ok = await stat(candidate).then((s) => s.isFile() && s.size > 0).catch(() => false);
+          if (ok) bgmDiskPath = candidate;
+        }
+      }
+
+      const concatOutPath = bgmDiskPath ? path.join(workDir, `concat-nobgm-${i}.mp4`) : outPath;
       await run(
         FFMPEG,
-        ["-y", "-f", "concat", "-safe", "0", "-i", finalConcatList, "-c", "copy", "-movflags", "+faststart", outPath],
+        ["-y", "-f", "concat", "-safe", "0", "-i", finalConcatList, "-c", "copy", "-movflags", "+faststart", concatOutPath],
         { timeoutMs: 5 * 60_000 },
       );
+
+      if (bgmDiskPath) {
+        const preDur = Math.max(2, await probeDurationSec(concatOutPath));
+        const bgmVol = Math.max(0.05, Math.min(0.8, Number(opts.bgmVolume) || 0.22));
+        const fadeOutStart = Math.max(0.5, preDur - 1.5);
+        await run(
+          FFMPEG,
+          [
+            "-y",
+            "-i", concatOutPath,
+            "-stream_loop", "-1", "-i", bgmDiskPath,
+            "-filter_complex",
+            `[0:a]aresample=async=1:first_pts=0[main];` +
+              `[1:a]aresample=44100,aformat=channel_layouts=stereo,volume=${bgmVol.toFixed(3)},afade=t=in:st=0:d=0.8,afade=t=out:st=${fadeOutStart.toFixed(2)}:d=1.5[bgm];` +
+              `[main][bgm]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[aout]`,
+            "-map", "0:v:0",
+            "-map", "[aout]",
+            "-c:v", "copy",
+            "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+            "-movflags", "+faststart",
+            outPath,
+          ],
+          { timeoutMs: 3 * 60_000 },
+        );
+        log(`job ${job.id}: mixed backsong (vol=${Math.round(bgmVol * 100)}%) onto clip ${i + 1}`);
+      }
 
       const finalDurSec = await probeDurationSec(outPath);
       const st = await stat(outPath).catch(() => null);
@@ -1724,6 +1770,7 @@ async function processJob(job) {
           aspectRatio: "PORTRAIT_9_16",
           outputUrl: c.url,
           thumbnailUrl: c.thumbUrl,
+          bgmUrl: typeof opts.bgmUrl === "string" && opts.bgmUrl.trim() ? opts.bgmUrl.trim() : null,
           duration: c.durationSec,
           status: "READY",
           accountId: job.accountId || null,
@@ -1735,6 +1782,9 @@ async function processJob(job) {
             sourceCredit,
             transcriptSource,
             hasIntroOutroVo: true,
+            hasBurnedCaptions: wantBurnCaptions,
+            hasBgm: Boolean(opts.bgmUrl),
+            bgmVolume: opts.bgmUrl ? Number(opts.bgmVolume) || 0.22 : undefined,
             introScript: c.introScript,
             closingScript: c.closingScript,
             voVoice: c.voVoice,

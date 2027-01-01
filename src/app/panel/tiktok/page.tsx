@@ -374,6 +374,10 @@ function YoutubeImportModal({
   const [introScript, setIntroScript] = useState("");
   const [closingScript, setClosingScript] = useState("");
   const [voVoice, setVoVoice] = useState<"kore" | "iapetus" | "aoede" | "charon" | "fenrir" | "puck">("kore");
+  const [bgmUrl, setBgmUrl] = useState<string | null>(null);
+  const [bgmName, setBgmName] = useState("");
+  const [bgmVolume, setBgmVolume] = useState(22);
+  const [uploadingBgm, setUploadingBgm] = useState(false);
   const [caption, setCaption] = useState("");
   const [hashtags, setHashtags] = useState("");
   const [aiBrief, setAiBrief] = useState("");
@@ -551,6 +555,30 @@ function YoutubeImportModal({
     setUploadedFiles((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  const handleBgmUpload = async (file: File | null) => {
+    if (!file) return;
+    setError("");
+    if (file.size > 25 * 1024 * 1024) {
+      setError("Ukuran backsong maksimal 25MB.");
+      return;
+    }
+    setUploadingBgm(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("target", "bgm");
+      const res = await fetch("/api/tiktok/upload", { method: "POST", body: fd });
+      const j = await res.json().catch(() => null);
+      if (!res.ok || !j?.success) throw new Error(j?.error || "Gagal upload backsong");
+      setBgmUrl(j.data.url);
+      setBgmName(file.name);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal upload backsong");
+    } finally {
+      setUploadingBgm(false);
+    }
+  };
+
   const handleGenerateAiDraft = async () => {
     setError("");
     setAiError("");
@@ -662,6 +690,8 @@ function YoutubeImportModal({
         introScript: introScript.trim() || null,
         closingScript: closingScript.trim() || null,
         voVoice,
+        bgmUrl: bgmUrl || null,
+        bgmVolume: bgmUrl ? Math.max(0.05, Math.min(0.8, bgmVolume / 100)) : null,
         caption: caption.trim() || null,
         hashtags: hashtags.trim() || null,
         rightsBasis: rightsBasis.trim() || null,
@@ -714,6 +744,9 @@ function YoutubeImportModal({
     setIntroScript("");
     setClosingScript("");
     setVoVoice("kore");
+    setBgmUrl(null);
+    setBgmName("");
+    setBgmVolume(22);
     setCaption("");
     setHashtags("");
     setAiBrief("");
@@ -1006,17 +1039,74 @@ function YoutubeImportModal({
                     <span className="block text-[10px] font-normal text-txt-muted">Ideal untuk Shorts / Reels</span>
                   </button>
                 </div>
-                <label className="mt-2.5 flex items-center gap-2 rounded-md border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs text-txt-primary cursor-pointer">
+                <label className="mt-2.5 flex items-start gap-2 rounded-md border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs text-txt-primary cursor-pointer">
                   <input
                     type="checkbox"
                     checked={burnCaptions}
                     onChange={(e) => setBurnCaptions(e.target.checked)}
-                    className="rounded border-stone-300"
+                    className="mt-0.5 rounded border-stone-300"
                   />
                   <span>
-                    <strong>Caption bergerak otomatis</strong> (subtitle kuning/putih per kata via AI Whisper)
+                    <strong>Render Voice-to-Text (caption bergerak Whisper)</strong>
+                    <span className="block text-[10px] text-txt-muted">
+                      Opsional — matikan bila ingin video bersih (video + foto + overlay text + backsong + Voice Over saja, render lebih cepat).
+                    </span>
                   </span>
                 </label>
+                <div className="mt-2.5 rounded-md border border-stone-200 bg-stone-50/70 p-2.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-txt-primary">
+                      <Music2 size={13} className="text-primary" /> Backsong / Musik Latar (Opsional)
+                    </span>
+                    <label className="cursor-pointer rounded border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-txt-primary hover:bg-stone-100">
+                      <input
+                        type="file"
+                        accept="audio/mpeg,audio/mp3,audio/mp4,audio/aac,audio/wav,audio/x-m4a,.mp3,.m4a,.aac,.wav"
+                        className="hidden"
+                        disabled={uploadingBgm}
+                        onChange={(e) => {
+                          handleBgmUpload(e.target.files?.[0] || null);
+                          e.target.value = "";
+                        }}
+                      />
+                      {uploadingBgm ? "Mengunggah…" : bgmUrl ? "Ganti Lagu" : "Upload MP3/WAV"}
+                    </label>
+                  </div>
+                  {bgmUrl ? (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="truncate font-medium text-txt-secondary">{bgmName || bgmUrl}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBgmUrl(null);
+                            setBgmName("");
+                          }}
+                          className="shrink-0 text-red-600 hover:underline"
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                      <audio controls src={bgmUrl} className="h-8 w-full" />
+                      <div className="flex items-center gap-2 text-[11px] text-txt-secondary">
+                        <span className="shrink-0">Volume Backsong:</span>
+                        <input
+                          type="range"
+                          min={5}
+                          max={60}
+                          value={bgmVolume}
+                          onChange={(e) => setBgmVolume(Number(e.target.value))}
+                          className="flex-1"
+                        />
+                        <span className="w-9 text-right font-semibold tabular-nums">{bgmVolume}%</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[10px] text-txt-muted">
+                      Kosongkan jika tidak perlu musik latar (maks. 25MB — otomatis fade-in/out &amp; looping di bawah Voice Over).
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Timing controls (hidden in montage mode) */}

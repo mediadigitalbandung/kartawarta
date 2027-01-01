@@ -55,12 +55,33 @@ const bodySchema = z.object({
   introScript: z.string().max(400).optional().nullable(),
   closingScript: z.string().max(400).optional().nullable(),
   voVoice: z.enum(["kore", "iapetus", "aoede", "charon", "fenrir", "puck"]).optional().nullable(),
+  bgmUrl: z.string().max(300).optional().nullable(),
+  bgmVolume: z.number().min(0.05).max(0.8).optional().nullable(),
   rightsBasis: z.string().max(500).optional().nullable(),
 });
 
 const SAFE_LOCAL_MEDIA_RE =
   /^\/uploads\/tiktok-media\/[a-zA-Z0-9._-]+\.(mp4|mov|webm|jpe?g|png|webp)$/i;
+const SAFE_LOCAL_BGM_RE =
+  /^\/uploads\/tiktok-bgm\/[a-zA-Z0-9._-]+\.(mp3|mpeg|m4a|xm4a|mp4|aac|wav|xwav)$/i;
 const SAFE_IMAGE_EXT_RE = /\.(jpe?g|png|webp)$/i;
+
+async function verifyLocalBgmFile(localRelRaw: string): Promise<string> {
+  const localRel = localRelRaw.trim();
+  if (!SAFE_LOCAL_BGM_RE.test(localRel) || localRel.includes("..")) {
+    throw new ApiError("Path file backsong tidak valid.", 400);
+  }
+  const bgmRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-bgm");
+  const fullPath = path.resolve(process.cwd(), "public", localRel.replace(/^\/+/, ""));
+  if (!fullPath.startsWith(bgmRoot + path.sep)) {
+    throw new ApiError("Path file backsong tidak diizinkan.", 400);
+  }
+  const st = await stat(fullPath).catch(() => null);
+  if (!st || !st.isFile() || st.size === 0) {
+    throw new ApiError("File backsong tidak ditemukan di server. Silakan upload ulang.", 404);
+  }
+  return localRel;
+}
 
 async function verifyLocalMediaFile(localRelRaw: string): Promise<string> {
   const localRel = localRelRaw.trim();
@@ -235,6 +256,9 @@ export async function POST(request: NextRequest) {
       throw e;
     }
 
+    const resolvedBgmRel =
+      data.bgmUrl && data.bgmUrl.trim() ? await verifyLocalBgmFile(data.bgmUrl) : null;
+
     const opts = {
       platform,
       platformLabel,
@@ -250,6 +274,8 @@ export async function POST(request: NextRequest) {
       introScript: data.introScript?.trim() || null,
       closingScript: data.closingScript?.trim() || null,
       voVoice: data.voVoice || "kore",
+      bgmUrl: resolvedBgmRel,
+      bgmVolume: data.bgmVolume ?? 0.22,
       categoryLabel: (data.categoryLabel?.trim() || "BERITA VIDEO").slice(0, 32),
       sourceCredit: (data.sourceCredit?.trim() || defaultSourceCredit).slice(0, 64),
       customCaption: data.caption?.trim() || null,
