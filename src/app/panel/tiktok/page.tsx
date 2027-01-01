@@ -111,6 +111,7 @@ export default function TiktokListPage() {
   const [deletingIds, setDeletingIds] = useState<string[]>([]);
   const [publishingId, setPublishingId] = useState<string | null>(null);
   const [publishingReelId, setPublishingReelId] = useState<string | null>(null);
+  const [publishingYtId, setPublishingYtId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [publishNotice, setPublishNotice] = useState<string | null>(null);
   const [connectedAccount, setConnectedAccount] = useState<{
@@ -247,6 +248,41 @@ export default function TiktokListPage() {
       setError(err instanceof Error ? err.message : "Gagal publish ke Instagram Reels.");
     } finally {
       setPublishingReelId(null);
+    }
+  };
+
+  const handlePublishYtShort = async (e: React.MouseEvent, item: TiktokContent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!item.outputUrl) {
+      setError("Video belum selesai dirender.");
+      return;
+    }
+    const already = Boolean(item.overlayJson && (item.overlayJson as Record<string, unknown>).ytShortPublished);
+    if (
+      !confirm(
+        already
+          ? `"${item.title}" sudah pernah diupload ke YouTube Shorts. Upload ulang sekarang?`
+          : `Upload "${item.title}" ke YouTube Shorts (judul + deskripsi + #Shorts)?`,
+      )
+    ) {
+      return;
+    }
+    setPublishingYtId(item.id);
+    setError(null);
+    setPublishNotice(null);
+    try {
+      const res = await fetch(`/api/tiktok/contents/${item.id}/publish-youtube`, { method: "POST" });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.success) {
+        throw new Error(j.error || "Gagal upload ke YouTube Shorts.");
+      }
+      setPublishNotice(`"${item.title}" berhasil tayang di YouTube Shorts (${j.data?.url || "OK"})!`);
+      await fetchContents();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal upload ke YouTube Shorts.");
+    } finally {
+      setPublishingYtId(null);
     }
   };
 
@@ -589,41 +625,44 @@ export default function TiktokListPage() {
                     )}
                   </div>
                   <div className="mt-auto space-y-2 border-t border-stone-100 pt-3">
-                    <div className="flex items-center justify-between text-[10px] text-txt-muted">
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-txt-muted">
                       <span>{formatRelative(c.updatedAt)}</span>
-                      {Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).igReelPublished) && (
-                        <span className="rounded-full bg-pink-50 px-2 py-0.5 font-semibold text-pink-700">
-                          IG Reels ✓
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1">
+                        {Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).igReelPublished) && (
+                          <span className="rounded-full bg-pink-50 px-1.5 py-0.5 font-semibold text-pink-700">
+                            IG ✓
+                          </span>
+                        )}
+                        {Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).ytShortPublished) && (
+                          <span className="rounded-full bg-red-50 px-1.5 py-0.5 font-semibold text-red-700">
+                            YT ✓
+                          </span>
+                        )}
+                      </div>
                     </div>
                     {c.outputUrl && (
-                      <div className="grid grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-3 gap-1">
                         {c.status === "READY" || c.status === "PUBLISH_FAILED" ? (
                           <button
                             type="button"
                             onClick={(e) => handleQuickPublish(e, c)}
                             disabled={publishingId === c.id}
-                            className="inline-flex items-center justify-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-[11px] font-bold text-white shadow-sm transition hover:bg-primary-dark disabled:opacity-50"
+                            className="inline-flex items-center justify-center gap-1 rounded-lg bg-primary px-1.5 py-1.5 text-[10px] font-bold text-white shadow-sm transition hover:bg-primary-dark disabled:opacity-50"
                             title="Publish video ke TikTok"
                           >
-                            {publishingId === c.id ? (
-                              <Loader2 size={11} className="animate-spin" />
-                            ) : (
-                              <Send size={11} />
-                            )}
-                            {c.status === "PUBLISH_FAILED" ? "Coba TikTok" : "TikTok"}
+                            {publishingId === c.id ? <Loader2 size={10} className="animate-spin" /> : <Send size={10} />}
+                            TikTok
                           </button>
                         ) : (
-                          <span className="inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700">
-                            <Check size={11} /> {c.status === "PUBLISHED" ? "TikTok ✓" : "Siap"}
+                          <span className="inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-50 px-1.5 py-1.5 text-[10px] font-semibold text-emerald-700">
+                            <Check size={10} /> TT ✓
                           </span>
                         )}
                         <button
                           type="button"
                           onClick={(e) => handlePublishIgReel(e, c)}
                           disabled={publishingReelId === c.id}
-                          className={`inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                          className={`inline-flex items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[10px] font-bold transition disabled:opacity-50 ${
                             Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).igReelPublished)
                               ? "border border-pink-300 bg-pink-50 text-pink-700 hover:bg-pink-100"
                               : "bg-gradient-to-r from-fuchsia-600 via-pink-600 to-orange-500 text-white shadow-sm hover:opacity-90"
@@ -631,17 +670,33 @@ export default function TiktokListPage() {
                           title="Publish video + caption + hashtag langsung ke Instagram Reels"
                         >
                           {publishingReelId === c.id ? (
-                            <Loader2 size={11} className="animate-spin" />
+                            <Loader2 size={10} className="animate-spin" />
                           ) : Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).igReelPublished) ? (
-                            <Check size={11} />
+                            <Check size={10} />
                           ) : (
-                            <Send size={11} />
+                            <Send size={10} />
                           )}
-                          {publishingReelId === c.id
-                            ? "Uploading..."
-                            : Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).igReelPublished)
-                              ? "Reels ✓"
-                              : "IG Reels"}
+                          {publishingReelId === c.id ? "..." : "Reels"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => handlePublishYtShort(e, c)}
+                          disabled={publishingYtId === c.id}
+                          className={`inline-flex items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[10px] font-bold transition disabled:opacity-50 ${
+                            Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).ytShortPublished)
+                              ? "border border-red-300 bg-red-50 text-red-700 hover:bg-red-100"
+                              : "bg-red-600 text-white shadow-sm hover:bg-red-700"
+                          }`}
+                          title="Upload video + judul + deskripsi #Shorts ke YouTube Shorts"
+                        >
+                          {publishingYtId === c.id ? (
+                            <Loader2 size={10} className="animate-spin" />
+                          ) : Boolean(c.overlayJson && (c.overlayJson as Record<string, unknown>).ytShortPublished) ? (
+                            <Check size={10} />
+                          ) : (
+                            <Send size={10} />
+                          )}
+                          {publishingYtId === c.id ? "..." : "Shorts"}
                         </button>
                       </div>
                     )}

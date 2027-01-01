@@ -133,6 +133,7 @@ export default function TiktokEditorPage() {
   const [showSafeZone, setShowSafeZone] = useState(true);
   const [captionCopied, setCaptionCopied] = useState(false);
   const [publishingReel, setPublishingReel] = useState(false);
+  const [publishingYt, setPublishingYt] = useState(false);
   const [bgmTracks, setBgmTracks] = useState<Array<{ url: string; name: string }>>([]);
   const [hookText, setHookText] = useState("");
   const [slideTexts, setSlideTexts] = useState<string[]>([]);
@@ -855,6 +856,63 @@ export default function TiktokEditorPage() {
                       ? "Sudah Tayang di IG Reels (Posting Ulang)"
                       : "Publish ke Instagram Reels"}
                 </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const already = Boolean(
+                      content.overlayJson && (content.overlayJson as Record<string, unknown>).ytShortPublished,
+                    );
+                    if (
+                      !confirm(
+                        already
+                          ? "Video ini sudah pernah diupload ke YouTube Shorts. Upload ulang sekarang?"
+                          : "Upload video ini ke YouTube Shorts lengkap dengan judul, deskripsi & #Shorts?",
+                      )
+                    ) {
+                      return;
+                    }
+                    setPublishingYt(true);
+                    setError("");
+                    try {
+                      const res = await fetch(`/api/tiktok/contents/${id}/publish-youtube`, { method: "POST" });
+                      const j = await res.json().catch(() => ({}));
+                      if (!res.ok || !j.success) {
+                        throw new Error(j.error || "Gagal upload ke YouTube Shorts.");
+                      }
+                      flashToast("Berhasil tayang di YouTube Shorts!");
+                      await fetchContent();
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : "Gagal upload ke YouTube Shorts.");
+                    } finally {
+                      setPublishingYt(false);
+                    }
+                  }}
+                  disabled={publishingYt || saving}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-md bg-red-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-red-700 disabled:opacity-50"
+                >
+                  {publishingYt ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : Boolean(content.overlayJson && (content.overlayJson as Record<string, unknown>).ytShortPublished) ? (
+                    <Check size={13} />
+                  ) : (
+                    <Send size={13} />
+                  )}
+                  {publishingYt
+                    ? "Mengunggah ke YouTube Shorts..."
+                    : Boolean(content.overlayJson && (content.overlayJson as Record<string, unknown>).ytShortPublished)
+                      ? "Sudah Tayang di YouTube Shorts (Upload Ulang)"
+                      : "Publish ke YouTube Shorts"}
+                </button>
+                {Boolean(content.overlayJson && (content.overlayJson as Record<string, unknown>).ytShortUrl) && (
+                  <a
+                    href={String((content.overlayJson as Record<string, unknown>).ytShortUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block text-center text-[11px] font-semibold text-red-600 underline hover:opacity-80"
+                  >
+                    Buka Video di YouTube Shorts →
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={async () => {

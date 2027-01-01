@@ -14,6 +14,7 @@ import {
   ExternalLink,
   CheckCircle2,
   AlertTriangle,
+  Youtube,
 } from "lucide-react";
 import { SocialSubNav } from "@/components/panel/SocialSubNav";
 
@@ -59,10 +60,26 @@ interface BgmTrack {
   name: string;
 }
 
+interface YoutubeApiSettings {
+  clientId: string;
+  clientSecretMasked: string;
+  hasClientSecret: boolean;
+  isOauthConfigured: boolean;
+  isConnected: boolean;
+  redirectUri: string;
+  privacyStatus: "public" | "unlisted" | "private";
+  categoryId: string;
+  channelId: string | null;
+  channelTitle: string | null;
+  channelThumb: string | null;
+}
+
 function TiktokAccountsContent() {
   const searchParams = useSearchParams();
   const connectedParam = searchParams.get("connected");
   const errorParam = searchParams.get("error");
+  const ytConnectedParam = searchParams.get("yt_connected");
+  const ytErrorParam = searchParams.get("yt_error");
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,14 +96,18 @@ function TiktokAccountsContent() {
   const [clientSecretInput, setClientSecretInput] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
   const [bgmTracks, setBgmTracks] = useState<BgmTrack[]>([]);
+  const [ytSettings, setYtSettings] = useState<YoutubeApiSettings | null>(null);
+  const [ytSecretInput, setYtSecretInput] = useState("");
+  const [savingYt, setSavingYt] = useState(false);
 
   const load = async () => {
     setLoading(true);
     try {
-      const [accRes, setRes, bgmRes] = await Promise.all([
+      const [accRes, setRes, bgmRes, ytRes] = await Promise.all([
         fetch("/api/tiktok/accounts"),
         fetch("/api/tiktok/settings"),
         fetch("/api/social/reels/audio-library"),
+        fetch("/api/youtube/settings"),
       ]);
       const accJson = await accRes.json().catch(() => ({}));
       setAccounts(accJson.data || []);
@@ -98,6 +119,10 @@ function TiktokAccountsContent() {
       if (bgmRes.ok) {
         const bgmJson = await bgmRes.json();
         if (bgmJson.success) setBgmTracks(bgmJson.data?.tracks || []);
+      }
+      if (ytRes.ok) {
+        const ytJson = await ytRes.json();
+        if (ytJson.success) setYtSettings(ytJson.data);
       }
     } finally {
       setLoading(false);
@@ -111,7 +136,55 @@ function TiktokAccountsContent() {
   useEffect(() => {
     if (connectedParam) setNotice(`Akun TikTok @${connectedParam} berhasil terhubung via OAuth.`);
     if (errorParam) setError(`Koneksi OAuth TikTok gagal: ${errorParam}`);
-  }, [connectedParam, errorParam]);
+    if (ytConnectedParam) setNotice(`Channel YouTube "${ytConnectedParam}" berhasil terhubung via OAuth!`);
+    if (ytErrorParam) setError(`Koneksi OAuth YouTube gagal: ${ytErrorParam}`);
+  }, [connectedParam, errorParam, ytConnectedParam, ytErrorParam]);
+
+  const saveYoutubeSettings = async () => {
+    if (!ytSettings) return;
+    setSavingYt(true);
+    setError("");
+    setNotice("");
+    try {
+      const payload: Record<string, unknown> = {
+        clientId: ytSettings.clientId.trim(),
+        privacyStatus: ytSettings.privacyStatus,
+        categoryId: ytSettings.categoryId || "25",
+      };
+      if (ytSecretInput.trim()) payload.clientSecret = ytSecretInput.trim();
+      const res = await fetch("/api/youtube/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const j = await res.json();
+      if (!res.ok || !j.success) throw new Error(j.error || "Gagal menyimpan pengaturan YouTube");
+      setYtSettings(j.data);
+      setYtSecretInput("");
+      setNotice("Pengaturan YouTube Shorts berhasil disimpan.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menyimpan pengaturan YouTube");
+    } finally {
+      setSavingYt(false);
+    }
+  };
+
+  const disconnectYoutube = async () => {
+    if (!confirm("Putuskan koneksi OAuth channel YouTube?")) return;
+    setSavingYt(true);
+    setError("");
+    try {
+      const res = await fetch("/api/youtube/settings", { method: "DELETE" });
+      const j = await res.json();
+      if (!res.ok || !j.success) throw new Error(j.error || "Gagal memutuskan YouTube");
+      setYtSettings(j.data);
+      setNotice("Koneksi channel YouTube diputuskan.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal memutuskan YouTube");
+    } finally {
+      setSavingYt(false);
+    }
+  };
 
   const submit = async () => {
     setError("");
@@ -610,6 +683,127 @@ function TiktokAccountsContent() {
             >
               {savingSettings ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
               Simpan Pengaturan TikTok
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* YouTube Shorts OAuth & Settings (SUPER_ADMIN only) */}
+      {ytSettings && (
+        <div className="rounded-xl border border-stone-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(20,22,24,0.03)] space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-txt-primary">
+                <Youtube size={20} className="text-red-600" />
+                Konfigurasi YouTube Shorts (Data API v3)
+              </h2>
+              <p className="mt-0.5 text-xs text-txt-muted">
+                Redirect URI di Google Cloud Console:{" "}
+                <code className="rounded bg-[#f4f2ec] px-1.5 py-0.5 font-mono text-[11px] text-txt-primary">
+                  {ytSettings.redirectUri}
+                </code>
+              </p>
+            </div>
+            {ytSettings.isConnected ? (
+              <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-900">
+                {ytSettings.channelThumb && (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={ytSettings.channelThumb} alt="" className="h-6 w-6 rounded-full" />
+                )}
+                <span>
+                  Terhubung: <strong>{ytSettings.channelTitle}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={disconnectYoutube}
+                  className="ml-1 font-semibold text-red-600 underline hover:opacity-80"
+                >
+                  Putuskan
+                </button>
+              </div>
+            ) : (
+              ytSettings.isOauthConfigured && (
+                <a
+                  href="/api/youtube/oauth/start"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-red-700"
+                >
+                  <ExternalLink size={13} />
+                  Hubungkan Channel YouTube
+                </a>
+              )
+            )}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-txt-primary">Google Client ID</label>
+              <input
+                type="text"
+                value={ytSettings.clientId}
+                onChange={(e) => setYtSettings({ ...ytSettings, clientId: e.target.value })}
+                placeholder="xxxx.apps.googleusercontent.com"
+                className="input w-full text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-txt-primary">
+                Google Client Secret{" "}
+                {ytSettings.hasClientSecret && (
+                  <span className="text-[11px] font-normal text-emerald-700">
+                    (tersimpan: {ytSettings.clientSecretMasked})
+                  </span>
+                )}
+              </label>
+              <input
+                type="password"
+                value={ytSecretInput}
+                onChange={(e) => setYtSecretInput(e.target.value)}
+                placeholder={ytSettings.hasClientSecret ? "Kosongkan jika tidak diubah" : "GOCSPX-..."}
+                className="input w-full text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-txt-primary">Status Privasi Default</label>
+              <select
+                value={ytSettings.privacyStatus}
+                onChange={(e) =>
+                  setYtSettings({
+                    ...ytSettings,
+                    privacyStatus: e.target.value as YoutubeApiSettings["privacyStatus"],
+                  })
+                }
+                className="input w-full text-sm"
+              >
+                <option value="public">Public (Langsung Tayang Publik)</option>
+                <option value="unlisted">Unlisted (Hanya lewat link)</option>
+                <option value="private">Private (Draft / Khusus Admin)</option>
+              </select>
+            </div>
+            <div className="flex items-end rounded-lg border border-stone-200/80 bg-[#faf9f6] p-3 text-[11px] text-txt-secondary">
+              <p>
+                Aktifkan <strong>YouTube Data API v3</strong> di Google Cloud → buat OAuth Client ID (Web) → tambahkan email channel ke <em>Test users</em>. Kuota gratis default: <strong>~6 Shorts/hari</strong>.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2">
+            {ytSettings.isOauthConfigured && ytSettings.isConnected && (
+              <a
+                href="/api/youtube/oauth/start"
+                className="btn-secondary inline-flex items-center gap-1.5 text-sm"
+              >
+                <ExternalLink size={14} />
+                Hubungkan Ulang
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={saveYoutubeSettings}
+              disabled={savingYt}
+              className="btn-primary inline-flex items-center gap-2 text-sm disabled:opacity-50"
+            >
+              {savingYt ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+              Simpan Pengaturan YouTube
             </button>
           </div>
         </div>
