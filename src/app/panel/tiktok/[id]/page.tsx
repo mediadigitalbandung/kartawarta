@@ -180,7 +180,14 @@ export default function TiktokEditorPage() {
     fetchContent();
     fetch("/api/tiktok/accounts")
       .then((r) => r.json())
-      .then((j) => setAccounts(j?.data || []))
+      .then((j) => {
+        const list = (j?.data || []) as Array<Account & { platformUserId?: string | null }>;
+        setAccounts(list);
+        const preferred = list.find((a) => a.platformUserId && a.status === "CONNECTED") || list[0];
+        if (preferred) {
+          setAccountId((prev) => prev || preferred.id);
+        }
+      })
       .catch(() => {});
     fetch("/api/social/reels/audio-library")
       .then((r) => r.json())
@@ -786,24 +793,37 @@ export default function TiktokEditorPage() {
             </div>
 
             {content.outputUrl && (
-              <div className="mt-3 flex justify-center gap-2">
-                <a
-                  href={content.outputUrl}
-                  download={`tiktok-${id}.mp4`}
-                  className="btn-secondary inline-flex items-center gap-1.5 text-xs"
-                >
-                  <Download size={12} />
-                  Download MP4
-                </a>
-                <button
-                  type="button"
-                  onClick={tryRender}
-                  disabled={saving}
-                  className="btn-ghost inline-flex items-center gap-1.5 text-xs border border-border"
-                >
-                  <Sparkles size={12} />
-                  Re-render
-                </button>
+              <div className="mt-3 space-y-2">
+                {status !== "PUBLISHED" && (
+                  <button
+                    type="button"
+                    onClick={tryPublish}
+                    disabled={saving}
+                    className="btn-primary flex w-full items-center justify-center gap-1.5 text-xs font-bold disabled:opacity-50"
+                  >
+                    {saving ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+                    Otomatis Publish ke TikTok
+                  </button>
+                )}
+                <div className="flex justify-center gap-2">
+                  <a
+                    href={content.outputUrl}
+                    download={`tiktok-${id}.mp4`}
+                    className="btn-secondary inline-flex items-center gap-1.5 text-xs"
+                  >
+                    <Download size={12} />
+                    Download MP4
+                  </a>
+                  <button
+                    type="button"
+                    onClick={tryRender}
+                    disabled={saving}
+                    className="btn-ghost inline-flex items-center gap-1.5 text-xs border border-border"
+                  >
+                    <Sparkles size={12} />
+                    Re-render
+                  </button>
+                </div>
               </div>
             )}
             <p className="mt-2.5 text-center text-[11px] text-txt-muted">
@@ -1036,8 +1056,13 @@ export default function TiktokEditorPage() {
                       onChange={(e) => setEnableTts(e.target.checked)}
                       className="h-4 w-4 rounded border-border"
                     />
-                    Aktifkan Narasi TTS Indonesia saat render
+                    Aktifkan Narasi TTS Indonesia saat render (template artikel lama)
                   </label>
+                  {Boolean(content.overlayJson && (content.overlayJson as Record<string, unknown>).hasIntroOutroVo) && (
+                    <p className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[11px] text-emerald-800">
+                      Video ini dibuat lewat Clipper/Artikel 9:16 — <strong>VO Intro, Tengah &amp; Closing sudah tertanam langsung di MP4</strong> (tidak perlu mencentang opsi lama di atas).
+                    </p>
+                  )}
                   <details className="border-t border-border pt-2">
                     <summary className="cursor-pointer text-[11px] font-medium text-txt-muted">
                       JSON Lanjutan (opsional)

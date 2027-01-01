@@ -1878,6 +1878,18 @@ async function processJob(job) {
 
     // 4) CREATE READY TiktokContents (with outputUrl so preview & publish work immediately!)
     await setStage(job.id, "CREATING_CONTENTS", 92);
+    // Auto-attach active connected OAuth TikTok account when job has no explicit accountId
+    let resolvedAccountId = job.accountId || null;
+    if (!resolvedAccountId) {
+      const defaultAcct = await prisma.tiktokAccount
+        .findFirst({
+          where: { status: "CONNECTED", platformUserId: { not: null }, accessToken: { not: null } },
+          orderBy: { updatedAt: "desc" },
+          select: { id: true },
+        })
+        .catch(() => null);
+      if (defaultAcct?.id) resolvedAccountId = defaultAcct.id;
+    }
     for (let i = 0; i < cut.length; i++) {
       const c = cut[i];
       const titleSuffix = cut.length > 1 ? ` — Klip ${i + 1}` : "";
@@ -1918,7 +1930,7 @@ async function processJob(job) {
           bgmUrl: typeof opts.bgmUrl === "string" && opts.bgmUrl.trim() ? opts.bgmUrl.trim() : null,
           duration: c.durationSec,
           status: "READY",
-          accountId: job.accountId || null,
+          accountId: resolvedAccountId,
           sourceArticleId: typeof opts.sourceArticleId === "string" && opts.sourceArticleId.trim() ? opts.sourceArticleId.trim() : null,
           sourceVideoUrl: job.sourceUrl,
           sourceClipJobId: job.id,

@@ -41,8 +41,29 @@ export async function POST(
     if (!exists.outputUrl) {
       throw new ApiError("Video belum dirender. Klik Render Video terlebih dahulu.", 400);
     }
+
+    // Auto-select connected OAuth TikTok account if content has no explicit accountId yet
     if (!exists.accountId) {
-      throw new ApiError("Pilih akun TikTok terlebih dahulu di tab Publikasi.", 400);
+      const defaultAcct = await prisma.tiktokAccount.findFirst({
+        where: {
+          status: "CONNECTED",
+          platformUserId: { not: null },
+          accessToken: { not: null },
+          ...(session.user.role === "SUPER_ADMIN" ? {} : { ownerId: session.user.id }),
+        },
+        orderBy: { updatedAt: "desc" },
+        select: { id: true },
+      });
+      if (!defaultAcct) {
+        throw new ApiError(
+          "Belum ada akun TikTok terhubung via OAuth. Buka Akun & API TikTok (/panel/tiktok/akun) untuk menghubungkan akun terlebih dahulu.",
+          400,
+        );
+      }
+      await prisma.tiktokContent.update({
+        where: { id: exists.id },
+        data: { accountId: defaultAcct.id },
+      });
     }
 
     const result = await publishTiktokContent(params.id);

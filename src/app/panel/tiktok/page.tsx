@@ -103,6 +103,15 @@ export default function TiktokListPage() {
   const [articleOpen, setArticleOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletingIds, setDeletingIds] = useState<string[]>([]);
+  const [publishingId, setPublishingId] = useState<string | null>(null);
+  const [publishNotice, setPublishNotice] = useState<string | null>(null);
+  const [connectedAccount, setConnectedAccount] = useState<{
+    id: string;
+    username: string;
+    displayName: string;
+    status: string;
+    platformUserId: string | null;
+  } | null>(null);
 
   const fetchContents = useCallback(async () => {
     try {
@@ -127,7 +136,46 @@ export default function TiktokListPage() {
 
   useEffect(() => {
     fetchContents();
+    fetch("/api/tiktok/accounts")
+      .then((r) => r.json())
+      .then((j) => {
+        const list = Array.isArray(j?.data) ? j.data : [];
+        const oauthAcct = list.find(
+          (a: { platformUserId?: string | null; status?: string }) =>
+            a.platformUserId && a.status === "CONNECTED",
+        );
+        setConnectedAccount(oauthAcct || null);
+      })
+      .catch(() => {});
   }, [fetchContents]);
+
+  const handleQuickPublish = async (e: React.MouseEvent, item: TiktokContent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!item.outputUrl) {
+      setError("Video belum selesai dirender.");
+      return;
+    }
+    const targetLabel = connectedAccount ? `@${connectedAccount.username}` : "akun TikTok terhubung";
+    if (!confirm(`Publish otomatis "${item.title}" ke ${targetLabel} sekarang?`)) return;
+    setPublishingId(item.id);
+    setError(null);
+    setPublishNotice(null);
+    try {
+      const res = await fetch(`/api/tiktok/contents/${item.id}/publish`, { method: "POST" });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.success) {
+        throw new Error(j.error || "Gagal publish ke TikTok.");
+      }
+      const modeLabel = j.data?.mode === "DIRECT_POST" ? "tayang langsung" : "terkirim ke Inbox Draft TikTok";
+      setPublishNotice(`"${item.title}" berhasil ${modeLabel}!`);
+      await fetchContents();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal publish ke TikTok.");
+    } finally {
+      setPublishingId(null);
+    }
+  };
 
   const toggleSelectContent = (id: string) => {
     setSelectedIds((prev) =>
@@ -224,6 +272,52 @@ export default function TiktokListPage() {
           </button>
         </div>
       </div>
+
+      {/* TikTok OAuth connection strip */}
+      <div
+        className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
+          connectedAccount
+            ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
+            : "border-amber-200 bg-amber-50/70 text-amber-900"
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <span
+            className={`inline-block h-2 w-2 rounded-full ${
+              connectedAccount ? "bg-emerald-500" : "bg-amber-500"
+            }`}
+          />
+          {connectedAccount ? (
+            <span>
+              TikTok terhubung: <strong>@{connectedAccount.username}</strong> — klik{" "}
+              <strong>Publish</strong> pada konten berstatus <em>Siap</em> untuk otomatis publish.
+            </span>
+          ) : (
+            <span>
+              <strong>TikTok belum terhubung OAuth.</strong> Sambungkan akun agar tombol{" "}
+              <em>Otomatis Publish</em> dapat langsung mengirim video ke TikTok.
+            </span>
+          )}
+        </div>
+        <Link
+          href="/panel/tiktok/akun"
+          className="shrink-0 font-semibold underline hover:opacity-80"
+        >
+          {connectedAccount ? "Pengaturan Akun & Anti-Ban" : "Hubungkan Akun TikTok →"}
+        </Link>
+      </div>
+
+      {publishNotice && (
+        <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 size={16} />
+            {publishNotice}
+          </span>
+          <button type="button" onClick={() => setPublishNotice(null)} className="text-emerald-700 hover:opacity-70">
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="mb-5 flex flex-wrap items-center gap-2">
@@ -417,19 +511,33 @@ export default function TiktokListPage() {
                       </span>
                     )}
                   </div>
-                  <div className="mt-auto flex items-center justify-between pt-3 text-[10px] text-txt-muted">
+                  <div className="mt-auto flex items-center justify-between gap-2 pt-3 text-[10px] text-txt-muted">
                     <span>{formatRelative(c.updatedAt)}</span>
-                    {c.outputUrl && (
+                    {c.outputUrl && (c.status === "READY" || c.status === "PUBLISH_FAILED") ? (
+                      <button
+                        type="button"
+                        onClick={(e) => handleQuickPublish(e, c)}
+                        disabled={publishingId === c.id}
+                        className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[10px] font-bold text-white shadow-sm transition hover:bg-primary-dark disabled:opacity-50"
+                        title="Otomatis publish video ke TikTok"
+                      >
+                        {publishingId === c.id ? (
+                          <Loader2 size={10} className="animate-spin" />
+                        ) : (
+                          <Send size={10} />
+                        )}
+                        {c.status === "PUBLISH_FAILED" ? "Coba Publish" : "Publish"}
+                      </button>
+                    ) : c.outputUrl ? (
                       <span className="flex items-center gap-1 text-primary">
-                        <Send size={10} /> render siap
+                        <Send size={10} /> {c.status === "PUBLISHED" ? "sudah tayang" : "render siap"}
                       </span>
-                    )}
-                    {c.hashtags && (
+                    ) : c.hashtags ? (
                       <span className="flex items-center gap-1">
                         <Music2 size={10} className="text-txt-muted" />
                         {c.hashtags.split(",").length} tag
                       </span>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               </Link>
