@@ -1295,7 +1295,7 @@ async function processJob(job) {
     // 1) ACQUIRE SOURCE — multi photo/video montage (smart highlights synced to middle VO!) OR local MP4 OR yt-dlp URL
     if (multiItems) {
       await setStage(job.id, "CUTTING", 20);
-      const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
+      const uploadsRoot = path.resolve(process.cwd(), "public", "uploads");
       // Pick up to 12 evenly spread key items when many files are uploaded so total stays punchy ≤ 60s
       const chosenItems = pickSpreadItems(multiItems, MAX_MONTAGE_HIGHLIGHTS);
       const resolvedItems = [];
@@ -1303,7 +1303,7 @@ async function processJob(job) {
         const rel = String(item?.url || "").trim();
         const kind = item?.kind === "IMAGE" ? "IMAGE" : "VIDEO";
         const resolved = path.resolve(process.cwd(), "public", rel.replace(/^\/+/, ""));
-        if (!resolved.startsWith(mediaRoot + path.sep)) {
+        if (!resolved.startsWith(uploadsRoot + path.sep)) {
           throw new Error("Path file montage tidak diizinkan.");
         }
         await stat(resolved);
@@ -1596,11 +1596,11 @@ async function processJob(job) {
       // Prefer an uploaded PHOTO as thumbnail/backdrop on Intro & Closing cards!
       let preferredPhotoPath = null;
       if (multiItems) {
-        const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
+        const uploadsRoot = path.resolve(process.cwd(), "public", "uploads");
         const firstImg = multiItems.find((m) => m && m.kind === "IMAGE" && typeof m.url === "string");
         if (firstImg) {
           const candidate = path.resolve(process.cwd(), "public", firstImg.url.trim().replace(/^\/+/, ""));
-          if (candidate.startsWith(mediaRoot + path.sep)) {
+          if (candidate.startsWith(uploadsRoot + path.sep)) {
             const exists = await stat(candidate).then((s) => s.isFile() && s.size > 0).catch(() => false);
             if (exists) preferredPhotoPath = candidate;
           }
@@ -1919,6 +1919,7 @@ async function processJob(job) {
           duration: c.durationSec,
           status: "READY",
           accountId: job.accountId || null,
+          sourceArticleId: typeof opts.sourceArticleId === "string" && opts.sourceArticleId.trim() ? opts.sourceArticleId.trim() : null,
           sourceVideoUrl: job.sourceUrl,
           sourceClipJobId: job.id,
           overlayJson: {

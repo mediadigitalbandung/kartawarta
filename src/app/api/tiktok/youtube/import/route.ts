@@ -59,11 +59,12 @@ const bodySchema = z.object({
   voVoice: z.enum(["kore", "iapetus", "aoede", "charon", "fenrir", "puck"]).optional().nullable(),
   bgmUrl: z.string().max(300).optional().nullable(),
   bgmVolume: z.number().min(0.05).max(0.8).optional().nullable(),
+  sourceArticleId: z.string().max(100).optional().nullable(),
   rightsBasis: z.string().max(500).optional().nullable(),
 });
 
 const SAFE_LOCAL_MEDIA_RE =
-  /^\/uploads\/tiktok-media\/[a-zA-Z0-9._-]+\.(mp4|mov|webm|jpe?g|png|webp)$/i;
+  /^\/uploads\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9._-]+\.(mp4|mov|webm|jpe?g|png|webp)$/i;
 const SAFE_LOCAL_BGM_RE =
   /^\/uploads\/tiktok-bgm\/[a-zA-Z0-9._-]+\.(mp3|mpeg|m4a|xm4a|mp4|aac|wav|xwav)$/i;
 const SAFE_IMAGE_EXT_RE = /\.(jpe?g|png|webp)$/i;
@@ -90,14 +91,14 @@ async function verifyLocalMediaFile(localRelRaw: string): Promise<string> {
   if (!SAFE_LOCAL_MEDIA_RE.test(localRel) || localRel.includes("..")) {
     throw new ApiError("Path file media lokal tidak valid.", 400);
   }
-  const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
+  const uploadsRoot = path.resolve(process.cwd(), "public", "uploads");
   const fullPath = path.resolve(process.cwd(), "public", localRel.replace(/^\/+/, ""));
-  if (!fullPath.startsWith(mediaRoot + path.sep)) {
+  if (!fullPath.startsWith(uploadsRoot + path.sep)) {
     throw new ApiError("Path file media lokal tidak diizinkan.", 400);
   }
   const st = await stat(fullPath).catch(() => null);
   if (!st || !st.isFile() || st.size === 0) {
-    throw new ApiError("File media hasil upload tidak ditemukan di server. Silakan upload ulang.", 404);
+    throw new ApiError("File media tidak ditemukan di server. Silakan upload ulang.", 404);
   }
   return localRel;
 }
@@ -258,6 +259,25 @@ export async function POST(request: NextRequest) {
       throw e;
     }
 
+    const resolvedSourceArticleId = data.sourceArticleId?.trim() || null;
+    if (resolvedSourceArticleId) {
+      const art = await prisma.article.findUnique({
+        where: { id: resolvedSourceArticleId },
+        select: { id: true, status: true },
+      });
+      if (!art) throw new ApiError("Artikel sumber tidak ditemukan.", 404);
+      if (art.status !== "PUBLISHED") {
+        throw new ApiError("Hanya artikel berstatus PUBLISHED yang dapat dijadikan konten TikTok.", 400);
+      }
+      const imageCount = (multiItems || []).filter((v) => v.kind === "IMAGE").length;
+      if (imageCount < 5) {
+        throw new ApiError(
+          `Minimal 5 gambar pendukung wajib ditambahkan untuk membuat video TikTok dari artikel (saat ini ${imageCount}/5).`,
+          400,
+        );
+      }
+    }
+
     const resolvedBgmRel =
       data.bgmUrl && data.bgmUrl.trim() ? await verifyLocalBgmFile(data.bgmUrl) : null;
 
@@ -270,6 +290,7 @@ export async function POST(request: NextRequest) {
       autoSplit,
       localFilePath: resolvedLocalRel,
       multiItems,
+      sourceArticleId: resolvedSourceArticleId,
       photoDurationSec: data.photoDurationSec ?? 4,
       burnCaptions: data.burnCaptions ?? true,
       mandatoryIntroOutroVo: true,

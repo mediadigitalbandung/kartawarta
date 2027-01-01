@@ -39,7 +39,7 @@ const bodySchema = z.object({
 });
 
 const SAFE_LOCAL_MEDIA_RE =
-  /^\/uploads\/tiktok-media\/[a-zA-Z0-9._-]+\.(mp4|mov|webm|jpe?g|png|webp)$/i;
+  /^\/uploads\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9._-]+\.(mp4|mov|webm|jpe?g|png|webp)$/i;
 const SAFE_VIDEO_EXT_RE = /\.(mp4|mov|webm)$/i;
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
@@ -97,9 +97,9 @@ function runCmd(bin: string, args: string[], timeoutMs = 45_000): Promise<string
 async function resolveSafeLocalMedia(localRel: string): Promise<string | null> {
   const clean = localRel.trim();
   if (!SAFE_LOCAL_MEDIA_RE.test(clean) || clean.includes("..")) return null;
-  const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
+  const uploadsRoot = path.resolve(process.cwd(), "public", "uploads");
   const fullPath = path.resolve(process.cwd(), "public", clean.replace(/^\/+/, ""));
-  if (!fullPath.startsWith(mediaRoot + path.sep)) return null;
+  if (!fullPath.startsWith(uploadsRoot + path.sep)) return null;
   const st = await stat(fullPath).catch(() => null);
   if (!st || !st.isFile() || st.size === 0) return null;
   return fullPath;

@@ -19,6 +19,10 @@ import {
   ExternalLink,
   Upload,
   Trash2,
+  Newspaper,
+  ArrowUp,
+  ArrowDown,
+  CheckCircle2,
 } from "lucide-react";
 
 interface SlotPreview {
@@ -96,6 +100,7 @@ export default function TiktokListPage() {
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [search, setSearch] = useState("");
   const [ytOpen, setYtOpen] = useState(false);
+  const [articleOpen, setArticleOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletingIds, setDeletingIds] = useState<string[]>([]);
 
@@ -201,6 +206,14 @@ export default function TiktokListPage() {
           <Link href="/panel/tiktok/akun" className="btn-secondary text-sm">
             Kelola Akun
           </Link>
+          <button
+            type="button"
+            onClick={() => setArticleOpen(true)}
+            className="btn-secondary flex items-center gap-1.5 text-sm"
+          >
+            <Newspaper size={15} />
+            Dari Artikel
+          </button>
           <button
             type="button"
             onClick={() => setYtOpen(true)}
@@ -426,6 +439,7 @@ export default function TiktokListPage() {
       )}
 
       <YoutubeImportModal open={ytOpen} onClose={() => setYtOpen(false)} onDone={fetchContents} />
+      <ArticleToTiktokModal open={articleOpen} onClose={() => setArticleOpen(false)} onDone={fetchContents} />
     </div>
   );
 }
@@ -1431,6 +1445,882 @@ function YoutubeImportModal({
               Tutup (lanjut di background)
             </button>
           )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const MIN_ARTICLE_IMAGES = 5;
+
+interface ArticleSummaryItem {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string | null;
+  featuredImage: string | null;
+  publishedAt: string | null;
+  category: { name: string } | null;
+}
+
+interface ArticleDetailData extends ArticleSummaryItem {
+  bodySummary: string;
+  extractedImages: string[];
+}
+
+interface ArticleImageItem {
+  url: string;
+  name: string;
+  fromArticle: boolean;
+}
+
+function ArticleToTiktokModal({
+  open,
+  onClose,
+  onDone,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [articleQuery, setArticleQuery] = useState("");
+  const [articles, setArticles] = useState<ArticleSummaryItem[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [loadingArticle, setLoadingArticle] = useState(false);
+  const [selectedArticle, setSelectedArticle] = useState<ArticleDetailData | null>(null);
+
+  const [images, setImages] = useState<ArticleImageItem[]>([]);
+  const [uploadingImages, setUploadingImages] = useState(false);
+  const [uploadProgressText, setUploadProgressText] = useState("");
+
+  const [rubrikList, setRubrikList] = useState<Array<{ id: string; name: string; slug: string }>>([]);
+  const [categoryLabel, setCategoryLabel] = useState("");
+  const [headline, setHeadline] = useState("");
+  const [introScript, setIntroScript] = useState("");
+  const [mainScript, setMainScript] = useState("");
+  const [closingScript, setClosingScript] = useState("");
+  const [caption, setCaption] = useState("");
+  const [hashtags, setHashtags] = useState("kartawarta,beritaterkini,infobandung,fyp");
+  const [sourceCredit, setSourceCredit] = useState("Kartawarta");
+  const [voVoice, setVoVoice] = useState<"kore" | "iapetus" | "aoede" | "charon" | "fenrir" | "puck">("kore");
+
+  const [bgmUrl, setBgmUrl] = useState<string | null>(null);
+  const [bgmName, setBgmName] = useState("");
+  const [bgmTracks, setBgmTracks] = useState<Array<{ url: string; name: string; size?: number }>>([]);
+  const [bgmVolume, setBgmVolume] = useState(22);
+  const [uploadingBgm, setUploadingBgm] = useState(false);
+
+  const [generatingAi, setGeneratingAi] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const [aiInfo, setAiInfo] = useState("");
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [job, setJob] = useState<YtJobStatus | null>(null);
+
+  const fetchArticles = useCallback(async (q: string) => {
+    setSearching(true);
+    try {
+      const res = await fetch(`/api/tiktok/articles?q=${encodeURIComponent(q.trim())}`);
+      const j = await res.json();
+      if (res.ok && j.success && Array.isArray(j.data)) {
+        setArticles(j.data as ArticleSummaryItem[]);
+      }
+    } catch {
+      /* ignore */
+    } finally {
+      setSearching(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    fetchArticles("");
+    fetch("/api/categories")
+      .then((r) => r.json())
+      .then((j) => setRubrikList(Array.isArray(j?.data) ? j.data : []))
+      .catch(() => {});
+    fetch("/api/tiktok/bgm")
+      .then((r) => r.json())
+      .then((j) => {
+        const tracks = Array.isArray(j?.data?.tracks) ? j.data.tracks : [];
+        setBgmTracks(tracks);
+        if (tracks.length > 0) {
+          const lastUrl =
+            typeof window !== "undefined" ? window.localStorage.getItem("kw_tiktok_last_bgm") : null;
+          const match = tracks.find((t: { url: string; name: string }) => t.url === lastUrl) || tracks[0];
+          setBgmUrl((prev) => prev || match.url);
+          setBgmName((prev) => prev || match.name);
+        }
+      })
+      .catch(() => {});
+  }, [open, fetchArticles]);
+
+  useEffect(() => {
+    if (!open || selectedArticle) return;
+    const t = setTimeout(() => fetchArticles(articleQuery), 300);
+    return () => clearTimeout(t);
+  }, [open, articleQuery, selectedArticle, fetchArticles]);
+
+  useEffect(() => {
+    if (!jobId) return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/tiktok/youtube/jobs/${jobId}`);
+        const j = await res.json();
+        if (active && res.ok && j.success) {
+          setJob(j.data as YtJobStatus);
+          if (j.data.status === "SUCCEEDED" || j.data.status === "FAILED") {
+            onDone();
+            return true;
+          }
+        }
+      } catch {
+        /* keep polling */
+      }
+      return false;
+    };
+    const id = setInterval(async () => {
+      if (await poll()) clearInterval(id);
+    }, 3500);
+    poll();
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [jobId, onDone]);
+
+  if (!open) return null;
+
+  const selectArticle = async (item: ArticleSummaryItem) => {
+    setLoadingArticle(true);
+    setError("");
+    setAiError("");
+    setAiInfo("");
+    try {
+      const res = await fetch(`/api/tiktok/articles?id=${encodeURIComponent(item.id)}`);
+      const j = await res.json();
+      if (!res.ok || !j.success) throw new Error(j.error || "Gagal memuat detail artikel");
+      const detail = j.data as ArticleDetailData;
+      setSelectedArticle(detail);
+      setHeadline(detail.title.slice(0, 120));
+      setCategoryLabel((detail.category?.name || "BERITA VIDEO").toUpperCase());
+      setSourceCredit("Kartawarta");
+      setIntroScript("");
+      setMainScript(
+        detail.excerpt
+          ? detail.excerpt.trim().slice(0, 560)
+          : detail.bodySummary.slice(0, 420),
+      );
+      setClosingScript("Bagaimana pendapatmu? Komen dan baca lengkapnya di kartawarta.com!");
+      setCaption(
+        [
+          detail.title,
+          detail.excerpt || "",
+          `Baca selengkapnya di kartawarta.com\nSumber: Kartawarta`,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      );
+      setImages(
+        (detail.extractedImages || []).map((url, idx) => ({
+          url,
+          name: idx === 0 ? "Foto Utama Artikel" : `Gambar Artikel #${idx + 1}`,
+          fromArticle: true,
+        })),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal memuat artikel");
+    } finally {
+      setLoadingArticle(false);
+    }
+  };
+
+  const handleUploadSupportingImages = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList).filter((f) =>
+      /^image\/(jpeg|jpg|png|webp)$/i.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name),
+    );
+    if (files.length === 0) {
+      setError("Hanya file gambar (JPG, PNG, WebP) yang didukung.");
+      return;
+    }
+    const remainingSlots = Math.max(0, 50 - images.length);
+    const toUpload = files.slice(0, remainingSlots);
+    if (toUpload.length === 0) {
+      setError("Maksimal 50 gambar per video.");
+      return;
+    }
+
+    setUploadingImages(true);
+    setError("");
+    const added: ArticleImageItem[] = [];
+    try {
+      for (let i = 0; i < toUpload.length; i++) {
+        const f = toUpload[i];
+        setUploadProgressText(`Mengunggah ${i + 1}/${toUpload.length}: ${f.name}`);
+        const fd = new FormData();
+        fd.append("file", f);
+        fd.append("target", "slot");
+        const res = await fetch("/api/tiktok/upload", { method: "POST", body: fd });
+        const j = await res.json();
+        if (!res.ok || !j.success) {
+          throw new Error(j.error || `Gagal unggah ${f.name}`);
+        }
+        added.push({ url: j.data.url, name: f.name, fromArticle: false });
+      }
+      setImages((prev) => [...prev, ...added]);
+    } catch (e) {
+      if (added.length > 0) setImages((prev) => [...prev, ...added]);
+      setError(e instanceof Error ? e.message : "Gagal mengunggah gambar pendukung");
+    } finally {
+      setUploadingImages(false);
+      setUploadProgressText("");
+    }
+  };
+
+  const handleUploadBgm = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingBgm(true);
+    setError("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("target", "bgm");
+      const res = await fetch("/api/tiktok/upload", { method: "POST", body: fd });
+      const j = await res.json();
+      if (!res.ok || !j.success) throw new Error(j.error || "Gagal unggah backsong");
+      setBgmUrl(j.data.url);
+      setBgmName(file.name);
+      setBgmTracks((prev) =>
+        [{ url: j.data.url, name: file.name, size: j.data.size }, ...prev.filter((t) => t.url !== j.data.url)],
+      );
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("kw_tiktok_last_bgm", j.data.url);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal unggah backsong");
+    } finally {
+      setUploadingBgm(false);
+    }
+  };
+
+  const moveImage = (idx: number, dir: -1 | 1) => {
+    setImages((prev) => {
+      const target = idx + dir;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      [next[idx], next[target]] = [next[target], next[idx]];
+      return next;
+    });
+  };
+
+  const generateAiFromArticle = async () => {
+    if (!selectedArticle) return;
+    setGeneratingAi(true);
+    setAiError("");
+    setAiInfo("");
+    try {
+      const brief = [
+        `JUDUL ARTIKEL: ${selectedArticle.title}`,
+        selectedArticle.excerpt ? `RINGKASAN: ${selectedArticle.excerpt}` : "",
+        selectedArticle.bodySummary ? `ISI ARTIKEL:\n${selectedArticle.bodySummary}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+      const res = await fetch("/api/tiktok/clip-ai-draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          brief,
+          selectedMedia: images.slice(0, 6).map((img) => ({
+            url: img.url,
+            kind: "IMAGE",
+            name: img.name,
+          })),
+          categoryHint: categoryLabel || selectedArticle.category?.name || undefined,
+          availableCategories: rubrikList.map((r) => r.name),
+          sourceCredit: sourceCredit.trim() || "Kartawarta",
+        }),
+      });
+      const j = await res.json();
+      if (!res.ok || !j.success) {
+        throw new Error(j.error || `Gagal generate AI (HTTP ${res.status})`);
+      }
+      if (j.data.headline) setHeadline(j.data.headline);
+      if (j.data.introScript) setIntroScript(j.data.introScript);
+      if (j.data.mainScript) setMainScript(j.data.mainScript);
+      if (j.data.closingScript) setClosingScript(j.data.closingScript);
+      if (j.data.caption) setCaption(j.data.caption);
+      if (j.data.hashtags) setHashtags(j.data.hashtags);
+      if (j.data.categoryLabel) setCategoryLabel(j.data.categoryLabel);
+      setAiInfo(
+        j.data.usedVision
+          ? `Selesai! AI membaca isi artikel + ${j.data.analyzedPhotos} foto (${j.data.provider}).`
+          : `Selesai! Naskah dibuat dari isi artikel (${j.data.provider}).`,
+      );
+    } catch (e) {
+      setAiError(e instanceof Error ? e.message : "Gagal generate AI");
+    } finally {
+      setGeneratingAi(false);
+    }
+  };
+
+  const submit = async () => {
+    if (!selectedArticle) {
+      setError("Pilih artikel terlebih dahulu.");
+      return;
+    }
+    if (images.length < MIN_ARTICLE_IMAGES) {
+      setError(`Minimal ${MIN_ARTICLE_IMAGES} gambar pendukung wajib ditambahkan (saat ini ${images.length}/${MIN_ARTICLE_IMAGES}).`);
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    try {
+      const res = await fetch("/api/tiktok/youtube/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceArticleId: selectedArticle.id,
+          localFiles: images.map((img) => ({ url: img.url, kind: "IMAGE" })),
+          mode: "DIRECT",
+          frameStyle: "FULL_VERTICAL",
+          burnCaptions: false,
+          photoDurationSec: 5,
+          videoTitle: headline.trim() || selectedArticle.title,
+          categoryLabel: categoryLabel.trim() || selectedArticle.category?.name || "BERITA VIDEO",
+          sourceCredit: sourceCredit.trim() || "Kartawarta",
+          introScript: introScript.trim() || null,
+          mainScript: mainScript.trim() || null,
+          contentNotes: selectedArticle.excerpt || selectedArticle.bodySummary.slice(0, 1200) || null,
+          closingScript: closingScript.trim() || null,
+          voVoice,
+          bgmUrl: bgmUrl || null,
+          bgmVolume: bgmUrl ? bgmVolume / 100 : null,
+          caption: caption.trim() || null,
+          hashtags: hashtags.trim() || null,
+          rightsBasis: `artikel:${selectedArticle.slug}`,
+        }),
+      });
+      const j = await res.json();
+      if (!res.ok || !j.success) {
+        throw new Error(j.error || "Gagal memulai pembuatan video");
+      }
+      setJobId(j.data.jobId);
+      setJob({ status: "QUEUED", stage: null, progress: 0, resultContentIds: [], contents: [] });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gagal membuat video dari artikel");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const reset = () => {
+    setSelectedArticle(null);
+    setImages([]);
+    setHeadline("");
+    setIntroScript("");
+    setMainScript("");
+    setClosingScript("");
+    setCaption("");
+    setAiError("");
+    setAiInfo("");
+    setError("");
+    setJobId(null);
+    setJob(null);
+  };
+
+  const close = () => {
+    if (!jobId || job?.status === "SUCCEEDED" || job?.status === "FAILED") {
+      reset();
+    }
+    onClose();
+  };
+
+  const running = Boolean(jobId && job?.status !== "SUCCEEDED" && job?.status !== "FAILED");
+  const missingCount = Math.max(0, MIN_ARTICLE_IMAGES - images.length);
+  const meetsMinImages = images.length >= MIN_ARTICLE_IMAGES;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl">
+        <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <Newspaper size={18} className="text-primary" />
+            <div>
+              <h2 className="text-sm font-bold text-txt-primary">Buat Konten TikTok dari Artikel</h2>
+              <p className="text-[11px] text-txt-muted">
+                Format Portrait 9:16 • Wajib minimal {MIN_ARTICLE_IMAGES} gambar pendukung + VO Intro/Tengah/Closing
+              </p>
+            </div>
+          </div>
+          <button onClick={close} className="rounded-md p-1.5 text-txt-muted hover:bg-surface-container">
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          {jobId ? (
+            <div className="space-y-4 py-4">
+              <div className="flex items-center gap-3">
+                {job?.status === "SUCCEEDED" ? (
+                  <CheckCircle2 size={24} className="text-emerald-600" />
+                ) : job?.status === "FAILED" ? (
+                  <AlertCircle size={24} className="text-red-600" />
+                ) : (
+                  <Loader2 size={24} className="animate-spin text-primary" />
+                )}
+                <div>
+                  <p className="text-sm font-bold text-txt-primary">
+                    {job?.status === "SUCCEEDED"
+                      ? "Video TikTok 9:16 dari Artikel Selesai!"
+                      : job?.status === "FAILED"
+                        ? "Pembuatan Video Gagal"
+                        : YT_STAGE_LABEL[job?.stage || ""] || "Menyiapkan antrean render..."}
+                  </p>
+                  <p className="text-xs text-txt-muted">
+                    {job?.status === "SUCCEEDED"
+                      ? "Video siap di-preview di daftar konten."
+                      : job?.status === "FAILED"
+                        ? job.errorMessage || "Terjadi kesalahan saat merender."
+                        : `Progress ${job?.progress ?? 0}%`}
+                  </p>
+                </div>
+              </div>
+              {running && (
+                <div className="h-2 w-full overflow-hidden rounded-full bg-surface-tertiary">
+                  <div
+                    className="h-full bg-primary transition-all duration-500"
+                    style={{ width: `${Math.max(6, job?.progress ?? 0)}%` }}
+                  />
+                </div>
+              )}
+            </div>
+          ) : !selectedArticle ? (
+            <div className="space-y-3">
+              <div className="relative">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-muted" />
+                <input
+                  type="text"
+                  value={articleQuery}
+                  onChange={(e) => setArticleQuery(e.target.value)}
+                  placeholder="Cari judul artikel yang sudah terbit..."
+                  className="input w-full pl-9 text-sm"
+                  autoFocus
+                />
+              </div>
+              {searching || loadingArticle ? (
+                <div className="flex items-center justify-center py-10 text-xs text-txt-muted gap-2">
+                  <Loader2 size={16} className="animate-spin text-primary" />
+                  {loadingArticle ? "Memuat isi & gambar artikel..." : "Mencari artikel..."}
+                </div>
+              ) : articles.length === 0 ? (
+                <p className="py-8 text-center text-xs text-txt-muted">Tidak ada artikel PUBLISHED yang cocok.</p>
+              ) : (
+                <ul className="divide-y divide-border rounded-lg border border-border overflow-hidden">
+                  {articles.map((art) => (
+                    <li key={art.id}>
+                      <button
+                        type="button"
+                        onClick={() => selectArticle(art)}
+                        className="flex w-full items-center gap-3 p-3 text-left transition hover:bg-surface-container-low"
+                      >
+                        {art.featuredImage ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={art.featuredImage}
+                            alt=""
+                            className="h-12 w-16 shrink-0 rounded object-cover bg-stone-100"
+                          />
+                        ) : (
+                          <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded bg-stone-100 text-txt-muted">
+                            <ImageIcon size={16} />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="line-clamp-2 text-xs font-semibold text-txt-primary">{art.title}</p>
+                          <p className="mt-0.5 text-[10px] text-txt-muted">
+                            {art.category?.name || "Umum"}
+                            {art.publishedAt ? ` • ${formatRelative(art.publishedAt)}` : ""}
+                          </p>
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* Selected article summary */}
+              <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-surface-container-low p-3">
+                <div className="min-w-0">
+                  <span className="inline-block rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary">
+                    {selectedArticle.category?.name || "BERITA"}
+                  </span>
+                  <p className="mt-1 text-xs font-bold text-txt-primary line-clamp-2">{selectedArticle.title}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedArticle(null)}
+                  className="shrink-0 text-[11px] font-semibold text-primary hover:underline"
+                >
+                  Ganti Artikel
+                </button>
+              </div>
+
+              {/* Mandatory minimum 5 supporting images */}
+              <div
+                className={`rounded-lg border p-3 space-y-3 ${
+                  meetsMinImages
+                    ? "border-emerald-200 bg-emerald-50/50"
+                    : "border-amber-300 bg-amber-50/70"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-txt-primary">
+                      Gambar Pendukung Konteks TikTok ({images.length}/{MIN_ARTICLE_IMAGES} minimal)
+                    </p>
+                    <p className={`text-[11px] ${meetsMinImages ? "text-emerald-700" : "text-amber-800"}`}>
+                      {meetsMinImages
+                        ? `Syarat terpenuhi! ${images.length} gambar akan dibagi merata mengikuti durasi VO tengah.`
+                        : `Artikel ini baru punya ${images.length} gambar. Wajib tambahkan minimal ${missingCount} gambar pendukung lagi (JPG/PNG/WebP).`}
+                    </p>
+                  </div>
+                  <label className="btn-primary flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs">
+                    {uploadingImages ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+                    {uploadingImages ? "Mengunggah..." : "+ Upload Gambar"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      disabled={uploadingImages}
+                      className="hidden"
+                      onChange={(e) => {
+                        handleUploadSupportingImages(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {uploadProgressText && (
+                  <p className="text-[11px] font-medium text-primary">{uploadProgressText}</p>
+                )}
+
+                {images.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                    {images.map((img, idx) => (
+                      <div
+                        key={`${img.url}-${idx}`}
+                        className="group relative overflow-hidden rounded-md border border-border bg-white"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={img.url} alt={img.name} className="h-20 w-full object-cover" />
+                        <span className="absolute left-1 top-1 rounded bg-black/70 px-1 text-[9px] font-bold text-white">
+                          #{idx + 1}
+                        </span>
+                        {img.fromArticle && (
+                          <span className="absolute bottom-1 left-1 rounded bg-primary/85 px-1 text-[8px] font-bold text-white">
+                            Artikel
+                          </span>
+                        )}
+                        <div className="absolute right-1 top-1 flex gap-0.5 opacity-90">
+                          <button
+                            type="button"
+                            onClick={() => moveImage(idx, -1)}
+                            disabled={idx === 0}
+                            className="rounded bg-black/70 p-0.5 text-white disabled:opacity-30"
+                            title="Geser kiri"
+                          >
+                            <ArrowUp size={10} className="-rotate-90" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveImage(idx, 1)}
+                            disabled={idx === images.length - 1}
+                            className="rounded bg-black/70 p-0.5 text-white disabled:opacity-30"
+                            title="Geser kanan"
+                          >
+                            <ArrowDown size={10} className="-rotate-90" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
+                            className="rounded bg-red-600/90 p-0.5 text-white"
+                            title="Hapus gambar"
+                          >
+                            <X size={10} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* AI Draft generator */}
+              <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-primary">Generate Naskah VO, Headline &amp; Caption dengan AI</p>
+                    <p className="text-[10px] text-txt-muted">
+                      AI membaca isi lengkap artikel + gambar pendukung untuk menyusun hook, VO tengah, closing, dan caption.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={generateAiFromArticle}
+                    disabled={generatingAi}
+                    className="btn-primary flex items-center gap-1.5 px-3 py-1.5 text-xs disabled:opacity-50"
+                  >
+                    {generatingAi ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                    {generatingAi ? "Menyusun..." : "Generate AI dari Artikel"}
+                  </button>
+                </div>
+                {aiInfo && <p className="text-[11px] font-medium text-emerald-700">{aiInfo}</p>}
+                {aiError && <p className="text-[11px] font-medium text-red-600">{aiError}</p>}
+              </div>
+
+              {/* Editable fields */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-txt-secondary">Rubrik / Kategori</label>
+                  <select
+                    value={categoryLabel}
+                    onChange={(e) => setCategoryLabel(e.target.value)}
+                    className="input w-full text-xs"
+                  >
+                    {categoryLabel && !rubrikList.some((r) => r.name.toUpperCase() === categoryLabel.toUpperCase()) && (
+                      <option value={categoryLabel}>{categoryLabel}</option>
+                    )}
+                    {rubrikList.map((r) => (
+                      <option key={r.id} value={r.name.toUpperCase()}>
+                        {r.name.toUpperCase()}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-txt-secondary">Kredit Sumber</label>
+                  <input
+                    type="text"
+                    value={sourceCredit}
+                    onChange={(e) => setSourceCredit(e.target.value)}
+                    className="input w-full text-xs"
+                    placeholder="Kartawarta"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="mb-1 block text-xs font-medium text-txt-secondary">Headline di Frame Video</label>
+                  <input
+                    type="text"
+                    value={headline}
+                    onChange={(e) => setHeadline(e.target.value)}
+                    className="input w-full text-sm"
+                  />
+                </div>
+
+                {/* VO Section */}
+                <div className="col-span-2 rounded-lg border border-primary/25 bg-primary/5 p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-primary">Voice-Over Intro, Tengah &amp; Closing</span>
+                    <select
+                      value={voVoice}
+                      onChange={(e) => setVoVoice(e.target.value as typeof voVoice)}
+                      className="input w-auto bg-white px-2 py-1 text-[11px]"
+                    >
+                      <option value="kore">Suara: Kore (Wanita • Jernih)</option>
+                      <option value="aoede">Suara: Aoede (Wanita • Hangat)</option>
+                      <option value="iapetus">Suara: Iapetus (Pria • Netral)</option>
+                      <option value="charon">Suara: Charon (Pria • Tegas)</option>
+                      <option value="fenrir">Suara: Fenrir (Pria • Dinamis)</option>
+                      <option value="puck">Suara: Puck (Energik)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-txt-secondary">
+                      VO Hook Pembuka / Clickbait
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={introScript}
+                      onChange={(e) => setIntroScript(e.target.value)}
+                      placeholder="Otomatis dibuat jika dikosongkan"
+                      className="input w-full bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-txt-secondary">
+                      VO &amp; Teks Isi Konten — Tengah (otomatis menyetel durasi seluruh gambar)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={mainScript}
+                      onChange={(e) => setMainScript(e.target.value)}
+                      className="input w-full bg-white text-xs leading-relaxed"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-txt-secondary">
+                      VO Penutup Singkat / Closing
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={closingScript}
+                      onChange={(e) => setClosingScript(e.target.value)}
+                      className="input w-full bg-white text-xs"
+                    />
+                  </div>
+                </div>
+
+                {/* Backsong (shared permanent library) */}
+                <div className="col-span-2 rounded-lg border border-border bg-surface-container-low p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-txt-primary">
+                      <Music2 size={13} className="text-primary" />
+                      Backsong / Musik Latar
+                    </span>
+                    <label className="cursor-pointer rounded border border-border bg-white px-2 py-1 text-[11px] font-medium text-txt-primary hover:bg-stone-50">
+                      {uploadingBgm ? "Mengunggah..." : "+ Upload Lagu Baru"}
+                      <input
+                        type="file"
+                        accept="audio/mpeg,audio/mp3,audio/mp4,audio/m4a,audio/wav,audio/aac"
+                        className="hidden"
+                        disabled={uploadingBgm}
+                        onChange={(e) => {
+                          handleUploadBgm(e.target.files?.[0]);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={bgmUrl || ""}
+                      onChange={(e) => {
+                        const val = e.target.value || null;
+                        setBgmUrl(val);
+                        const match = bgmTracks.find((t) => t.url === val);
+                        setBgmName(match?.name || "");
+                        if (val && typeof window !== "undefined") {
+                          window.localStorage.setItem("kw_tiktok_last_bgm", val);
+                        }
+                      }}
+                      className="input flex-1 text-xs bg-white"
+                    >
+                      <option value="">Tanpa Backsong</option>
+                      {bgmTracks.map((t) => (
+                        <option key={t.url} value={t.url}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    {bgmUrl && (
+                      <div className="flex items-center gap-1.5 text-[11px] text-txt-secondary">
+                        <span>Vol {bgmVolume}%</span>
+                        <input
+                          type="range"
+                          min={5}
+                          max={60}
+                          value={bgmVolume}
+                          onChange={(e) => setBgmVolume(Number(e.target.value))}
+                          className="w-20"
+                        />
+                      </div>
+                    )}
+                  </div>
+                  {bgmName && bgmUrl && <p className="text-[10px] text-txt-muted">Aktif: {bgmName}</p>}
+                </div>
+
+                <div className="col-span-2">
+                  <label className="mb-1 block text-xs font-medium text-txt-secondary">Caption TikTok / Reels</label>
+                  <textarea
+                    rows={3}
+                    value={caption}
+                    onChange={(e) => setCaption(e.target.value)}
+                    className="input w-full text-xs leading-relaxed"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="mb-1 block text-xs font-medium text-txt-secondary">
+                    Hashtags (pisahkan dengan koma)
+                  </label>
+                  <input
+                    type="text"
+                    value={hashtags}
+                    onChange={(e) => setHashtags(e.target.value)}
+                    className="input w-full text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex flex-col gap-2 border-t border-border bg-surface-container-low px-5 py-3">
+          {error && !jobId && (
+            <div className="flex items-start gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] text-red-700">
+              <AlertCircle size={13} className="mt-0.5 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            {!jobId && selectedArticle && (
+              <span
+                className={`text-[11px] font-semibold ${
+                  meetsMinImages ? "text-emerald-700" : "text-amber-700"
+                }`}
+              >
+                {meetsMinImages
+                  ? `✓ ${images.length} gambar siap`
+                  : `Kurang ${missingCount} gambar lagi (min. ${MIN_ARTICLE_IMAGES})`}
+              </span>
+            )}
+            <div className="ml-auto flex gap-2">
+              {!jobId && (
+                <>
+                  <button onClick={close} className="btn-ghost text-sm" disabled={submitting}>
+                    Batal
+                  </button>
+                  <button
+                    onClick={submit}
+                    disabled={!selectedArticle || !meetsMinImages || submitting || uploadingImages}
+                    className="btn-primary flex items-center gap-1.5 text-sm disabled:opacity-50"
+                  >
+                    {submitting ? <Loader2 size={14} className="animate-spin" /> : <Newspaper size={14} />}
+                    Buat Video 9:16 dari Artikel
+                  </button>
+                </>
+              )}
+              {jobId && job?.status === "SUCCEEDED" && (
+                <>
+                  <button onClick={reset} className="btn-secondary text-sm">
+                    Buat dari artikel lain
+                  </button>
+                  <button onClick={close} className="btn-primary text-sm">
+                    Selesai
+                  </button>
+                </>
+              )}
+              {jobId && job?.status === "FAILED" && (
+                <button onClick={reset} className="btn-primary text-sm">
+                  Coba lagi
+                </button>
+              )}
+              {running && (
+                <button onClick={close} className="btn-secondary text-sm">
+                  Tutup (lanjut di background)
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
