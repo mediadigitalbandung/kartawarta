@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import {
-  Plus,
   Search,
   Music2,
   Video,
@@ -195,7 +194,7 @@ export default function TiktokListPage() {
             TikTok Konten
           </h1>
           <p className="text-sm text-txt-secondary">
-            Otomasi & jadwal konten TikTok — upload media, atur caption, lalu export atau auto-post.
+            Kelola konten TikTok &amp; Reels 9:16 langsung lewat Clipper Video (upload foto/video hingga 50 file).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -205,19 +204,11 @@ export default function TiktokListPage() {
           <button
             type="button"
             onClick={() => setYtOpen(true)}
-            className="btn-secondary flex items-center gap-1.5 text-sm"
+            className="btn-primary flex items-center gap-1.5 text-sm"
           >
-            <Scissors size={15} className="text-red-600" />
-            Clipper Video / Link
+            <Scissors size={15} />
+            Clipper Video
           </button>
-          <Link href="/panel/tiktok/baru?mode=article" className="btn-primary flex items-center gap-1.5 text-sm">
-            <Sparkles size={14} />
-            Buat dari Artikel
-          </Link>
-          <Link href="/panel/tiktok/baru?mode=manual" className="btn-secondary flex items-center gap-1.5 text-sm">
-            <Plus size={14} />
-            Manual
-          </Link>
         </div>
       </div>
 
@@ -306,13 +297,14 @@ export default function TiktokListPage() {
         <div className="rounded-lg border border-border bg-surface p-10 text-center">
           <Inbox size={36} className="mx-auto text-border" />
           <p className="mt-3 text-base text-txt-secondary">Belum ada konten TikTok.</p>
-          <Link
-            href="/panel/tiktok/baru"
+          <button
+            type="button"
+            onClick={() => setYtOpen(true)}
             className="btn-primary mt-4 inline-flex items-center gap-1.5 text-sm"
           >
-            <Sparkles size={14} />
-            Buat konten pertama
-          </Link>
+            <Scissors size={14} />
+            Buat konten dengan Clipper Video
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -465,8 +457,6 @@ function YoutubeImportModal({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const [sourceTab, setSourceTab] = useState<"UPLOAD" | "URL">("UPLOAD");
-  const [url, setUrl] = useState("");
   const [uploadedFiles, setUploadedFiles] = useState<
     Array<{ url: string; name: string; kind: "VIDEO" | "IMAGE"; sizeMb: number; selected: boolean }>
   >([]);
@@ -569,27 +559,11 @@ function YoutubeImportModal({
 
   if (!open) return null;
 
-  const detectedLabel = (() => {
-    const u = url.toLowerCase();
-    if (!u.trim()) return "";
-    if (u.includes("youtube.com/shorts")) return "YouTube Shorts";
-    if (u.includes("youtube.com") || u.includes("youtu.be")) return "YouTube";
-    if (u.includes("tiktok.com")) return "TikTok";
-    if (u.includes("instagram.com")) return "Instagram";
-    if (u.includes("facebook.com") || u.includes("fb.watch")) return "Facebook Video";
-    if (u.includes("x.com") || u.includes("twitter.com")) return "X / Twitter";
-    if (u.includes("vimeo.com")) return "Vimeo";
-    if (/\.(mp4|webm|mov)/.test(u)) return "MP4 Langsung";
-    return "Link Video Web";
-  })();
-
   const selectedFiles = uploadedFiles.filter((f) => f.selected);
   const isMontageUpload =
-    sourceTab === "UPLOAD" &&
-    (selectedFiles.length > 1 ||
-      (selectedFiles.length === 1 && selectedFiles[0].kind === "IMAGE"));
-  const hasPhotoUpload =
-    sourceTab === "UPLOAD" && selectedFiles.some((f) => f.kind === "IMAGE");
+    selectedFiles.length > 1 ||
+    (selectedFiles.length === 1 && selectedFiles[0].kind === "IMAGE");
+  const hasPhotoUpload = selectedFiles.some((f) => f.kind === "IMAGE");
 
   const handleFilesUpload = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -700,30 +674,21 @@ function YoutubeImportModal({
     );
     const effectiveBrief =
       aiBrief.trim() || (!isGenericHeadline ? headline.trim() : "") || undefined;
-    const hasUploadSelection = sourceTab === "UPLOAD" && selectedFiles.length > 0;
-    const hasSourceUrl = sourceTab === "URL" && Boolean(url.trim());
-    if (!effectiveBrief && !hasUploadSelection && !hasSourceUrl) {
+    if (!effectiveBrief && selectedFiles.length === 0) {
       setAiError("Unggah & centang foto/video atau isi catatan topik singkat terlebih dahulu.");
       return;
     }
 
     setGeneratingDraft(true);
     try {
-      const firstVideo =
-        sourceTab === "UPLOAD"
-          ? selectedFiles.find((f) => f.kind === "VIDEO")?.url
-          : undefined;
+      const firstVideo = selectedFiles.find((f) => f.kind === "VIDEO")?.url;
       const res = await fetch("/api/tiktok/clip-ai-draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           brief: effectiveBrief,
           fileNames: selectedFiles.map((f) => f.name),
-          selectedMedia:
-            sourceTab === "UPLOAD"
-              ? selectedFiles.map((f) => ({ url: f.url, kind: f.kind, name: f.name }))
-              : undefined,
-          sourceUrl: sourceTab === "URL" ? url.trim() || undefined : undefined,
+          selectedMedia: selectedFiles.map((f) => ({ url: f.url, kind: f.kind, name: f.name })),
           localVideoUrl: firstVideo,
           categoryHint: categoryLabel.trim() || undefined,
           sourceCredit: sourceCredit.trim() || undefined,
@@ -777,12 +742,8 @@ function YoutubeImportModal({
   };
 
   const submit = async () => {
-    if (sourceTab === "UPLOAD" && selectedFiles.length === 0) {
+    if (selectedFiles.length === 0) {
       setError("Centang minimal 1 foto atau video yang ingin diklip/digabung.");
-      return;
-    }
-    if (sourceTab === "URL" && !url.trim()) {
-      setError("Tempel tautan video terlebih dahulu.");
       return;
     }
     setError("");
@@ -805,13 +766,9 @@ function YoutubeImportModal({
         caption: caption.trim() || null,
         hashtags: hashtags.trim() || null,
         rightsBasis: rightsBasis.trim() || null,
+        localFiles: selectedFiles.map((f) => ({ url: f.url, kind: f.kind })),
       };
-      if (sourceTab === "UPLOAD") {
-        payload.localFiles = selectedFiles.map((f) => ({ url: f.url, kind: f.kind }));
-        if (hasPhotoUpload) payload.photoDurationSec = photoDurationSec;
-      } else {
-        payload.url = url.trim();
-      }
+      if (hasPhotoUpload) payload.photoDurationSec = photoDurationSec;
       if (!isMontageUpload) {
         if (mode === "DIRECT") {
           payload.autoSplit = autoSplit;
@@ -848,7 +805,6 @@ function YoutubeImportModal({
   };
   const close = () => {
     reset();
-    setUrl("");
     setUploadedFiles([]);
     setHeadline("");
     setIntroScript("");
@@ -887,9 +843,9 @@ function YoutubeImportModal({
           <div className="flex items-start gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-[11px] text-emerald-900">
             <AlertCircle size={14} className="mt-0.5 shrink-0" />
             <span>
-              <strong>Upload langsung MP4/MOV/WebM</strong> (bebas error YouTube 429 &amp; blokir bot).
-              Semua klip otomatis terpotong <strong>~1 menit (9:16)</strong>, berlabel <strong>Sumber:</strong>,
-              dan tersimpan sebagai <strong>draft preview</strong> sebelum publish ke TikTok/Reels.
+              <strong>Upload langsung foto &amp; video</strong> (MP4/MOV/WebM/JPG/PNG/WebP, maks 50 file).
+              Otomatis dibungkus frame editorial 9:16 <strong>≤ 60 detik</strong> dengan VO hook intro &amp; closing,
+              opsional backsong &amp; caption bergerak, siap preview sebelum publish.
             </span>
           </div>
 
@@ -899,31 +855,8 @@ function YoutubeImportModal({
 
           {!jobId && (
             <>
-              {/* Source tabs: Upload MP4 (default) vs Link Video */}
-              <div className="grid grid-cols-2 gap-1 rounded-lg bg-stone-100 p-1 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setSourceTab("UPLOAD")}
-                  className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 font-semibold transition ${
-                    sourceTab === "UPLOAD" ? "bg-white text-txt-primary shadow-sm" : "text-txt-muted hover:text-txt-primary"
-                  }`}
-                >
-                  <Upload size={13} /> Upload Foto / Video
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSourceTab("URL")}
-                  className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 font-semibold transition ${
-                    sourceTab === "URL" ? "bg-white text-txt-primary shadow-sm" : "text-txt-muted hover:text-txt-primary"
-                  }`}
-                >
-                  Link Video (Opsional)
-                </button>
-              </div>
-
-              {/* Source input */}
-              {sourceTab === "UPLOAD" ? (
-                <div className="space-y-2.5">
+              {/* Direct media upload */}
+              <div className="space-y-2.5">
                   <label className="mb-1 block text-xs font-semibold text-txt-secondary">
                     Upload Foto &amp;/atau Video (maks 50 file — centang yang perlu diklip, Video ≤100MB, Foto ≤8MB)
                   </label>
@@ -1037,25 +970,6 @@ function YoutubeImportModal({
                     </div>
                   )}
                 </div>
-              ) : (
-                <div>
-                  <div className="mb-1 flex items-center justify-between">
-                    <label className="text-xs font-semibold text-txt-secondary">Link Video Sumber</label>
-                    {detectedLabel && (
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
-                        {detectedLabel}
-                      </span>
-                    )}
-                  </div>
-                  <input
-                    type="url"
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    placeholder="Link TikTok, Instagram, X, Vimeo, atau MP4 langsung"
-                    className="input w-full text-sm"
-                  />
-                </div>
-              )}
 
               {/* Mode selector (hidden when assembling a multi-file montage) */}
               {isMontageUpload ? (
@@ -1498,7 +1412,7 @@ function YoutubeImportModal({
                     type="text"
                     value={sourceCredit}
                     onChange={(e) => setSourceCredit(e.target.value)}
-                    placeholder={detectedLabel || "mis. Humas Pemkot / Antara"}
+                    placeholder="mis. Humas Pemkot / Antara"
                     className="input w-full text-sm"
                   />
                 </div>
