@@ -2552,10 +2552,15 @@ function SettingsTab() {
   const fbDaysLeft = fbExpiresAt ? Math.ceil((fbExpiresAt.getTime() - now.getTime()) / 86400000) : null;
   const isFbExpiringSoon = fbDaysLeft !== null && fbDaysLeft >= 0 && fbDaysLeft < 14;
 
+  const thExpiresAt = settings?.threads?.tokenExpiresAt ? new Date(settings.threads.tokenExpiresAt) : null;
+  const isThExpired = thExpiresAt ? thExpiresAt < now : false;
+  const thDaysLeft = thExpiresAt ? Math.ceil((thExpiresAt.getTime() - now.getTime()) / 86400000) : null;
+  const isThExpiringSoon = thDaysLeft !== null && thDaysLeft >= 0 && thDaysLeft < 14;
+
   return (
     <div className="space-y-6">
       {/* Expiry Warning Alert Banner */}
-      {(isIgExpired || isFbExpired || isIgExpiringSoon || isFbExpiringSoon) && (
+      {(isIgExpired || isFbExpired || isThExpired || isIgExpiringSoon || isFbExpiringSoon || isThExpiringSoon) && (
         <div className="rounded-lg border border-red-200 bg-red-50/80/70 backdrop-blur p-5 text-sm text-red-800">
           <div className="flex items-start gap-3">
             <span className="text-2xl mt-0.5">⚠️</span>
@@ -2566,9 +2571,11 @@ function SettingsTab() {
               <p className="text-xs leading-relaxed text-red-800 font-medium">
                 {isIgExpired && "• Access token Instagram Anda telah kedaluwarsa. "}
                 {isFbExpired && "• Access token Facebook Anda telah kedaluwarsa. "}
+                {isThExpired && "• Access token Threads Anda telah kedaluwarsa. "}
                 {isIgExpiringSoon && `• Access token Instagram Anda akan habis dalam ${igDaysLeft} hari. `}
                 {isFbExpiringSoon && `• Access token Facebook Anda akan habis dalam ${fbDaysLeft} hari. `}
-                Hal ini menyebabkan posting otomatis gagal dilakukan. Silakan ikuti panduan di bawah untuk memperbarui token Anda menggunakan token baru dari Meta Developers.
+                {isThExpiringSoon && `• Access token Threads Anda akan habis dalam ${thDaysLeft} hari. `}
+                Hal ini menyebabkan posting otomatis gagal dilakukan. Silakan perbarui token menggunakan panduan / tombol otorisasi di bawah.
               </p>
             </div>
           </div>
@@ -3552,13 +3559,21 @@ function SettingsTab() {
             <Share2 size={16} className="text-emerald-500" />
             Threads
           </h3>
-          {settings.threads?.hasAccessToken ? (
-            <span className="inline-flex items-center rounded-md bg-green-50 px-2.5 py-0.5 text-xs font-semibold text-green-700 ring-1 ring-inset ring-green-600/20">
-              ✅ Terkoneksi
-            </span>
-          ) : (
+          {!settings.threads?.hasAccessToken ? (
             <span className="inline-flex items-center rounded-md bg-gray-50 px-2.5 py-0.5 text-xs font-semibold text-gray-600 ring-1 ring-inset ring-gray-500/10">
               Belum Terkoneksi
+            </span>
+          ) : isThExpired ? (
+            <span className="inline-flex items-center rounded-md bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700 ring-1 ring-inset ring-red-600/20">
+              ❌ Token Kedaluwarsa{thExpiresAt ? ` (${thExpiresAt.toLocaleDateString("id-ID")})` : ""}
+            </span>
+          ) : !settings.threads?.enabled ? (
+            <span className="inline-flex items-center rounded-md bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20">
+              Nonaktif
+            </span>
+          ) : (
+            <span className="inline-flex items-center rounded-md bg-green-50 px-2.5 py-0.5 text-xs font-semibold text-green-700 ring-1 ring-inset ring-green-600/20">
+              ✅ Terkoneksi{thDaysLeft !== null ? ` (${thDaysLeft} hari tersisa)` : ""}
             </span>
           )}
         </div>
@@ -3597,11 +3612,11 @@ function SettingsTab() {
             
             <div className="flex-1 w-full">
               <label className="block text-[11px] font-semibold text-txt-secondary mb-1">
-                Langkah 2: Tempel Kode Otorisasi (?code=...)
+                Langkah 2: Tempel URL Redirect atau Kode (?code=...)
               </label>
               <input
                 type="text"
-                placeholder="Tempel kode di sini..."
+                placeholder="https://kartawarta.com/?code=...#_ atau kode saja"
                 className="input w-full py-2 text-sm"
                 value={threadsAuthCode}
                 onChange={(e) => setThreadsAuthCode(e.target.value)}
@@ -3624,7 +3639,7 @@ function SettingsTab() {
             </div>
           </div>
           <p className="text-[10px] text-txt-muted leading-relaxed">
-            *Setelah Anda memberikan izin di Threads, Anda akan dialihkan kembali ke kartawarta.com. Salin parameter kode (semua karakter setelah <code>?code=</code> di bilah alamat browser Anda) dan tempel di atas.
+            *Setelah klik Izinkan di Threads, Anda akan dialihkan kembali ke <code>kartawarta.com/?code=...#_</code>. Langsung salin <strong>seluruh URL di address bar</strong> (atau kodenya saja) lalu tempel di atas — karakter <code>#_</code> otomatis dibersihkan. Kode hanya berlaku 1 kali pakai &amp; cepat kedaluwarsa.
           </p>
         </div>
 

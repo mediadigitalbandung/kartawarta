@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { encryptSecret } from "@/lib/crypto-secrets";
+import { clearMetaTokenCooldown } from "@/lib/social/anti-ban";
 import {
   ApiError,
   errorResponse,
@@ -13,6 +14,38 @@ export const dynamic = "force-dynamic";
 
 const REDIRECT_URI = "https://kartawarta.com/";
 
+/**
+ * Clean pasted Threads OAuth authorization code:
+ * - Accepts raw code, `?code=...`, `code=...`, or the full redirect URL
+ * - Always strips Meta's trailing `#_` fragment and any extra query params
+ */
+function extractThreadsAuthCode(rawInput: string): string {
+  let raw = rawInput.trim();
+  if (!raw) return "";
+
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const parsed = new URL(raw);
+      raw = parsed.searchParams.get("code") || "";
+    } catch {
+      // fall through to manual cleanup
+    }
+  } else {
+    const codeMatch = raw.match(/(?:^|[?&])code=([^&#\s]+)/i);
+    if (codeMatch?.[1]) raw = codeMatch[1];
+  }
+
+  raw = raw.split("#")[0].split("&")[0].trim();
+  if (raw.includes("%")) {
+    try {
+      raw = decodeURIComponent(raw);
+    } catch {
+      // keep raw
+    }
+  }
+  return raw.replace(/#_?$/, "").trim();
+}
+
 export async function POST(req: NextRequest) {
   try {
     const session = await requireRole(["SUPER_ADMIN"]);
@@ -21,6 +54,13 @@ export async function POST(req: NextRequest) {
 
     if (!code || typeof code !== "string") {
       throw new ApiError("Kode otorisasi wajib disertakan.", 400);
+    }
+    const cleanCode = extractThreadsAuthCode(code);
+    if (!cleanCode) {
+      throw new ApiError(
+        "Format kode otorisasi tidak valid. Tempel full URL redirect atau nilai setelah ?code=.",
+        400
+      );
     }
 
     const clientId = process.env.THREADS_APP_ID;
@@ -41,17 +81,19 @@ export async function POST(req: NextRequest) {
         client_secret: clientSecret,
         grant_type: "authorization_code",
         redirect_uri: REDIRECT_URI,
-        code: code.trim(),
+        code: cleanCode,
       }).toString(),
       signal: AbortSignal.timeout(15000),
     });
 
     const exchangeJson = await exchangeRes.json();
     if (!exchangeRes.ok) {
-      throw new ApiError(
-        exchangeJson.error?.message || "Gagal menukarkan kode otorisasi Threads.",
-        exchangeRes.status
-      );
+      const rawErr = exchangeJson.error?.message || "Gagal menukarkan kode otorisasi Threads.";
+      const friendly =
+        /invalid verification code|code has been used|expired/i.test(rawErr)
+          ? `${rawErr} — Kode otorisasi Threads hanya berlaku 1 kali pakai dan cepat kedaluwarsa. Klik ulang "Buka Link Otorisasi Threads" lalu segera tempel kode baru.`
+          : rawErr;
+      throw new ApiError(friendly, exchangeRes.status);
     }
 
     const shortLivedToken = exchangeJson.access_token;
@@ -105,6 +147,9 @@ export async function POST(req: NextRequest) {
       update: { autoPublishThreads: true },
       create: { id: "global", autoPublishThreads: true },
     });
+
+    // Clear any stale TOKEN_EXPIRED cooldown so posting resumes immediately
+    await clearMetaTokenCooldown("THREADS").catch(() => {});
 
     await logAudit(
       session.user.id,
