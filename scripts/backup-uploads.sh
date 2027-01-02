@@ -6,7 +6,8 @@
 # A VPS loss would destroy all article hero images and editor-uploaded media.
 #
 # Produces: /var/backups/kartawarta/uploads-YYYY-MM-DD.tgz
-# Keeps last UPLOADS_RETENTION_DAYS (default 7) tarballs locally.
+# Keeps the newest UPLOADS_RETENTION_DAYS (default 2) tarballs locally.
+# Excludes temporary uploaded clipper source files (uploads/tiktok-media/*).
 # Off-site sync is handled by backup-offsite.sh (runs at 04:00 after this).
 #
 # Install:
@@ -20,7 +21,7 @@ set -euo pipefail
 
 UPLOADS_DIR="/var/www/kartawarta/public/uploads"
 BACKUP_DIR="/var/backups/kartawarta"
-RETENTION_DAYS="${UPLOADS_RETENTION_DAYS:-7}"
+RETENTION_DAYS="${UPLOADS_RETENTION_DAYS:-2}"
 LOG_FILE="/var/log/kartawarta-uploads-backup.log"
 TIMESTAMP=$(date +%F)
 OUTPUT_FILE="$BACKUP_DIR/uploads-$TIMESTAMP.tgz"
@@ -50,13 +51,15 @@ mkdir -p "$BACKUP_DIR"
 
 echo "[$(date -Iseconds)] [uploads-backup] Starting uploads backup -> $OUTPUT_FILE" >> "$LOG_FILE"
 
-# Count files being backed up for reporting.
-FILE_COUNT=$(find "$UPLOADS_DIR" -type f | wc -l)
-echo "[$(date -Iseconds)] [uploads-backup] Files in uploads dir: $FILE_COUNT" >> "$LOG_FILE"
+# Count files being backed up (excluding temporary tiktok-media clipper sources).
+FILE_COUNT=$(find "$UPLOADS_DIR" -path "$UPLOADS_DIR/tiktok-media/*" -prune -o -type f -print | wc -l)
+echo "[$(date -Iseconds)] [uploads-backup] Files in uploads dir (excl. tiktok-media): $FILE_COUNT" >> "$LOG_FILE"
 
 # Create tarball. -C changes to parent dir so archive paths are relative to it.
+# Exclude temporary clipper source uploads (auto-deleted after processing).
 tar -czf "$OUTPUT_FILE" \
   -C "$(dirname "$UPLOADS_DIR")" \
+  --exclude="uploads/tiktok-media/*" \
   "$(basename "$UPLOADS_DIR")" \
   2>>"$LOG_FILE"
 
@@ -72,7 +75,8 @@ fi
 FILE_SIZE=$(stat -c%s "$OUTPUT_FILE" 2>/dev/null || stat -f%z "$OUTPUT_FILE" 2>/dev/null || echo "unknown")
 echo "[$(date -Iseconds)] [uploads-backup] OK: $OUTPUT_FILE ($FILE_SIZE bytes, $FILE_COUNT source files)" >> "$LOG_FILE"
 
-# Retention: delete local uploads tarballs older than RETENTION_DAYS.
-find "$BACKUP_DIR" -maxdepth 1 -name "uploads-*.tgz" -mtime +"$RETENTION_DAYS" -delete 2>>"$LOG_FILE" || true
+# Retention: deterministically keep only the newest RETENTION_DAYS tarballs.
+KEEP_COUNT=$((RETENTION_DAYS > 0 ? RETENTION_DAYS : 1))
+ls -1t "$BACKUP_DIR"/uploads-*.tgz 2>/dev/null | tail -n +$((KEEP_COUNT + 1)) | xargs -r rm -f 2>>"$LOG_FILE" || true
 
 echo "[$(date -Iseconds)] [uploads-backup] Uploads backup completed." >> "$LOG_FILE"
