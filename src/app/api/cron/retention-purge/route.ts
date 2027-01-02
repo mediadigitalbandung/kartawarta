@@ -106,18 +106,49 @@ export async function POST(req: NextRequest) {
     });
     const clipJobsPurged = clipJobResult.count;
 
-    // 7. Delete orphaned TikTok media files (not referenced by any slot) older
-    //    than 30 days. The render/clip pipelines write MP4s here that leak once
-    //    their slot/content is deleted. The 30-day age guard protects fresh
-    //    uploads not yet attached to a slot.
+    // 7. Delete orphaned/abandoned TikTok source media files in tiktok-media
+    //    older than 2 days (completed jobs already auto-delete immediately in
+    //    youtube-clip-worker.mjs). Protects anything referenced by a slot or
+    //    still attached to a QUEUED/RUNNING clip job.
     let orphanMediaDeleted = 0;
     try {
       const dir = path.join(process.cwd(), "public", "uploads", "tiktok-media");
       const files = await readdir(dir).catch(() => [] as string[]);
       if (files.length) {
-        const slots = await prisma.tiktokMediaSlot.findMany({ select: { url: true } });
+        const [slots, activeJobs] = await Promise.all([
+          prisma.tiktokMediaSlot.findMany({ select: { url: true } }),
+          prisma.youtubeClipJob.findMany({
+            where: { status: { in: ["QUEUED", "RUNNING"] } },
+            select: { id: true, sourceUrl: true },
+          }),
+        ]);
         const referenced = new Set(slots.map((s) => s.url));
-        const cutoff = subDays(now, 30).getTime();
+        for (const aj of activeJobs) {
+          if (aj.sourceUrl) referenced.add(aj.sourceUrl);
+        }
+        if (activeJobs.length > 0) {
+          const optRows = await prisma.systemSetting.findMany({
+            where: { key: { in: activeJobs.map((aj) => `yt_clip_opts_${aj.id}`) } },
+            select: { value: true },
+          });
+          for (const row of optRows) {
+            try {
+              const parsed =
+                typeof row.value === "string"
+                  ? JSON.parse(row.value)
+                  : (row.value as Record<string, unknown>);
+              if (typeof parsed?.localFilePath === "string") referenced.add(parsed.localFilePath);
+              if (Array.isArray(parsed?.multiItems)) {
+                for (const it of parsed.multiItems) {
+                  if (it && typeof it.url === "string") referenced.add(it.url);
+                }
+              }
+            } catch {
+              // ignore malformed opt row
+            }
+          }
+        }
+        const cutoff = subDays(now, 2).getTime();
         for (const f of files) {
           if (referenced.has(`/uploads/tiktok-media/${f}`)) continue;
           const full = path.join(dir, f);

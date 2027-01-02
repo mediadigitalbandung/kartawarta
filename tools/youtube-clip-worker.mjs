@@ -17,7 +17,7 @@
 
 import { PrismaClient } from "@prisma/client";
 import { spawn } from "node:child_process";
-import { mkdir, rm, readFile, stat, readdir, copyFile, writeFile } from "node:fs/promises";
+import { mkdir, rm, readFile, stat, readdir, copyFile, writeFile, unlink } from "node:fs/promises";
 import { randomBytes, createDecipheriv } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
@@ -1344,6 +1344,89 @@ function pickSpreadItems(items, maxCount) {
   return out;
 }
 
+async function cleanupUploadedSourceMedia(jobId, candidateUrls) {
+  const uniqueUrls = Array.from(
+    new Set(
+      (candidateUrls || [])
+        .map((u) => (typeof u === "string" ? u.trim() : ""))
+        .filter((u) => u.startsWith("/uploads/tiktok-media/")),
+    ),
+  );
+  if (!uniqueUrls.length) return { deleted: 0, freedBytes: 0 };
+
+  const mediaRoot = path.resolve(process.cwd(), "public", "uploads", "tiktok-media");
+
+  // Protect any file still referenced by a TiktokMediaSlot or another QUEUED/RUNNING clip job
+  const activeJobs = await prisma.youtubeClipJob
+    .findMany({
+      where: {
+        id: { not: jobId },
+        status: { in: ["QUEUED", "RUNNING"] },
+      },
+      select: { id: true, sourceUrl: true },
+    })
+    .catch(() => []);
+
+  const protectedUrls = new Set();
+  for (const aj of activeJobs) {
+    if (aj.sourceUrl && aj.sourceUrl.startsWith("/uploads/tiktok-media/")) {
+      protectedUrls.add(aj.sourceUrl.trim());
+    }
+  }
+  if (activeJobs.length > 0) {
+    const optRows = await prisma.systemSetting
+      .findMany({
+        where: { key: { in: activeJobs.map((aj) => `yt_clip_opts_${aj.id}`) } },
+        select: { value: true },
+      })
+      .catch(() => []);
+    for (const row of optRows) {
+      let parsed = null;
+      try {
+        parsed = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
+      } catch {
+        parsed = null;
+      }
+      if (!parsed || typeof parsed !== "object") continue;
+      if (typeof parsed.localFilePath === "string") protectedUrls.add(parsed.localFilePath.trim());
+      if (Array.isArray(parsed.multiItems)) {
+        for (const it of parsed.multiItems) {
+          if (it && typeof it.url === "string") protectedUrls.add(it.url.trim());
+        }
+      }
+    }
+  }
+
+  const slotRows = await prisma.tiktokMediaSlot
+    .findMany({
+      where: { url: { in: uniqueUrls } },
+      select: { url: true },
+    })
+    .catch(() => []);
+  for (const sr of slotRows) {
+    if (sr.url) protectedUrls.add(sr.url.trim());
+  }
+
+  let deleted = 0;
+  let freedBytes = 0;
+  for (const rel of uniqueUrls) {
+    if (protectedUrls.has(rel)) continue;
+    const resolved = path.resolve(process.cwd(), "public", rel.replace(/^\/+/, ""));
+    if (!resolved.startsWith(mediaRoot + path.sep)) continue;
+    const st = await stat(resolved).catch(() => null);
+    if (!st || !st.isFile()) continue;
+    await unlink(resolved).catch(() => {});
+    deleted += 1;
+    freedBytes += st.size;
+  }
+
+  if (deleted > 0) {
+    const mb = (freedBytes / 1024 / 1024).toFixed(1);
+    log(`job ${jobId}: auto-deleted ${deleted} uploaded source file(s) from tiktok-media (${mb} MB freed)`);
+  }
+  return { deleted, freedBytes };
+}
+
 async function processJob(job) {
   const [opts, styleCfg] = await Promise.all([loadJobOpts(job.id), loadContentDefaults()]);
   const frameStyle = "FULL_VERTICAL"; // Always strictly full-bleed Portrait 9:16
@@ -2046,7 +2129,7 @@ async function processJob(job) {
           status: "READY",
           accountId: resolvedAccountId,
           sourceArticleId: typeof opts.sourceArticleId === "string" && opts.sourceArticleId.trim() ? opts.sourceArticleId.trim() : null,
-          sourceVideoUrl: job.sourceUrl,
+          sourceVideoUrl: job.sourceUrl.startsWith("/uploads/tiktok-media/") ? null : job.sourceUrl,
           sourceClipJobId: job.id,
           overlayJson: {
             hook: c.headline,
@@ -2105,6 +2188,17 @@ async function processJob(job) {
       },
     });
     log(`job ${job.id} done: ${resultContentIds.length} READY contents`);
+
+    // Auto-delete temporary uploaded source files in /uploads/tiktok-media/ once content is created
+    // (never touches article images in /uploads/, BGM library, or finished /uploads/tiktok-videos/ outputs)
+    const sourceCandidates = [
+      job.sourceUrl,
+      localFileRel,
+      ...(multiItems ? multiItems.map((m) => m?.url) : []),
+    ];
+    await cleanupUploadedSourceMedia(job.id, sourceCandidates).catch((err) => {
+      log(`job ${job.id}: cleanup warning: ${err instanceof Error ? err.message : String(err)}`);
+    });
   } catch (e) {
     const rawMsg = e instanceof Error ? e.message : String(e);
     const friendly =
