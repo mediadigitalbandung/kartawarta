@@ -848,6 +848,57 @@ async function synthesizeVoiceOverWav(text, outWavPath, preferredVoice = "kore",
     log("VO Gemini direct fallback error:", e instanceof Error ? e.message.slice(0, 160) : e);
   }
 
+  // 3) Fallback: Google Cloud Text-to-Speech (id-ID Neural2) using existing service account
+  //    Activate once in Google Cloud Console -> "Cloud Text-to-Speech API" (1M Neural2 chars/mo free).
+  try {
+    const gcRow = await prisma.systemSetting.findUnique({ where: { key: "google_credentials_json" } });
+    if (gcRow?.value) {
+      const creds = JSON.parse(decryptSecret(gcRow.value));
+      const { google } = await import("googleapis");
+      const auth = new google.auth.GoogleAuth({
+        credentials: creds,
+        scopes: ["https://www.googleapis.com/auth/cloud-platform"],
+      });
+      const accessToken = await auth.getAccessToken();
+      if (accessToken) {
+        const res = await fetch("https://texttospeech.googleapis.com/v1/text:synthesize", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            input: { text: clean },
+            voice: {
+              languageCode: "id-ID",
+              name: ["charon", "fenrir", "puck", "iapetus"].includes(voice)
+                ? "id-ID-Neural2-B"
+                : "id-ID-Neural2-A",
+            },
+            audioConfig: { audioEncoding: "LINEAR16", sampleRateHertz: 24000 },
+          }),
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (res.ok) {
+          const j = await res.json().catch(() => ({}));
+          if (j?.audioContent) {
+            await writeFile(outWavPath, Buffer.from(j.audioContent, "base64"));
+            const dur = await probeDurationSec(outWavPath);
+            if (dur >= 0.8) {
+              log(`VO synthesized via google-cloud-tts id-ID Neural2 (${clean.length} chars) -> ${dur.toFixed(2)}s`);
+              return { durationSec: dur, provider: "google-cloud-tts", path: outWavPath };
+            }
+          }
+        } else if (res.status !== 403) {
+          const body = await res.text().catch(() => "");
+          log(`VO Cloud TTS HTTP ${res.status}: ${body.slice(0, 140)}`);
+        }
+      }
+    }
+  } catch (e) {
+    log("VO Cloud TTS fallback error:", e instanceof Error ? e.message.slice(0, 140) : e);
+  }
+
   throw new Error("Gagal membuat voice-over wajib (Intro/Closing). Pastikan OmniRoute TTS aktif.");
 }
 

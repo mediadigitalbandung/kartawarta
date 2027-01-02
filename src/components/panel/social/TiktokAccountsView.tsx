@@ -72,6 +72,11 @@ interface YoutubeApiSettings {
   channelId: string | null;
   channelTitle: string | null;
   channelThumb: string | null;
+  stats?: {
+    subscriberCount: number;
+    viewCount: number;
+    videoCount: number;
+  } | null;
 }
 
 function TiktokAccountsContent({ embedded = false }: { embedded?: boolean }) {
@@ -760,6 +765,23 @@ function TiktokAccountsContent({ embedded = false }: { embedded?: boolean }) {
               )
             )}
           </div>
+
+          {ytSettings.isConnected && ytSettings.stats && (
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-lg border border-stone-200/70 bg-[#faf9f6] px-3 py-2 text-center">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-txt-muted">Subscriber</p>
+                <p className="text-base font-bold text-txt-primary">{ytSettings.stats.subscriberCount.toLocaleString("id-ID")}</p>
+              </div>
+              <div className="rounded-lg border border-stone-200/70 bg-[#faf9f6] px-3 py-2 text-center">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-txt-muted">Video</p>
+                <p className="text-base font-bold text-txt-primary">{ytSettings.stats.videoCount.toLocaleString("id-ID")}</p>
+              </div>
+              <div className="rounded-lg border border-stone-200/70 bg-[#faf9f6] px-3 py-2 text-center">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-txt-muted">Total Views</p>
+                <p className="text-base font-bold text-txt-primary">{ytSettings.stats.viewCount.toLocaleString("id-ID")}</p>
+              </div>
+            </div>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>

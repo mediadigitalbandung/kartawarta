@@ -7,6 +7,7 @@ import {
   successResponse,
 } from "@/lib/api-utils";
 import {
+  fetchYoutubeChannelStats,
   getYoutubeRedirectUri,
   getYoutubeSettings,
   saveYoutubeSettings,
@@ -41,7 +42,9 @@ export async function GET() {
   try {
     await requireRole(["SUPER_ADMIN"]);
     const cfg = await getYoutubeSettings();
-    return successResponse(serialize(cfg));
+    const stats =
+      cfg.refreshToken && cfg.channelId ? await fetchYoutubeChannelStats() : null;
+    return successResponse({ ...serialize(cfg), stats });
   } catch (err) {
     return errorResponse(err);
   }

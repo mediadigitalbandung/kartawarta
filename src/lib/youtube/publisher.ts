@@ -176,6 +176,34 @@ export async function fetchYoutubeChannelInfo(accessToken: string): Promise<{
   };
 }
 
+export interface YoutubeChannelStats {
+  subscriberCount: number;
+  viewCount: number;
+  videoCount: number;
+}
+
+/** Best-effort live channel statistics (subscribers, views, videos). */
+export async function fetchYoutubeChannelStats(): Promise<YoutubeChannelStats | null> {
+  try {
+    const token = await getValidYoutubeAccessToken();
+    const res = await fetch(`${YOUTUBE_API_BASE}/channels?part=statistics&mine=true`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(6_000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const st = json?.items?.[0]?.statistics;
+    if (!st) return null;
+    return {
+      subscriberCount: Number(st.subscriberCount || 0),
+      viewCount: Number(st.viewCount || 0),
+      videoCount: Number(st.videoCount || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function getValidYoutubeAccessToken(): Promise<string> {
   const cfg = await getYoutubeSettings();
   if (!cfg.clientId || !cfg.clientSecret) {
