@@ -7,6 +7,8 @@
  *   2. Quality-approved, indexable Sorotan (`getIndexableSorotanEntries()`, `index, follow`)
  *      with `indexStatus IN ('failed', 'pending', null)` — using leftover daily quota while
  *      leaving headroom reserved for brand-new breaking articles.
+ *   3. Oldest PUBLISHED Articles whose `lastIndexedAt` is >30 days ago (only once Priority 1
+ *      and Priority 2 queues are completely empty, so idle quota keeps refreshing old news).
  *
  * Stops immediately on `QUOTA_EXCEEDED_DAILY` / 429 so remaining rows stay
  * queued as `pending` rather than being overwritten as hard failures.
@@ -20,9 +22,10 @@ import { getIndexableSorotanEntries } from "@/lib/seo/sorotan-quality";
 const SITE_URL =
   process.env.NEXT_PUBLIC_APP_URL || "https://kartawarta.com";
 export const DEFAULT_RETRY_BATCH = 50;
-// Keep daily headroom (~50 req) exclusively for brand-new published Articles.
-const DAILY_SOROTAN_TOTAL_CAP = 150;
-const PER_RUN_SOROTAN_CAP = 25;
+// Keep daily headroom (~20 req) exclusively for brand-new published Articles.
+const DAILY_SOROTAN_TOTAL_CAP = 180;
+const PER_RUN_SOROTAN_CAP = 35;
+const PER_RUN_REFRESH_CAP = 15;
 
 export function isQuotaError(error?: string | null): boolean {
   if (!error) return false;
@@ -47,6 +50,13 @@ export interface RetryIndexingSummary {
     deferredQuota: number;
     skippedReason?: string;
     stoppedEarly?: string;
+  };
+  refreshedArticles?: {
+    found: number;
+    processed: number;
+    succeeded: number;
+    failed: number;
+    deferredQuota: number;
   };
   indexNow: { success: boolean; error?: string };
 }
@@ -210,7 +220,64 @@ export async function retryPendingAndFailedArticles(
     }
   }
 
-  // Send all touched URLs (Articles first, then approved Sorotan) to IndexNow too.
+  // ── Priority 3: Refresh oldest PUBLISHED Articles (>30d) when queues empty ─
+  let refFound = 0;
+  let refProcessed = 0;
+  let refSucceeded = 0;
+  let refFailed = 0;
+  let refDeferred = 0;
+  const remainingAfterSorotan = Math.max(0, limit - artProcessed - sorProcessed);
+  if (!quotaHit && !sorStoppedEarly && sorFound === 0 && remainingAfterSorotan > 0) {
+    const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const [artLast24h, sorLast24h] = await Promise.all([
+      prisma.article.count({
+        where: { status: "PUBLISHED", lastIndexedAt: { gte: since24h } },
+      }),
+      prisma.sorotan.count({
+        where: { indexStatus: "submitted", lastIndexedAt: { gte: since24h } },
+      }),
+    ]);
+    const refreshHeadroom = Math.max(0, DAILY_SOROTAN_TOTAL_CAP - (artLast24h + sorLast24h));
+    const refreshLimit = Math.min(remainingAfterSorotan, PER_RUN_REFRESH_CAP, refreshHeadroom);
+    if (refreshLimit > 0) {
+      const olderThan30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const staleArts = await prisma.article.findMany({
+        where: {
+          status: "PUBLISHED",
+          indexStatus: "submitted",
+          lastIndexedAt: { lt: olderThan30d },
+        },
+        orderBy: { lastIndexedAt: "asc" },
+        take: refreshLimit,
+        select: { id: true, slug: true },
+      });
+      refFound = staleArts.length;
+      for (const a of staleArts) {
+        const url = `${SITE_URL}/berita/${a.slug}`;
+        pingUrls.push(url);
+        const r = await submitUrlToGoogle(url, "URL_UPDATED");
+        if (!r.success && isQuotaError(r.error)) {
+          refDeferred++;
+          break;
+        }
+        refProcessed++;
+        if (r.success) refSucceeded++;
+        else refFailed++;
+        await prisma.article
+          .update({
+            where: { id: a.id },
+            data: {
+              indexStatus: r.success ? "submitted" : "failed",
+              indexLastError: r.success ? null : (r.error ?? "Unknown error").slice(0, 500),
+              lastIndexedAt: new Date(),
+            },
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  // Send all touched URLs (Articles first, then approved Sorotan, then refreshed Articles) to IndexNow too.
   const indexNow = pingUrls.length > 0 ? await pingIndexNow(pingUrls) : { success: true };
 
   return {
@@ -231,6 +298,13 @@ export async function retryPendingAndFailedArticles(
       deferredQuota: sorDeferred,
       ...(sorSkippedReason ? { skippedReason: sorSkippedReason } : {}),
       ...(sorStoppedEarly ? { stoppedEarly: sorStoppedEarly } : {}),
+    },
+    refreshedArticles: {
+      found: refFound,
+      processed: refProcessed,
+      succeeded: refSucceeded,
+      failed: refFailed,
+      deferredQuota: refDeferred,
     },
     indexNow,
   };
