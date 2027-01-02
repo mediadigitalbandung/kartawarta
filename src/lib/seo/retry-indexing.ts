@@ -23,9 +23,23 @@ const SITE_URL =
   process.env.NEXT_PUBLIC_APP_URL || "https://kartawarta.com";
 export const DEFAULT_RETRY_BATCH = 50;
 // Keep daily headroom (~20 req) exclusively for brand-new published Articles.
-const DAILY_SOROTAN_TOTAL_CAP = 180;
+// In the final hour before Google's midnight Pacific Time reset (23:00–23:59 PT,
+// i.e. 14:00–14:59 WIB in PST / 13:00–13:59 WIB in PDT), unlock the full 200/day
+// cap so unused quota is spent on pending main articles first, then approved Sorotan.
+const DAILY_NORMAL_CAP = 180;
+const DAILY_PRERESET_CAP = 200;
 const PER_RUN_SOROTAN_CAP = 35;
 const PER_RUN_REFRESH_CAP = 15;
+
+export function isPreResetWindow(now = new Date()): boolean {
+  const ptHourStr = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    hour: "numeric",
+    hour12: false,
+  }).format(now);
+  const ptHour = Number.parseInt(ptHourStr, 10) % 24;
+  return ptHour === 23;
+}
 
 export function isQuotaError(error?: string | null): boolean {
   if (!error) return false;
@@ -58,12 +72,17 @@ export interface RetryIndexingSummary {
     failed: number;
     deferredQuota: number;
   };
+  preResetSweep: boolean;
+  dailyCap: number;
   indexNow: { success: boolean; error?: string };
 }
 
 export async function retryPendingAndFailedArticles(
   limit = DEFAULT_RETRY_BATCH,
 ): Promise<RetryIndexingSummary> {
+  const preResetSweep = isPreResetWindow();
+  const dailyCap = preResetSweep ? DAILY_PRERESET_CAP : DAILY_NORMAL_CAP;
+
   // ── Priority 1: Main PUBLISHED Articles ──────────────────────────────────
   const articles = await prisma.article.findMany({
     where: {
@@ -151,13 +170,13 @@ export async function retryPendingAndFailedArticles(
       getIndexableSorotanEntries(),
     ]);
     approvedTotal = approvedEntries.length;
-    const dailyHeadroom = Math.max(0, DAILY_SOROTAN_TOTAL_CAP - (artLast24h + sorLast24h));
+    const dailyHeadroom = Math.max(0, dailyCap - (artLast24h + sorLast24h));
     const sorLimit = Math.min(remainingBatch, PER_RUN_SOROTAN_CAP, dailyHeadroom);
 
     if (approvedEntries.length === 0) {
       sorSkippedReason = "no-approved-sorotan";
     } else if (sorLimit <= 0) {
-      sorSkippedReason = `reserved-for-articles (24h used=${artLast24h + sorLast24h}/${DAILY_SOROTAN_TOTAL_CAP})`;
+      sorSkippedReason = `reserved-for-articles (24h used=${artLast24h + sorLast24h}/${dailyCap})`;
     } else {
       const approvedSlugs = approvedEntries.map((e) => e.slug);
       const sorotanRows = await prisma.sorotan.findMany({
@@ -237,7 +256,7 @@ export async function retryPendingAndFailedArticles(
         where: { indexStatus: "submitted", lastIndexedAt: { gte: since24h } },
       }),
     ]);
-    const refreshHeadroom = Math.max(0, DAILY_SOROTAN_TOTAL_CAP - (artLast24h + sorLast24h));
+    const refreshHeadroom = Math.max(0, dailyCap - (artLast24h + sorLast24h));
     const refreshLimit = Math.min(remainingAfterSorotan, PER_RUN_REFRESH_CAP, refreshHeadroom);
     if (refreshLimit > 0) {
       const olderThan30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -306,6 +325,8 @@ export async function retryPendingAndFailedArticles(
       failed: refFailed,
       deferredQuota: refDeferred,
     },
+    preResetSweep,
+    dailyCap,
     indexNow,
   };
 }
