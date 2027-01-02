@@ -10,7 +10,7 @@
  * let the PDF route wrap it (jspdf works in Node too via the same API).
  */
 
-import sharp from "sharp";
+import sharp, { type OverlayOptions } from "sharp";
 import QRCode from "qrcode";
 import { prisma } from "@/lib/prisma";
 import { roleLabelsMap } from "@/lib/roles";
@@ -298,7 +298,7 @@ export async function renderMembershipCard(input: CardRenderInput): Promise<Buff
   <text x="${QR_X + QR / 2}" y="${QR_Y + QR + 22}" text-anchor="middle" font-family="'Work Sans','Helvetica',sans-serif" font-size="13" fill="#5d6066">Pindai untuk verifikasi</text>
 </svg>`;
 
-  const overlays: sharp.OverlayOptions[] = [
+  const overlays: OverlayOptions[] = [
     { input: Buffer.from(svg), left: 0, top: 0 }, // background + frames + all text
   ];
   if (photo) overlays.push({ input: photo, left: PHOTO_X, top: PHOTO_Y });
@@ -382,7 +382,7 @@ export async function renderMembershipCardBack(input: CardRenderInput): Promise<
   <text x="${BAR_X + BAR_W / 2}" y="${BAR_Y + BAR_H + 22}" text-anchor="middle" font-family="'Work Sans','Helvetica',sans-serif" font-size="16" font-weight="600" letter-spacing="2" fill="#001530">${escapeXml(input.number)}</text>
 </svg>`;
 
-  const overlays: sharp.OverlayOptions[] = [{ input: Buffer.from(svg), left: 0, top: 0 }];
+  const overlays: OverlayOptions[] = [{ input: Buffer.from(svg), left: 0, top: 0 }];
   if (logo) overlays.push({ input: logo, left: 60, top: 20 });
 
   return sharp({ create: { width: W, height: H, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } } })
@@ -443,7 +443,7 @@ export async function renderLanyardFront(input: CardRenderInput): Promise<Buffer
   <text x="${cx}" y="996" text-anchor="middle" font-family="'Work Sans','Helvetica',sans-serif" font-size="13" fill="#9fb2c9">No. ${escapeXml(dewanPers)}</text>
 </svg>`;
 
-  const overlays: sharp.OverlayOptions[] = [{ input: Buffer.from(svg), left: 0, top: 0 }];
+  const overlays: OverlayOptions[] = [{ input: Buffer.from(svg), left: 0, top: 0 }];
   if (photo) overlays.push({ input: photo, left: PHOTO_X, top: PHOTO_Y });
   if (qr) overlays.push({ input: qr, left: QR_X, top: QR_Y });
   if (logo) overlays.push({ input: logo, left: cx - 42, top: 66 });
@@ -499,7 +499,7 @@ export async function renderLanyardBack(input: CardRenderInput): Promise<Buffer>
   <text x="${BAR_X + BAR_W / 2}" y="${BAR_Y + BAR_H + 22}" text-anchor="middle" font-family="'Work Sans','Helvetica',sans-serif" font-size="16" font-weight="600" letter-spacing="2" fill="#001530">${escapeXml(input.number)}</text>
 </svg>`;
 
-  const overlays: sharp.OverlayOptions[] = [{ input: Buffer.from(svg), left: 0, top: 0 }];
+  const overlays: OverlayOptions[] = [{ input: Buffer.from(svg), left: 0, top: 0 }];
   if (logo) overlays.push({ input: logo, left: 36, top: 62 });
 
   return sharp({ create: { width: LW, height: LH, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } } })

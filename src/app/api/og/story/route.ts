@@ -14,7 +14,7 @@
  */
 
 import { NextRequest } from "next/server";
-import sharp from "sharp";
+import sharp, { type OverlayOptions } from "sharp";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -287,7 +287,7 @@ export async function GET(req: NextRequest) {
     const imageBuffer = await loadFeaturedImage(article.featuredImage);
 
     // Build canvas: 1080×1920, navy base
-    const composites: sharp.OverlayOptions[] = [];
+    const composites: OverlayOptions[] = [];
     if (imageBuffer) {
       composites.push({ input: imageBuffer, top: 0, left: 0 });
     }

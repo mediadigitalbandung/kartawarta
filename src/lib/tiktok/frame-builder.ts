@@ -12,7 +12,7 @@
  *   - Strict TikTok Safe Zone clearance (bottom ~280px & right ~110px free of UI overlap)
  */
 
-import sharp from "sharp";
+import sharp, { type OverlayOptions } from "sharp";
 
 const W = 1080;
 const H = 1920;
@@ -461,7 +461,7 @@ export async function buildTiktokFrames(
     activeWord?: string;
     activeOpacity?: number;
   }): Promise<Buffer> => {
-    const composites: sharp.OverlayOptions[] = [];
+    const composites: OverlayOptions[] = [];
     if (heroBank.length > 0) {
       const idx = Math.min(heroBank.length - 1, Math.max(0, zoomIdx));
       composites.push({ input: heroBank[idx], top: 0, left: 0 });
@@ -499,7 +499,7 @@ export async function buildTiktokFrames(
   const openHold = Math.max(0.6, TIKTOK_OPENING_SEC - TRANSITION_SEC);
   const openFrames: Buffer[] = [];
   for (let i = 0; i < Math.max(1, openBank.length); i++) {
-    const comps: sharp.OverlayOptions[] = [];
+    const comps: OverlayOptions[] = [];
     if (openBank[i]) comps.push({ input: openBank[i], top: 0, left: 0 });
     comps.push({ input: openSvg, top: 0, left: 0 });
     openFrames.push(
@@ -587,7 +587,7 @@ export async function buildTiktokFrames(
   }
 
   // ── 3. Engagement Closing Card over blurred photo ──
-  const closeComps: sharp.OverlayOptions[] = [];
+  const closeComps: OverlayOptions[] = [];
   if (closingBg) closeComps.push({ input: closingBg, top: 0, left: 0 });
   closeComps.push({ input: Buffer.from(buildClosingSvg(Boolean(closingBg))), top: 0, left: 0 });
   const closingFrame = await sharp({

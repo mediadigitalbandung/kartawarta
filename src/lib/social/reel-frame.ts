@@ -14,7 +14,7 @@
  *    text + the brand fonts shape correctly.
  */
 
-import sharp from "sharp";
+import sharp, { type OverlayOptions } from "sharp";
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
@@ -352,7 +352,7 @@ function buildClosingSvg(): string {
 }
 
 async function renderOpeningFrame(imageBuffer: Buffer | null, category: string): Promise<Buffer> {
-  const composites: sharp.OverlayOptions[] = [];
+  const composites: OverlayOptions[] = [];
   if (imageBuffer) composites.push({ input: imageBuffer, top: 0, left: 0 });
   composites.push({ input: Buffer.from(buildOpeningSvg(category, imageBuffer !== null)), top: 0, left: 0 });
   return sharp({ create: { width: WIDTH, height: HEIGHT, channels: 3, background: { r: 0, g: 21, b: 48 } } })
@@ -427,7 +427,7 @@ export async function renderReelKineticFrames(input: ReelKineticInput): Promise<
   const titleLines = wrapText(input.title || "", m.titleMaxChars, m.titleMaxLines);
   const descY = m.titleY + (titleLines.length - 1) * m.titleLh + m.descGap + m.descFont;
 
-  const baseComposites: sharp.OverlayOptions[] = [];
+  const baseComposites: OverlayOptions[] = [];
   if (imageBuffer) baseComposites.push({ input: imageBuffer, top: 0, left: 0 });
   baseComposites.push({
     input: Buffer.from(buildBaseSvg({ category, titleLines, hasImage: imageBuffer !== null, m })),
