@@ -25,7 +25,8 @@ export type CronJobName =
   | "scrape-sources"
   | "newsletter-digest"
   | "tiktok-publish"
-  | "product-articles";
+  | "product-articles"
+  | "social-queue";
 
 export interface CronRunResult {
   ok: boolean;
@@ -128,6 +129,7 @@ export async function readCronHealth(): Promise<
     "newsletter-digest",
     "tiktok-publish",
     "product-articles",
+    "social-queue",
   ];
   const keys = jobs.flatMap((j) => [
     `cron_${j}_last_run_at`,
