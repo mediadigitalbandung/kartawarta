@@ -163,31 +163,42 @@ export async function POST(req: NextRequest) {
       // best-effort — never fail the cron on filesystem cleanup
     }
 
-    // 8. Delete orphaned Instagram Reel files (mp4 + cover) in
-    //    public/uploads/social-reels older than 30 days that are no longer
-    //    referenced by any SocialPost.videoUrl/thumbnailUrl. Failed renders and
-    //    rejected/expired reels leak files here.
+    // 8. Delete Instagram Reel files (mp4 + cover) in
+    //    public/uploads/social-reels that are either unreferenced (>7d old) or
+    //    only attached to finished/rejected/deleted SocialPosts older than 30d.
+    //    Always keeps files referenced by DRAFT/PENDING/recent posts.
     let reelFilesDeleted = 0;
     try {
       const dir = path.join(process.cwd(), "public", "uploads", "social-reels");
       const files = await readdir(dir).catch(() => [] as string[]);
       if (files.length) {
+        const cutoff30 = subDays(now, 30);
         const rows = await prisma.socialPost.findMany({
           where: { OR: [{ videoUrl: { not: null } }, { thumbnailUrl: { not: null } }] },
-          select: { videoUrl: true, thumbnailUrl: true },
+          select: { videoUrl: true, thumbnailUrl: true, status: true, updatedAt: true },
         });
-        const referenced = new Set<string>();
+        const keepFiles = new Set<string>();
+        const referencedAny = new Set<string>();
         for (const r of rows) {
+          const isOldDone =
+            (r.status === "PUBLISHED" || r.status === "REJECTED" || r.status === "DELETED") &&
+            r.updatedAt < cutoff30;
           for (const u of [r.videoUrl, r.thumbnailUrl]) {
-            if (u) referenced.add(u.split("/").pop() as string);
+            if (!u) continue;
+            const name = u.split("/").pop() as string;
+            referencedAny.add(name);
+            if (!isOldDone) keepFiles.add(name);
           }
         }
-        const cutoff = subDays(now, 30).getTime();
+        const orphanCutoff = subDays(now, 7).getTime();
+        const doneCutoff = cutoff30.getTime();
         for (const f of files) {
-          if (referenced.has(f)) continue;
+          if (keepFiles.has(f)) continue;
           const full = path.join(dir, f);
           const st = await stat(full).catch(() => null);
-          if (st && st.isFile() && st.mtimeMs < cutoff) {
+          if (!st || !st.isFile()) continue;
+          const threshold = referencedAny.has(f) ? doneCutoff : orphanCutoff;
+          if (st.mtimeMs < threshold) {
             await unlink(full).catch(() => {});
             reelFilesDeleted++;
           }
@@ -298,7 +309,49 @@ export async function POST(req: NextRequest) {
       // best-effort — never fail the cron on filesystem cleanup
     }
 
-    const summary = { auditLogPurged, pollVoteAnonymized, contactPurged, reportPurged, subscriberIpAnonymized, clipJobsPurged, orphanMediaDeleted, reelFilesDeleted, perplexityImagesDeleted, tiktokVideosDeleted, productHeroesDeleted };
+    // 12. Delete aged social card images in public/uploads/social/ that are
+    //     either unreferenced (>7d old) or only attached to finished/rejected/
+    //     deleted SocialPosts older than 30d (protects DRAFT/PENDING/recent).
+    let socialImagesDeleted = 0;
+    try {
+      const dir = path.join(process.cwd(), "public", "uploads", "social");
+      const files = await readdir(dir).catch(() => [] as string[]);
+      if (files.length) {
+        const cutoff30 = subDays(now, 30);
+        const rows = await prisma.socialPost.findMany({
+          where: { imageUrl: { not: null } },
+          select: { imageUrl: true, status: true, updatedAt: true },
+        });
+        const keepFiles = new Set<string>();
+        const referencedAny = new Set<string>();
+        for (const r of rows) {
+          if (!r.imageUrl) continue;
+          const name = r.imageUrl.split("/").pop() as string;
+          referencedAny.add(name);
+          const isOldDone =
+            (r.status === "PUBLISHED" || r.status === "REJECTED" || r.status === "DELETED") &&
+            r.updatedAt < cutoff30;
+          if (!isOldDone) keepFiles.add(name);
+        }
+        const orphanCutoff = subDays(now, 7).getTime();
+        const doneCutoff = cutoff30.getTime();
+        for (const f of files) {
+          if (keepFiles.has(f)) continue;
+          const full = path.join(dir, f);
+          const st = await stat(full).catch(() => null);
+          if (!st || !st.isFile()) continue;
+          const threshold = referencedAny.has(f) ? doneCutoff : orphanCutoff;
+          if (st.mtimeMs < threshold) {
+            await unlink(full).catch(() => {});
+            socialImagesDeleted++;
+          }
+        }
+      }
+    } catch {
+      // best-effort — never fail the cron on filesystem cleanup
+    }
+
+    const summary = { auditLogPurged, pollVoteAnonymized, contactPurged, reportPurged, subscriberIpAnonymized, clipJobsPurged, orphanMediaDeleted, reelFilesDeleted, socialImagesDeleted, perplexityImagesDeleted, tiktokVideosDeleted, productHeroesDeleted };
 
     // Audit the purge itself using a system sentinel. The logAudit helper requires
     // a valid userId FK — find the first SUPER_ADMIN to attach it to. If none

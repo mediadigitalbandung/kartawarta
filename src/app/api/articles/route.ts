@@ -13,7 +13,7 @@ import {
   assertValidEditorAssignment,
   parsePagination,
 } from "@/lib/api-utils";
-import { slugify, calculateReadTime } from "@/lib/utils";
+import { slugify, truncateSlug, calculateReadTime } from "@/lib/utils";
 import { canWriteArticles, canApproveArticles, canViewAllArticles } from "@/lib/auth";
 import { clampSeoTitle, generateSeoDescription } from "@/lib/seo-auto";
 import { guardPublicRead } from "@/lib/rate-limit";
@@ -243,8 +243,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const data = createArticleSchema.parse(body);
 
-    // Generate slug
-    let slug = slugify(data.title);
+    // Generate slug (clamped <= 100 chars to avoid Linux ENAMETOOLONG cache errors)
+    let slug = truncateSlug(slugify(data.title), 100) || `artikel-${randomBytes(4).toString("hex")}`;
     const existingSlug = await prisma.article.findUnique({ where: { slug } });
     if (existingSlug) {
       slug = `${slug}-${randomBytes(4).toString("hex")}`;

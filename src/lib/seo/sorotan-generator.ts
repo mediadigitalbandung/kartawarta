@@ -19,6 +19,7 @@ import {
   sanitizeHtml,
 } from "@/lib/sanitize";
 import { clampSorotanTitle, countSorotanWords, isSorotanIndexable } from "@/lib/seo/sorotan-quality";
+import { truncateSlug } from "@/lib/utils";
 
 export const ANGLES: SorotanAngle[] = [
   "KRONOLOGI",
@@ -183,7 +184,7 @@ ${context}`;
       ? clampSorotanTitle(aiTitle, article.title)
       : deriveFallbackTitle(article, angle);
 
-    const slug = `${article.slug}-${angle.toLowerCase()}`;
+    const slug = `${truncateSlug(article.slug, 100)}-${angle.toLowerCase()}`;
     if (existingId) {
       // Upgrade in-place so existing URLs/slugs stay valid with zero 404s.
       const sorotan = await prisma.sorotan.update({

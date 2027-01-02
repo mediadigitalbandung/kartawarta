@@ -13,6 +13,18 @@ export function slugify(text: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+/**
+ * Clamp a slug to `maxLen` characters on a clean hyphen boundary so Next.js
+ * prerender cache filenames never exceed Linux's 255-byte limit.
+ */
+export function truncateSlug(slug: string, maxLen = 100): string {
+  if (slug.length <= maxLen) return slug;
+  const cut = slug.slice(0, maxLen);
+  const lastDash = cut.lastIndexOf("-");
+  const trimmed = lastDash > Math.floor(maxLen * 0.5) ? cut.slice(0, lastDash) : cut;
+  return trimmed.replace(/-+$/g, "");
+}
+
 export function calculateReadTime(content: string): number {
   const wordsPerMinute = 200;
   const words = content.replace(/<[^>]*>/g, "").split(/\s+/).length;

@@ -160,6 +160,17 @@ const nextConfig = {
         ["harga-emas-antam-hari-ini-anjlok-rp24000-momen-beli-atau-tahan-dulu-5f3c3be0", "harga-emas-antam-hari-ini-anjlok-rp24000-momen-beli-atau-tahan-dulu"],
         ["status-darurat-sampah-mengancam-bandung-2026-ini-strategi-pemkot-dan-tni-ad-hadapi-krisis-909cbf44", "status-darurat-sampah-mengancam-bandung-2026-ini-strategi-pemkot-dan-tni-ad-hadapi-krisis"],
         ["dan-ziffer-pimpin-program-keuangan-mingguan-di-abc-news-australia-1tb0iv", "dan-ziffer-pimpin-program-keuangan-mingguan-di-abc-news-australia"],
+        // Shortened >240-char slugs (fixes Linux ENAMETOOLONG prerender cache errors)
+        ["latihan-fisik-pesepeda-gunung-perkuat-otot-inti-di-rumah-untuk-kebugaran-off-road-maksimal-pikiran-rakyat-menaklukkan-jalur-sepeda-gunung-mountain-bikingmtb-bukan-sekadar-menguji-ketahanan-komponen-sepeda-anda-melainkan-juga-menguji-ketangguhan-fi", "latihan-fisik-pesepeda-gunung-perkuat-otot-inti-di-rumah-untuk-kebugaran-off-road-maksimal"],
+        ["bojan-hodak-tinggalkan-kursi-pelatih-persib-kini-jalani-peran-baru-di-manajemen-klub-persib-bandung-resmi-umumkan-perubahan-besar-persib-bandung-resmi-mengumumkan-perubahan-penting-dalam-struktur-tim-untuk-menghadapi-musim-baru-bojan-hodak-dipasti", "bojan-hodak-tinggalkan-kursi-pelatih-persib-kini-jalani-peran-baru-di-manajemen-klub"],
+        // Consolidated duplicate articles (hash-suffixed copies -> canonical slug)
+        ["6-manfaat-memancing-yang-jarang-disadari-bantu-tubuh-bugar-dan-pikiran-lebih-tenang-bff5789d", "6-manfaat-memancing-yang-jarang-disadari-bantu-tubuh-bugar-dan-pikiran-lebih-tenang"],
+        ["bukan-cuma-ptn-ini-5-kampus-swasta-terbaik-di-indonesia-yang-tembus-peringkat-dunia-dan-sediakan-beasiswa-full-dddfb397", "bukan-cuma-ptn-ini-5-kampus-swasta-terbaik-di-indonesia-yang-tembus-peringkat-dunia-dan-sediakan-beasiswa-full"],
+        ["filosofi-eling-lan-waspada-inti-spiritual-malam-1-suro-1ec91a0c", "filosofi-eling-lan-waspada-inti-spiritual-malam-1-suro"],
+        ["kejati-jabar-geledah-kantor-dprd-indramayu-dokumen-tunjangan-perumahan-20212025-diamankan-22d90722", "kejati-jabar-geledah-kantor-dprd-indramayu-dokumen-tunjangan-perumahan-20212025-diamankan"],
+        ["persib-bandung-cetak-sejarah-juara-tiga-kali-beruntun-raih-bintang-kelima-o77h9k", "persib-bandung-cetak-sejarah-juara-tiga-kali-beruntun-raih-bintang-kelima"],
+        ["tren-musik-2026-tiktok-bahasa-daerah-dan-peluang-bisnis-baru-7cf1cbce", "tren-musik-2026-tiktok-bahasa-daerah-dan-peluang-bisnis-baru"],
+        ["ubah-lahan-kosong-jadi-sumber-pangan-universitas-sahid-edukasi-warga-menteng-dalam-budidaya-olerikultura-89d29f2b", "ubah-lahan-kosong-jadi-sumber-pangan-universitas-sahid-edukasi-warga-menteng-dalam-budidaya-olerikultura"],
       ].map(([from, to]) => ({
         source: `/berita/${from}`,
         destination: `/berita/${to}`,
