@@ -108,12 +108,40 @@ export default function SeoDashboardPage() {
   const [retryingFailed, setRetryingFailed] = useState(false);
   const [testingCreds, setTestingCreds] = useState(false);
   const [credResult, setCredResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [psiUrl, setPsiUrl] = useState("https://kartawarta.com/");
+  const [psiStrategy, setPsiStrategy] = useState<"mobile" | "desktop">("mobile");
+  const [psiLoading, setPsiLoading] = useState(false);
+  const [psiData, setPsiData] = useState<{
+    url: string;
+    strategy: string;
+    fetchedAt: string;
+    scores: { performance: number | null; seo: number | null; bestPractices: number | null; accessibility: number | null };
+    metrics: { lcp: string | null; fcp: string | null; cls: string | null; tbt: string | null; speedIndex: string | null; ttfb: string | null };
+  } | null>(null);
   const [auditFilter, setAuditFilter] = useState<"all" | "perfect" | "issues">("all");
   const [auditSearch, setAuditSearch] = useState("");
   const [auditPage, setAuditPage] = useState(1);
   const AUDIT_PER_PAGE = 15;
   const { success: showSuccess, error: showError } = useToast();
   const { confirm } = useConfirm();
+
+  async function handleCheckPageSpeed() {
+    try {
+      setPsiLoading(true);
+      const q = new URLSearchParams({ url: psiUrl.trim() || "https://kartawarta.com/", strategy: psiStrategy });
+      const res = await fetch(`/api/seo/pagespeed?${q.toString()}`);
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Gagal memeriksa PageSpeed Insights");
+      }
+      setPsiData(json.data);
+      showSuccess(`PageSpeed (${psiStrategy}) selesai dicek!`);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Gagal memeriksa PageSpeed Insights");
+    } finally {
+      setPsiLoading(false);
+    }
+  }
 
   async function handleRetryFailed() {
     try {
@@ -506,6 +534,85 @@ export default function SeoDashboardPage() {
             </div>
           ))}
         </div>
+      </div>
+
+      {/* PageSpeed Insights & Core Web Vitals */}
+      <div className="rounded-xl border border-border bg-surface p-5 shadow-card mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 className="text-sm font-bold text-txt-primary flex items-center gap-1.5">
+            <Zap size={14} className="text-primary" /> PageSpeed Insights &amp; Core Web Vitals
+          </h3>
+          <span className="text-[11px] text-txt-muted">Google Lighthouse API v5</span>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2 mb-4">
+          <input
+            type="text"
+            value={psiUrl}
+            onChange={(e) => setPsiUrl(e.target.value)}
+            placeholder="https://kartawarta.com/..."
+            className="input flex-1 text-xs py-2"
+          />
+          <select
+            value={psiStrategy}
+            onChange={(e) => setPsiStrategy(e.target.value === "desktop" ? "desktop" : "mobile")}
+            className="input text-xs py-2 sm:w-32"
+          >
+            <option value="mobile">Mobile</option>
+            <option value="desktop">Desktop</option>
+          </select>
+          <button
+            type="button"
+            onClick={handleCheckPageSpeed}
+            disabled={psiLoading}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-white hover:bg-primary-dark disabled:opacity-60"
+          >
+            {psiLoading ? <Loader2 size={13} className="animate-spin" /> : <Activity size={13} />}
+            {psiLoading ? "Mengecek..." : "Cek Skor"}
+          </button>
+        </div>
+        {psiData && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {[
+                { label: "Performance", val: psiData.scores.performance },
+                { label: "SEO", val: psiData.scores.seo },
+                { label: "Best Practices", val: psiData.scores.bestPractices },
+                { label: "Accessibility", val: psiData.scores.accessibility },
+              ].map((s) => {
+                const v = s.val ?? 0;
+                const tone =
+                  s.val === null
+                    ? "text-txt-muted bg-surface-secondary"
+                    : v >= 90
+                      ? "text-green-700 bg-green-50 border-green-200"
+                      : v >= 50
+                        ? "text-amber-700 bg-amber-50 border-amber-200"
+                        : "text-red-700 bg-red-50 border-red-200";
+                return (
+                  <div key={s.label} className={`rounded-lg border px-3 py-2 text-center ${tone}`}>
+                    <p className="text-[10px] font-semibold uppercase tracking-wide">{s.label}</p>
+                    <p className="text-xl font-bold">{s.val ?? "–"}</p>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center text-xs">
+              {[
+                ["LCP", psiData.metrics.lcp],
+                ["FCP", psiData.metrics.fcp],
+                ["CLS", psiData.metrics.cls],
+                ["TBT", psiData.metrics.tbt],
+                ["Speed Index", psiData.metrics.speedIndex],
+                ["TTFB", psiData.metrics.ttfb],
+              ].map(([k, v]) => (
+                <div key={String(k)} className="rounded-md bg-surface-secondary px-2 py-1.5">
+                  <p className="text-[10px] text-txt-muted">{k}</p>
+                  <p className="font-mono font-semibold text-txt-primary">{v || "–"}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Bulk Generate SEO */}
