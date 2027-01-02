@@ -219,6 +219,7 @@ interface SocialSettings {
     threadsUserId: string | null;
     enabled: boolean;
     tokenExpiresAt?: string | null;
+    appId?: string | null;
   };
   antiBan?: AntiBanConfig;
   usage?: Record<"INSTAGRAM" | "FACEBOOK" | "THREADS", PlatformUsageInfo>;
@@ -3600,7 +3601,7 @@ function SettingsTab() {
                 Langkah 1: Klik tombol untuk otorisasi di browser Anda
               </label>
               <a
-                href={`https://threads.net/oauth/authorize?client_id=4402452543382960&redirect_uri=${encodeURIComponent("https://kartawarta.com/")}&scope=threads_basic,threads_content_publish&response_type=code`}
+                href={`https://threads.com/oauth/authorize?client_id=${encodeURIComponent(settings.threads?.appId || "4402452543382960")}&redirect_uri=${encodeURIComponent("https://kartawarta.com/")}&scope=threads_basic,threads_content_publish&response_type=code`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 rounded-md bg-primary hover:bg-primary-dark text-white px-4 py-2 text-sm font-semibold transition-all w-full text-center"

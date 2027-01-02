@@ -113,6 +113,7 @@ export async function GET() {
         ...settings.threads,
         accessToken: maskToken(settings.threads.accessToken),
         hasAccessToken: Boolean(settings.threads.accessToken),
+        appId: process.env.THREADS_APP_ID || null,
       },
       telegram: {
         enabled: telegram?.enabled ?? false,
